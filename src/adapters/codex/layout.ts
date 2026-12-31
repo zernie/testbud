@@ -85,7 +85,8 @@ const codexHookSwitches: HookSwitchesReader = ({ path, settings }) => {
       ];
 };
 
-export const codexLayout: PluginLayout = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const codexLayoutStated = {
   name: "codex",
   surfaces: {
     skill: [
@@ -151,4 +152,6 @@ export const codexLayout: PluginLayout = {
       parseSettings: (text) => tomlSettingsCodec.parse(text),
     });
   },
-};
+} satisfies PluginLayout;
+
+export const codexLayout: PluginLayout = codexLayoutStated;

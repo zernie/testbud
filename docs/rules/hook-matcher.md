@@ -152,7 +152,7 @@ Older versions differ: 2.1.187 read a matcher with a hyphen as a pattern, so
 testbud tries a dozen made-up tool names on the pattern, and none matched. That does
 not prove that nothing can: the third one works. So it is said as "may match no MCP
 tool", **costs no points**, and is [at most a warning](#severity). Only a pattern that
-[needs a character no tool name holds](#no-tool-name) is called dead.
+[needs a character no tool name holds](#no-tool-name-the-matcher-needs-a-character-no-tool-name-has) is called dead.
 
 The names tried include a server segment containing an underscore
 (`mcp__Google_Calendar__list_events`) and one containing hyphens

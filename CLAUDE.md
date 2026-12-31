@@ -1,4 +1,4 @@
-<!-- testbud:sha256:40f28322f2aabd52 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:c08934fab4d556dc compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -198,7 +198,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Model The Harness Not The Disk
 
-**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact is measured on the real program and says where (`capturedFrom`); one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
+**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact says in its adapter's `facts.test-support.ts` where it comes from; one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
 
 ### A Fix Is Proven By Relinting
 
@@ -222,7 +222,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Harness Parity And Extensibility
 
-**Guidance only** — Design a new capability for all four agents (Claude Code, Codex, Copilot, Cursor) before coding; an unmeasured fact is an issue in `AGENT_FACTS`. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
+**Guidance only** — Design a new capability for all four agents (Claude Code, Codex, Copilot, Cursor) up front; an unmeasured fact is an issue in `STATED_FACTS`. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
 
 ### Adapter Aware Lint Rules
 

@@ -107,7 +107,7 @@ Does the file in a project's agents folder become an agent?
 
 - "File name": it is an agent, called what the file is called.
 - Codex keeps its agents in `.toml` files that need `name`, `description` and
-  `developer_instructions`; testbud does not judge them yet.
+  `developer_instructions`. testbud does not judge them yet.
 - `audit` and `lint` do not read Copilot or Cursor yet. Their columns are kept so
   that this rule is right on the day they do.
 

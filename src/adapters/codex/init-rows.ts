@@ -7,7 +7,7 @@
 import { INIT_NUDGE_COMMANDS } from "../../core/hook-command.js";
 import type { InitRowFacts } from "../../core/hook-protocol.js";
 
-export const codexInitRows: InitRowFacts = {
+export const codexInitRows = {
   // The post-edit dispatcher with the refs and test-reminder checks only. Codex
   // edits through `apply_patch`, so there is no pre-edit gate and no
   // compile-on-edit here.
@@ -27,4 +27,4 @@ export const codexInitRows: InitRowFacts = {
     INIT_NUDGE_COMMANDS.refs,
     "npx testbud hook-runtime refs",
   ],
-};
+} satisfies InitRowFacts;

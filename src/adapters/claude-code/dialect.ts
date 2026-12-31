@@ -57,7 +57,8 @@ type ClaudeCodeDialect = HarnessDialect & {
   readonly experimental_mcpRunNames: McpRunNames;
 };
 
-export const claudeCodeDialect: ClaudeCodeDialect = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const claudeCodeDialectStated = {
   name: "claude-code",
   // The tool contract a subagent may declare — the rails it runs on. Anything
   // else must be an MCP tool, else it's a typo / nonexistent tool.
@@ -358,7 +359,9 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
     capturedFrom:
       "the skill list of a session's first model request, claude-code 2.1.187 and 2.1.358, 2026-12-28",
   },
-};
+} satisfies ClaudeCodeDialect;
+
+export const claudeCodeDialect: ClaudeCodeDialect = claudeCodeDialectStated;
 
 // ---------------------------------------------------------------------------
 // Typed tool vocabulary — the compile-time half of the purity contract.

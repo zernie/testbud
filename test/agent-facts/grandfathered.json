@@ -1,0 +1,103 @@
+{
+  "claude-code": {
+    "dialect": [
+      "builtinAgentTools",
+      "neverAvailableTools",
+      "knownMcpServers",
+      "hookEvents",
+      "noEffectHookEvents",
+      "permissionDecisionHookEvents",
+      "instructionTargets",
+      "skillFrontmatterKeys",
+      "hookEventVocabulary",
+      "subagentToolVocabulary",
+      "instructionBudget",
+      "onDemandFileLimit",
+      "skillListing",
+      "eventCapabilities",
+      "mainSessionAgentKeys",
+      "experimental_sessionAgent",
+      "experimental_frontmatterLoad",
+      "experimental_hookMatcherSubjects",
+      "experimental_agentFiles"
+    ],
+    "layout": [
+      "surfaces",
+      "experimental_load",
+      "rules",
+      "settings",
+      "hookFiles",
+      "mcpFiles",
+      "manifests",
+      "pluginRootTokens",
+      "marketplaces",
+      "experimental_enabledPlugins",
+      "experimental_hookSwitches",
+      "instructionFile",
+      "owns",
+      "folderInstructionFiles",
+      "manifestSurfaces",
+      "lspServers",
+      "outputStyles",
+      "hookScriptsDir",
+      "projectRootTokens",
+      "hookFailureWiring",
+      "experimental_redirectTargets",
+      "instructionChain"
+    ],
+    "hookProtocol": [
+      "blockExitCode",
+      "canary",
+      "denyDecisionValues",
+      "eventEnvVars",
+      "haltsTurnField",
+      "experimental_answerEffect",
+      "injectableEvents",
+      "condition",
+      "projectDirExpr",
+      "registration"
+    ]
+  },
+  "codex": {
+    "dialect": [
+      "builtinAgentTools",
+      "neverAvailableTools",
+      "hookEvents",
+      "instructionTargets",
+      "skillFrontmatterKeys",
+      "instructionBudget",
+      "skillListing",
+      "experimental_frontmatterLoad",
+      "experimental_hookMatcherSubjects"
+    ],
+    "layout": [
+      "surfaces",
+      "settings",
+      "hookFiles",
+      "experimental_hookSwitches",
+      "experimental_load",
+      "mcpFiles",
+      "manifests",
+      "pluginRootTokens",
+      "instructionFile",
+      "owns",
+      "folderInstructionFiles",
+      "skillDiscovery",
+      "hookScriptsDir",
+      "instructionChain"
+    ],
+    "hookProtocol": [
+      "blockExitCode",
+      "canary",
+      "experimental_answerEffect",
+      "denyDecisionValues",
+      "matcherStyle",
+      "injectableEvents",
+      "projectDirExpr",
+      "projectDirBase",
+      "writtenHooksDoNotRun",
+      "eventEnvVars",
+      "registration"
+    ]
+  }
+}

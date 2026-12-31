@@ -96,6 +96,10 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
+Changed on 2026-12-31: `loading-nightly` selects by the tag `testWithBinary` puts on every test it gates, not by file name. It runs 396 tests in 48 files instead of the 28 files named `*.binary.test.ts`. That takes 162 s on a dev container (Linux) with `claude` and `codex` installed, against 65 s, and the limit goes from 5 to 8 minutes. A push costs the same.
+
+Added on 2026-12-31: `src/agent-facts.binary.test.ts`, one session of the real `claude` and one of the real `codex` for each of two probes, 2 s on a dev container (Linux). It runs in the unit shards and in `loading-nightly`.
+
 Changed on 2026-12-31: `skill-listing-delivery` (Claude Code and Codex) and Codex's `model-request` are now `*.binary.test.ts`, so `loading-nightly` asks the newest agents too. The three take 7 s on a dev container (Linux). All 28 files take 65 s there with `claude` and `codex` installed. They already ran in the Linux and macOS unit jobs, so a push costs the same.
 
 Added on 2026-12-30: `src/planted-problems.binary.test.ts`, which starts the real `claude` and `codex` on every mistake that costs points and on the same repository without it, 9 to 17 s on a dev container (Linux), and `src/adapters/claude-code/session-agent.binary.test.ts`. Both run in the unit shards and in `loading-nightly`.

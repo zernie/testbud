@@ -6,7 +6,7 @@
  */
 import type { InitRowFacts } from "../../core/hook-protocol.js";
 
-export const claudeCodeInitRows: InitRowFacts = {
+export const claudeCodeInitRows = {
   // One process per event: the pre-edit gate, the post-edit dispatcher
   // (compile, generate-types, refs, test reminders), and the session-start
   // lint summary.
@@ -22,4 +22,4 @@ export const claudeCodeInitRows: InitRowFacts = {
   // Claude Code sets it for every hook and resolves the project from it; quoted,
   // so a path with a space stays one word.
   projectDirExpr: '"$CLAUDE_PROJECT_DIR"',
-};
+} satisfies InitRowFacts;

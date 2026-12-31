@@ -1,0 +1,56 @@
+[
+  {
+    "by": "project",
+    "server": "good",
+    "tool": "project0",
+    "offered": "mcp__good__project0"
+  },
+  {
+    "by": "project",
+    "server": "my-dash",
+    "tool": "project1",
+    "offered": "mcp__my-dash__project1"
+  },
+  {
+    "by": "project",
+    "server": "my.srv",
+    "tool": "project2",
+    "offered": "mcp__my_srv__project2"
+  },
+  {
+    "by": "project",
+    "server": "a:b",
+    "tool": "project3",
+    "offered": "mcp__a_b__project3"
+  },
+  {
+    "by": "project",
+    "server": "under_score",
+    "tool": "project4",
+    "offered": "mcp__under_score__project4"
+  },
+  {
+    "by": "project",
+    "server": "a b",
+    "tool": "project5",
+    "offered": "mcp__a_b__project5"
+  },
+  {
+    "by": "plugin",
+    "server": "pgood",
+    "tool": "plugin0",
+    "offered": "mcp__plugin_my-plug_pgood__plugin0"
+  },
+  {
+    "by": "plugin",
+    "server": "p-dash",
+    "tool": "plugin1",
+    "offered": "mcp__plugin_my-plug_p-dash__plugin1"
+  },
+  {
+    "by": "plugin",
+    "server": "p.srv",
+    "tool": "plugin2",
+    "offered": "mcp__plugin_my-plug_p_srv__plugin2"
+  }
+]

@@ -16,7 +16,8 @@ type CodexDialect = HarnessDialect & {
   readonly experimental_mcpRunNames: McpRunNames;
 };
 
-export const codexDialect: CodexDialect = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const codexDialectStated = {
   name: "codex",
   // Codex model-facing tools (shell/exec, file edits, plan, web), + MCP tools.
   builtinAgentTools: ["shell", "apply_patch", "update_plan", "web_search"],
@@ -137,4 +138,6 @@ export const codexDialect: CodexDialect = {
       "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09; toolNames probed live on codex-cli 0.153.0, 2026-12-27",
   },
   experimental_agentFiles: undefined,
-};
+} satisfies CodexDialect;
+
+export const codexDialect: CodexDialect = codexDialectStated;

@@ -146,9 +146,9 @@ export const CI_JOBS_NOT_COVERED = [
   },
   {
     job: "loading-nightly",
-    cmd: "npx vitest run --project unit .binary.test.ts",
+    cmd: "npx vitest run --project unit --tags-filter=real-binary",
     ciOnly: true,
-    why: "platform.yml, nightly: every `*.binary.test.ts` against the newest agents — the unit project runs the same files on the installed ones",
+    why: "platform.yml, nightly: every test that starts a real agent, against the newest ones — the unit project runs the same tests on the installed ones",
   },
   {
     job: "nightly-issue",
@@ -272,6 +272,11 @@ const READERS = [
   {
     name: "undecided-shrink",
     cmd: "node scripts/check-undecided-shrink.ts",
+  },
+  // And for the facts about an agent that say no source yet.
+  {
+    name: "old-facts-shrink",
+    cmd: "node scripts/check-old-facts-shrink.ts",
   },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },

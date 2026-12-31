@@ -34,7 +34,7 @@
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
 <p align="center">
-  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a sample project, acme-app: grade C, 74 out of 100. Integrity 84, 1 import names a missing file. Safety 90, 1 of 2 skills and agents can leak data. Fix first: subagent reviewer asks for Bassh, which is not a real tool, use Bash, rule subagent-tool-contract." />
+  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a sample project, acme-app: grade B, 84 out of 100. Integrity 84, 1 import names a missing file. Safety 100, with a warning that 1 skill could leak data without asking. Fix first: subagent reviewer asks for Bassh, which is not a real tool, use Bash, rule subagent-tool-contract." />
 </p>
 
 ✓ **No model unless you say yes:** `lint` and `test` never call one, and `audit` asks first. `test` uses a scripted model instead.<br>

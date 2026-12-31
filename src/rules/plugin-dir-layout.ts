@@ -5,13 +5,13 @@
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
-const findings = (scan: ScanInput): readonly Finding<"plugin-layout">[] =>
+const findings = (scan: ScanInput): readonly Finding<"unread-folder">[] =>
   scan.pluginLayoutIssues.map((p) => ({
     kind: "finding",
     path: p.path,
     subject: `${p.dir}/`,
     message: p.message,
-    price: "plugin-layout",
+    weighedAs: "unread-folder",
     brief: {
       problem: `the harness never loads \`${p.path}\``,
       edit: `move \`${p.dir}/\` to the plugin root`,
@@ -29,6 +29,6 @@ export const pluginDirLayout = defineRule({
   summary: "No functional surface dir is nested inside the manifest dir.",
   detector: "pluginDirLayoutIssues",
   upstreamPrevention: "init scaffolds surfaces at the plugin root",
-  prices: ["plugin-layout"],
+  weights: { "unread-folder": { price: "plugin-layout" } },
   findings,
 });

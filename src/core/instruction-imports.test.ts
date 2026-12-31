@@ -22,6 +22,8 @@ import {
 
 const LIST = listingOfPaths(["CLAUDE.md", "docs/style.md", "Guides/intro.md"]);
 
+const TREE = { list: LIST, gitignore: () => undefined };
+
 const imp = (path: string, line = 1): NamedImport => ({
   path,
   token: `@${path}`,
@@ -99,7 +101,7 @@ describe("unresolvedImports", () => {
     expect(
       unresolvedImports(
         views([imp("docs/style.md", 2), imp("docs/gone.md", 3)]),
-        LIST,
+        TREE,
         () => false,
       ),
     ).toEqual([
@@ -114,7 +116,7 @@ describe("unresolvedImports", () => {
   it("drops an import written in a file the caller excludes", () => {
     const vendored = { ...imp("docs/gone.md"), from: "vendor/guide.md" };
     expect(
-      unresolvedImports(views([imp("docs/gone.md"), vendored]), LIST, (from) =>
+      unresolvedImports(views([imp("docs/gone.md"), vendored]), TREE, (from) =>
         from.startsWith("vendor/"),
       ).map((i) => i.from),
     ).toEqual(["CLAUDE.md"]);
@@ -129,7 +131,7 @@ describe("unresolvedImports", () => {
     const hidden: NamedImport = { ...imp("docs/lost.md"), from: "AGENTS.md" };
     const issues = unresolvedImports(
       views([imp("docs/gone.md"), local], [imp("docs/gone.md"), hidden]),
-      LIST,
+      TREE,
       () => false,
     );
     expect(issues.map((i) => [i.from, i.seenIn])).toEqual([
@@ -144,6 +146,48 @@ describe("unresolvedImports", () => {
     expect(issues.filter(isScoredImport).map((i) => i.from)).toEqual([
       "CLAUDE.md",
       "AGENTS.md",
+    ]);
+  });
+});
+
+describe("unresolvedImports — an absent file that may be absent on purpose", () => {
+  const PATHS = ["CLAUDE.md", "node_modules/kit/a.md", "docs/style.md"];
+  const verdicts = (path: string, ignored = "") =>
+    unresolvedImports(
+      views([imp(path)]),
+      {
+        list: listingOfPaths(PATHS),
+        gitignore: (dir) => (dir === "" ? ignored : undefined),
+      },
+      () => false,
+    ).map((i) => i.resolution);
+
+  it("a file git ignores is not checked", () => {
+    expect(verdicts("build/rules.md", "build/")).toEqual([
+      { kind: "not-checked", because: "git-ignored" },
+    ]);
+  });
+
+  it.each(["node_modules/other/a.md", "node_modules/@org/kit/a.md"])(
+    "%s, of a package that is not installed, is not checked",
+    (path) => {
+      expect(verdicts(path)).toEqual([
+        { kind: "not-checked", because: "package-not-installed" },
+      ]);
+    },
+  );
+
+  // Guards: git ignoring `node_modules` hiding a file its package never ships.
+  it("a file an INSTALLED package does not hold is missing, ignored or not", () => {
+    expect(verdicts("node_modules/kit/b.md", "node_modules")).toEqual([
+      { kind: "missing" },
+    ]);
+  });
+
+  // Guards: an ignore pattern excusing a file that is there, misspelled.
+  it("a wrong letter case is wrong even where git ignores the file", () => {
+    expect(verdicts("docs/Style.md", "docs/")).toEqual([
+      { kind: "case-mismatch", actual: "docs/style.md" },
     ]);
   });
 });

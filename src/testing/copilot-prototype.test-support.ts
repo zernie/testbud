@@ -83,7 +83,7 @@ const dialect: HarnessDialect = {
   ],
   instructionTargets: [AGENTS_MD],
   skillFrontmatterKeys: ["name", "description"],
-  // Held to the real program by `../skill-load.binary.test.ts`. The first line
+  // Held to the real program by `../skill-load.real-agent.test.ts`. The first line
   // of the text stands in for a missing description, and for no other gap.
   experimental_skillLoad: {
     byGap: {

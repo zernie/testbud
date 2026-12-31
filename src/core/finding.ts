@@ -5,16 +5,13 @@
 import type { Held } from "./held.js";
 
 /**
- * One finding as every surface prints it — `lint`'s line, `audit`'s terminal
+ * What one finding says, as every surface prints it — `lint`'s line, `audit`'s terminal
  * block, the `AuditReport` JSON and the HTML report all read this one shape, so
  * they cannot drift on what a finding says. It names the harnesses it is true
  * for: a repository two harnesses read is one report, and a finding can hold for
  * one of them only.
- *
- * `P` is the prices it may carry: none unless the rule declares them
- * ({@link RuleSpec.prices}), so a rule cannot charge what it does not declare.
  */
-export type Finding<P extends string = never> = Held<{
+export interface Said {
   /**
    * `finding` — what the rule reports (`✗`/`⚠`, counted at the rule's
    * severity); `note` — informational, never counted, so it never fails CI.
@@ -32,36 +29,58 @@ export type Finding<P extends string = never> = Held<{
   readonly subject: string;
   /** What is wrong and, for a note, how to cure it — one sentence. */
   readonly message: string;
-  /** What it costs the grade: a key of the price table. Absent: nothing. */
-  readonly price?: P;
   /** What the findings of ONE mistake share, for a price that counts mistakes. */
   readonly mistake?: string;
   /**
-   * The unit inherits the problem from the session it runs in, and this is what
-   * would end it there. `lint` says all of a rule's such findings in one line
+   * The unit inherits the problem from the session it runs in. `lint` says all of a rule's such findings in one line
    * ({@link RuleSpec.inherited}): the risk is the session's (#539).
    */
-  readonly inherited?: { readonly edit: string };
-  /**
-   * A recommendation, or a thing that still works: shown with `⚠` and never
-   * counted as a structural issue. A finding that is a defect and costs nothing
-   * is not one: no price says it is free, this says it is not broken.
-   */
-  readonly advisory?: true;
-  /**
-   * The most `lint` may make of it, whatever the rule's severity: it is not
-   * certain that something is broken. A rule decides this together with the
-   * price (`./weight-by-kind.ts`).
-   */
-  readonly ceiling?: "warn";
+  readonly inherited?: true;
   /** The fix `audit` and `optimize` recommend; absent when they recommend none. */
   readonly fix?: FindingFix;
   /** The finding and its edit in a few words, for the first screen. */
   readonly brief?: { readonly problem: string; readonly edit: string | null };
-}>;
+}
 
-/** A finding of any rule, whatever its prices. */
-export type AnyFinding = Finding<string>;
+/** What a rule may not write: its table says it, and core puts it there. */
+export interface NoWeight {
+  readonly price?: never;
+  readonly advisory?: never;
+  readonly ceiling?: never;
+}
+
+/**
+ * A finding as a rule returns it. `K` is the kinds of the rule's table
+ * ({@link RuleSpec.weights}); a free rule's finding names none, and `Finding<string>` is one of any rule.
+ */
+export type Finding<K extends string = never> = Held<
+  Said &
+    NoWeight &
+    ([K] extends [never]
+      ? { readonly weighedAs?: never }
+      : string extends K
+        ? { readonly weighedAs?: string }
+        : { readonly weighedAs: K })
+>;
+
+/** A finding of any rule with its weight, as `lint`, the grade and the reports read it. */
+export type AnyFinding = Held<
+  Said & {
+    /** What it costs the grade: a key of the price table. Absent: nothing. */
+    readonly price?: string;
+    /**
+     * A recommendation, or a thing that still works: shown with `⚠` and never
+     * counted as a structural issue. A finding that is a defect and costs nothing
+     * is not one: no price says it is free, this says it is not broken.
+     */
+    readonly advisory?: true;
+    /**
+     * The most `lint` may make of it, whatever the rule's severity: it is not
+     * certain that something is broken.
+     */
+    readonly ceiling?: "warn";
+  }
+>;
 
 /** A file, and which entry of it. */
 export interface FindingPlace {

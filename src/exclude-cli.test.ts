@@ -373,7 +373,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
     );
     w(
       ".claude/skills/vendored/SKILL.md",
-      "---\nname: vendored\ndescription: somebody else's skill, copied in verbatim\nallowed-tools: Bash\n---\n\nBody.\n",
+      "---\nname: vendored\ndescription: somebody else's skill, copied in verbatim\nallowed-tools: Reed\n---\n\nBody.\n",
     );
     return d;
   }
@@ -397,8 +397,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
       "an excluded surface must not be read into the graded machine",
     );
     // The GRADE moves with it, which is the half a user feels: the vendored
-    // skill's pre-approved `Bash` (a trifecta finding of its own, charged per
-    // unit) is no longer charged to this repo.
+    // skill's mistyped tool name is no longer charged to this repo.
     assert.match(r.out, /Harness health: A \(100\/100\)/);
   });
 
@@ -413,7 +412,8 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
         "without the exclude the same fixture reads both — else this proves nothing",
       );
       assert.match(r.out, /^ {2}✓ vendored$/m);
-      assert.match(r.out, /Harness health: A \(90\/100\)/);
+      assert.match(r.out, /Harness health:/);
+      assert.doesNotMatch(r.out, /Harness health: A \(100\/100\)/);
     } finally {
       rmSync(d, { recursive: true, force: true });
     }

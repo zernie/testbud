@@ -398,7 +398,7 @@ describe("buildAuditReport — ungraded group findings", () => {
     cure: "edit",
     summary: "flags every skill",
     detector: "fixture",
-    prices: "free",
+    weights: "free",
     findings: () => [
       {
         kind: "finding" as const,

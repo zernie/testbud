@@ -214,6 +214,7 @@ export const claudeCodeConditionalAgentToolNames = [
   "TaskGet",
   "TaskList",
   "TaskUpdate",
+  "REPL",
 ] as const;
 
 /**
@@ -245,6 +246,9 @@ const CONDITIONS: Record<
   TaskGet: BACKGROUND_AND_MODEL,
   TaskList: BACKGROUND_AND_MODEL,
   TaskUpdate: BACKGROUND_AND_MODEL,
+  // Undocumented. Run on 2.1.187 with the variable set, a hook matcher and a
+  // `disallowedTools` entry naming it both work; 2.1.358 offers no such tool.
+  REPL: "unless CLAUDE_CODE_REPL=1 is set, in a version that has it",
 };
 
 /** Still-honoured deprecated spellings, pointing at the current name. */

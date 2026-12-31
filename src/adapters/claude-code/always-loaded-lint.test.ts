@@ -148,7 +148,7 @@ function bigSkill(name: string): void {
   );
 }
 
-/** Five such skills: 5 × (1,500 + `- sN: `) = 7,530 chars, over the 6,000 floor. */
+/** Five such skills: 5 × (1,500 + `- sN: `) = 7,530 chars, over the 6,000 limit. */
 function overTheListingBudget(): void {
   ["s1", "s2", "s3", "s4", "s5"].forEach(bigSkill);
 }
@@ -183,6 +183,20 @@ describe("under every limit", () => {
   });
 });
 
+describe("a listing that fits the limit, but not beside Claude Code's own skills", () => {
+  it("lint says nothing, and an edit to CLAUDE.md passes; audit says it is cut", async () => {
+    bigSkill("s1");
+    expect((await lint()).out).not.toContain("skill listing");
+    append("CLAUDE.md", "- Prefer small PRs.\n");
+    // Guards: a new user's first edit after `init` turned lint red, because
+    // testbud's own skills did not fit beside the harness's.
+    expect((await lint()).code).toBe(0);
+    expect((await run(["audit", "--verbose"])).out).toContain(
+      "the harness cuts every skill's description to fit",
+    );
+  });
+});
+
 describe("the skill listing over Claude Code's listing budget (6,000 chars)", () => {
   beforeEach(overTheListingBudget);
 
@@ -190,9 +204,9 @@ describe("the skill listing over Claude Code's listing budget (6,000 chars)", ()
     const r = await lint();
     expect(r.code).toBe(0);
     expect(r.out).toContain(
-      "skill listing 7,530 chars, 1,530 over the 6,000 limit",
+      "skill listing 7,530 chars, 1,530 over the 6,000 limit (the harness's own skills take 4,789 of it)",
     );
-    expect(r.out).toContain("drops skill descriptions");
+    expect(r.out).toContain("cuts every skill's description");
     expect(r.out).toContain(UPDATE_BASELINE_COMMAND);
     expect(r.out).not.toMatch(/✗/);
   });
@@ -234,7 +248,7 @@ describe("the skill listing over Claude Code's listing budget (6,000 chars)", ()
 
   it("dropping under every limit with the file: a note that it can go, and an update deletes it", async () => {
     await run(["lint", "--update-baseline"]);
-    ["s4", "s5"].forEach((name) => {
+    ["s1", "s2", "s3", "s4", "s5"].forEach((name) => {
       put(
         `.claude/skills/${name}/SKILL.md`,
         `---\nname: ${name}\ndescription: short\n---\n`,
@@ -333,7 +347,7 @@ describe("the old baseline file", () => {
     );
   });
 
-  it("the command keeps the recorded numbers, so growth since then still fails", async () => {
+  it("the command keeps the recorded numbers, so what changed since then still fails", async () => {
     legacy(30); // recorded when CLAUDE.md was 30 chars; it is 48 now
     const migrate = await run(["lint", "--update-baseline"]);
     expect(migrate.out).toContain(`migrated ${LEGACY}`);
@@ -341,7 +355,8 @@ describe("the old baseline file", () => {
     expect(entries()["."]?.parts?.["instructions"]?.value).toBe(30);
     const after = await lint();
     expect(after.code).toBe(2);
-    expect(after.out).toContain("Grew 7,560 → 7,578 chars (+18)");
+    // Guards: numbers an older testbud counted are not compared with today's.
+    expect(after.out).toContain("recorded by measurement 1");
     // Run again to accept the current size.
     await run(["lint", "--update-baseline"]);
     expect((await lint()).code).toBe(0);

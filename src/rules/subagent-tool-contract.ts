@@ -13,6 +13,18 @@ import {
   type ScanInput,
   type ToolNameIssue,
 } from "../core/rule.js";
+import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
+
+type Verdict = ScanInput["agents"][number]["toolIssues"][number]["verdict"];
+
+/** What each verdict weighs. The scan keeps only the names that never reach the agent. */
+const WEIGHTS = {
+  withheld: { price: "dead-tool" },
+  unrecognised: { price: "dead-tool" },
+  retired: UNSURE,
+  conditional: UNSURE,
+  available: UNSURE,
+} as const satisfies WeightByKind<Verdict, "dead-tool">;
 
 /** Why the name does not reach the agent, and the edit, by verdict. */
 function says(t: ToolNameIssue): {
@@ -52,7 +64,7 @@ type Agent = ScanInput["agents"][number];
 function deadName(
   { name, path, id }: Agent,
   t: Agent["toolIssues"][number],
-): Finding<"dead-tool"> {
+): Finding<Verdict> {
   const { why, edit } = says(t);
   const problem = `subagent ${bareName(name)} asks for "${t.tool}", ${why}`;
   return {
@@ -61,7 +73,7 @@ function deadName(
     ...(id === undefined ? {} : { id }),
     subject: name,
     message: t.message,
-    price: "dead-tool",
+    weighedAs: t.verdict,
     mistake: t.tool,
     fix: {
       surface: name,
@@ -74,7 +86,7 @@ function deadName(
   };
 }
 
-const findings = (scan: ScanInput): readonly Finding<"dead-tool">[] =>
+const findings = (scan: ScanInput): readonly Finding<Verdict>[] =>
   scan.agents.flatMap((a) => a.toolIssues.map((t) => deadName(a, t)));
 
 export const subagentToolContract = defineRule({
@@ -88,6 +100,6 @@ export const subagentToolContract = defineRule({
   detector: "verifyToolContract / scoredIssues",
   upstreamPrevention:
     "typed experimental_agent() vocabulary + compileAgent: an unknown tool is a tsc/compile error",
-  prices: ["dead-tool"],
+  weights: WEIGHTS,
   findings,
 });

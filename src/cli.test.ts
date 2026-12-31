@@ -1678,7 +1678,10 @@ describe("CLI: testbud init — both pillars + workflow", () => {
       assert.match(yaml, /uses: zernie\/testbud@v1/);
       assert.match(yaml, /npx testbud test/); // the harness job
       // The harness test job installs the CC binary (the detected default).
-      assert.match(yaml, /npm i -g @anthropic-ai\/claude-code/);
+      assert.match(
+        yaml,
+        /npm install -g @anthropic-ai\/claude-code@\d+\.\d+\.\d+\n/,
+      );
       assert.doesNotMatch(yaml, /@openai\/codex/);
       // A greenfield repo told its harness records exactly that one.
       const cfg = JSON.parse(
@@ -1698,7 +1701,7 @@ describe("CLI: testbud init — both pillars + workflow", () => {
         join(dir, ".github/workflows/testbud.yml"),
         "utf-8",
       );
-      assert.match(yaml, /npm i -g @openai\/codex/);
+      assert.match(yaml, /npm install -g @openai\/codex@\d+\.\d+\.\d+\n/);
       assert.doesNotMatch(yaml, /@anthropic-ai\/claude-code/);
     } finally {
       rmSync(dir, { recursive: true, force: true });

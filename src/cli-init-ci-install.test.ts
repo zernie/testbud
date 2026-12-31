@@ -15,6 +15,10 @@ import { join, relative } from "node:path";
 import { load } from "js-yaml";
 import { Schema } from "effect";
 import { tmpdir } from "node:os";
+import {
+  COREPACK as COREPACK_PACKAGE,
+  installCommand,
+} from "./core/download.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
 
@@ -62,7 +66,7 @@ async function initIn(
 }
 
 const SETUP_NODE = '          node-version: "lts/*"\n';
-const COREPACK = "      - run: npm install -g corepack && corepack enable\n";
+const COREPACK = `      - run: ${installCommand([COREPACK_PACKAGE])} && corepack enable\n`;
 
 interface ManagerCase {
   readonly name: string;

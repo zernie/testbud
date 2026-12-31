@@ -19,6 +19,7 @@
  */
 import type { HarnessDialect } from "./dialect.js";
 import type { AuthoredPurity } from "./spec.js";
+import type { TrifectaLegs } from "./trifecta-fix.js";
 import { purityViolations } from "./effects.js";
 
 /** What the purity contract reads off a skill or agent spec. */
@@ -60,8 +61,8 @@ export interface TrifectaVerdict {
   readonly severity: string;
   /** What is wrong, as a person reads it. */
   readonly problem: string;
-  /** The one edit that closes it. */
-  readonly edit: string;
+  /** The tools behind each of the three. */
+  readonly legs: TrifectaLegs;
 }
 
 /**
@@ -106,6 +107,12 @@ export const UNRESTRICTED_PURITY_LINE = 'purity: "dangerously-unrestricted",';
 const FENCE_CURE =
   "Fence it with `harnesses`, so compile writes the agent its fork runs as";
 
+/** The three things a unit can do, and the tools behind each. */
+const threeLegs = (legs: TrifectaLegs): string =>
+  `reading private data (${legs.private.join(", ")}), ` +
+  `taking in outside content (${legs.untrusted.join(", ")}), ` +
+  `sending data out (${legs.exfil.join(", ")})`;
+
 /** The trifecta a skill's tool pool holds, read the way the scan reads it. */
 function skillTrifecta(
   unit: Extract<PurityUnit, { kind: "skill" }>,
@@ -141,7 +148,8 @@ function inlineSkillTrifecta(
   return found
     ? "it runs with the session's tools (inline, or forked with no `agent`), " +
         `and ${found.problem}. ` +
-        `${FENCE_CURE}, ${found.edit}, or declare ` +
+        `${FENCE_CURE}, deny in \`disallowedTools\` every tool of one of ` +
+        `${threeLegs(found.legs)}, or declare ` +
         UNRESTRICTED_PURITY_LINE
     : null;
 }
@@ -158,7 +166,7 @@ function agentTrifecta(
   });
   return found?.severity === "hard"
     ? `its tools can read private data, take in outside content and send data out (${found.problem}). ` +
-        `Drop one of the three (${found.edit}) or declare ${UNRESTRICTED_PURITY_LINE}`
+        `Give up one of ${threeLegs(found.legs)}, or declare ${UNRESTRICTED_PURITY_LINE}`
     : null;
 }
 

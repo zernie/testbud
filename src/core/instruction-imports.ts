@@ -24,7 +24,9 @@
  *
  * Harness-agnostic: no harness, file name or rule id is spelled here.
  */
+import { notCheckable, type NotCheckable } from "./absent-import.js";
 import type { InstructionViews, NamedImport } from "./instruction-chain.js";
+import { type IsKeptOut, keptOutBy, type KeptOutTree } from "./kept-out.js";
 
 /**
  * What one directory entry IS. A listing of bare names read a directory named
@@ -78,6 +80,14 @@ export type ImportResolution =
     };
 
 /**
+ * What is said of an import that does not resolve: why it is wrong, or
+ * (`not-checked`) why the repository alone cannot tell.
+ */
+export type ImportVerdict =
+  | ImportResolution
+  | { readonly kind: "not-checked"; readonly because: NotCheckable };
+
+/**
  * Which view of the chain names an unresolved import — and so whether it is
  * PRINTED (the effective view: this working copy) and whether it is SCORED (the
  * committed view, written in a committed file: a teammate's checkout and CI).
@@ -92,7 +102,7 @@ export type ImportView = "both" | "effective" | "committed";
 
 /** An import that does not resolve, why, and which view names it. */
 export interface UnresolvedImport extends NamedImport {
-  readonly resolution: ImportResolution;
+  readonly resolution: ImportVerdict;
   readonly seenIn: ImportView;
 }
 
@@ -199,6 +209,23 @@ function matching(
   );
 }
 
+/** What the check reads of a repository: its names and its `.gitignore` files. */
+export interface ImportTree extends KeptOutTree {
+  readonly list: DirListing;
+}
+
+/** {@link importResolution}, where an absent file may be absent on purpose. */
+function verdictOf(
+  path: string,
+  list: DirListing,
+  keptOut: IsKeptOut,
+): ImportVerdict | null {
+  const resolution = importResolution(path, list);
+  if (resolution?.kind !== "missing") return resolution;
+  const because = notCheckable(path, list, keptOut);
+  return because === null ? resolution : { kind: "not-checked", because };
+}
+
 /**
  * Every import that does not resolve — the effective view's, in the order it
  * named them, then the ones only the committed view names — each tagged with
@@ -213,14 +240,16 @@ function matching(
  */
 export function unresolvedImports(
   views: InstructionViews,
-  list: DirListing,
+  tree: ImportTree,
   excluded: (from: string) => boolean,
 ): readonly UnresolvedImport[] {
+  const keptOut = keptOutBy(tree);
+  const verdict: VerdictOf = (path) => verdictOf(path, tree.list, keptOut);
   const key = (imp: NamedImport): string => `${imp.from}\u0000${imp.path}`;
-  const shown = unresolvedIn(views.effective.imports, list, excluded);
+  const shown = unresolvedIn(views.effective.imports, verdict, excluded);
   const scored = unresolvedIn(
     views.committed.imports.filter((imp) => imp.fromScope === "repo"),
-    list,
+    verdict,
     excluded,
   );
   const scoredKeys = new Set(scored.map(key));
@@ -238,16 +267,18 @@ export function unresolvedImports(
   ];
 }
 
+type VerdictOf = (path: string) => ImportVerdict | null;
+
 /** The imports of one view that do not resolve, minus those written in an excluded file. */
 function unresolvedIn(
   imports: readonly NamedImport[],
-  list: DirListing,
+  verdict: VerdictOf,
   excluded: (from: string) => boolean,
-): readonly (NamedImport & { readonly resolution: ImportResolution })[] {
+): readonly (NamedImport & { readonly resolution: ImportVerdict })[] {
   return imports
     .filter((imp) => !excluded(imp.from))
     .flatMap((imp) => {
-      const resolution = importResolution(imp.path, list);
+      const resolution = verdict(imp.path);
       return resolution === null ? [] : [{ ...imp, resolution }];
     });
 }

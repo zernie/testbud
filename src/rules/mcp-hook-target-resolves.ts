@@ -7,23 +7,22 @@
 import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
+type Kind = ScanInput["mcpHookIssues"][number]["kind"];
+
 /** What each kind weighs: a server of the user's own cannot be seen from here. */
-const WEIGHT: WeightByKind<
-  ScanInput["mcpHookIssues"][number]["kind"],
-  "mcp-hook"
-> = {
+const WEIGHTS = {
   incomplete: { price: "mcp-hook" },
   "other-name": { price: "mcp-hook" },
   "undeclared-server": UNSURE,
-};
+} as const satisfies WeightByKind<Kind, "mcp-hook">;
 
-const findings = (scan: ScanInput): readonly Finding<"mcp-hook">[] =>
+const findings = (scan: ScanInput): readonly Finding<Kind>[] =>
   scan.mcpHookIssues.map((i) => ({
     kind: "finding",
     path: i.configFile,
     subject: i.server ?? "mcp_tool hook",
     message: i.message,
-    ...WEIGHT[i.kind],
+    weighedAs: i.kind,
     harnesses: i.harnesses,
   }));
 
@@ -37,6 +36,6 @@ export const mcpHookTargetResolves = defineRule({
   summary:
     "A type:mcp_tool hook action is complete + names a server as the session does.",
   detector: "verifyMcpHookTargets",
-  prices: ["mcp-hook"],
+  weights: WEIGHTS,
   findings,
 });

@@ -1,6 +1,6 @@
 /**
  * What Claude Code says it started with, read off its init line, on written
- * streams. The binary's own line is pinned in `./started-with.binary.test.ts`.
+ * streams. The binary's own line is pinned in `./started-with.real-agent.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 

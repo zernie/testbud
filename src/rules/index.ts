@@ -24,8 +24,8 @@ import {
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
-import type { NonEmpty } from "../core/harness-evidence.js";
 import { defineRule, type RuleSet, type RuleSpec } from "../core/rule.js";
+import type { ChargedKind, Weights } from "../core/weight-by-kind.js";
 import { RULE_GROUPS, type RuleGroupName } from "./groups.js";
 import { PRICES, type PriceId } from "./prices.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
@@ -125,18 +125,18 @@ type GradedGroup = {
 }[RuleGroupName];
 
 /**
- * What a shipped rule declares: a price that exists, or `"free"`, and in a
+ * What a shipped rule declares: prices that exist, or `"free"`, and in a
  * group that is never graded only `"free"`. Anything else does not compile.
  */
 export type ShippedRule = RuleSpec &
   (
     | {
         readonly group: GradedGroup;
-        readonly prices: "free" | NonEmpty<PriceId>;
+        readonly weights: Weights<PriceId>;
       }
     | {
         readonly group: Exclude<RuleGroupName, GradedGroup>;
-        readonly prices: "free";
+        readonly weights: "free";
       }
   );
 
@@ -152,7 +152,7 @@ export const RULES = [
     summary:
       "A compiled instruction file whose spec references a file/script that no longer exists.",
     detector: "compileInstructionFile",
-    prices: "free",
+    weights: "free",
   }),
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
@@ -166,7 +166,7 @@ export const RULES = [
     summary:
       "A testbud:enforce, testbud:file or testbud:cmd mark in an instruction file names a linter rule that exists and is on, a file that exists, a command that runs.",
     detector: "verifyMarkdownModeRules",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "symbol-refs",
@@ -178,7 +178,7 @@ export const RULES = [
     summary:
       "A file-qualified symbol reference (path.ext#symbol) in an instruction file names a file that defines that symbol.",
     detector: "verifySymbolRefs",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "mcp-refs",
@@ -190,7 +190,7 @@ export const RULES = [
     summary:
       "A testbud:mcp server#tool mark in an instruction file names a tool its declared MCP server lists.",
     detector: "verifyMcpRefs",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "orphan-docs",
@@ -202,7 +202,7 @@ export const RULES = [
     summary:
       "Opt-in: a doc in a configured dir (default docs/) that no other .md references.",
     detector: "findOrphanDocs",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "duplicate-rules",
@@ -214,7 +214,7 @@ export const RULES = [
     summary:
       "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
     detector: "findDuplicateRules",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "require-instructions-spec",
@@ -227,7 +227,7 @@ export const RULES = [
     cure: { cli: "init" },
     summary: "A .spec.ts exists behind each CLAUDE.md / AGENTS.md.",
     detector: "spec-presence (cli)",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "require-skill-spec",
@@ -240,7 +240,7 @@ export const RULES = [
     cure: { export: "experimental_skill" },
     summary: "A .spec.ts exists behind each SKILL.md (opt-in).",
     detector: "spec-presence (cli)",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "coverage",
@@ -252,7 +252,7 @@ export const RULES = [
     summary: "The spec covers ≥ threshold of linter rules / npm scripts.",
     detector: "analyzeCoverage",
     options: coverageThresholds,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "untested-skill",
@@ -264,7 +264,7 @@ export const RULES = [
     summary: "A SKILL.md ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "untested-subagent",
@@ -276,7 +276,7 @@ export const RULES = [
     summary: "A subagent (agents/*.md) ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "untested-hook",
@@ -288,7 +288,7 @@ export const RULES = [
     summary: "A compiled hook's program ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "untested-output-style",
@@ -300,7 +300,7 @@ export const RULES = [
     summary: "An output style ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "unmarked-refs",
@@ -311,7 +311,7 @@ export const RULES = [
     cure: "edit",
     summary: "Code-shaped refs in an instruction file are marked (verifiable).",
     detector: "collectRefIssues",
-    prices: "free",
+    weights: "free",
   }),
   skillFrontmatter,
   skillMissingFence,
@@ -337,7 +337,7 @@ export const RULES = [
       "scanHookScripts over the hook inventory (handWritten: no planned line matches)",
     upstreamPrevention: "a compiled hook's line is written by compile itself",
     legacy: { scanField: "handWrittenHooks" },
-    prices: "free",
+    weights: "free",
   }),
   disallowedToolsContract,
   descriptionOverlap,
@@ -351,7 +351,7 @@ export const RULES = [
     summary:
       "A model-invocable skill's description isn't so long the trigger is buried.",
     detector: "findDescriptionBudgetIssues",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "compile-budget",
@@ -369,7 +369,7 @@ export const RULES = [
     upstreamPrevention:
       "compile measures the spec before writing; a render policy (enforce render, guidance details) meets a budget without deleting a rule",
     options: compileBudgetThresholds,
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "frontmatter-valid",
@@ -382,7 +382,7 @@ export const RULES = [
       "A --- block parses as YAML (js-yaml is stricter than some loaders).",
     detector: "malformedFrontmatterFor",
     upstreamPrevention: "the spec compiler emits valid frontmatter",
-    prices: "free",
+    weights: "free",
   }),
   mcpHookTargetResolves,
   lethalTrifecta,
@@ -403,7 +403,7 @@ export const RULES = [
     summary:
       "No subagent can, with what it delegates to, read private data, take in outside content and send data out.",
     detector: "delegationTrifectaIssues",
-    prices: "free",
+    weights: "free",
   }),
   hookBlockIneffective,
   hookMatcher,
@@ -419,7 +419,7 @@ export const RULES = [
     summary:
       "Builder calls quoted in markdown ```ts fences resolve for real (opt-in: a fence is usually a drawing of config, not config).",
     detector: "findDocRefs",
-    prices: "free",
+    weights: "free",
   }),
   defineRule({
     id: "context-creep",
@@ -432,7 +432,7 @@ export const RULES = [
       "What the harness loads at session start (instructions with the selected output style, the skill listing) is within the harness's own limits, or no larger than the size .testbud/baseline.json accepted.",
     detector: "checkAlwaysLoadedLimits",
     options: contextCreepOptions,
-    prices: "free",
+    weights: "free",
   }),
   contextTruncation,
   defineRule({
@@ -449,7 +449,7 @@ export const RULES = [
     detector: "findDeprecatedKeyFiles",
     upstreamPrevention:
       "the @deprecated keyFiles field is removed in a future major",
-    prices: "free",
+    weights: "free",
   }),
 ] as const satisfies readonly ShippedRule[];
 
@@ -459,6 +459,18 @@ export const RULE_SET = {
   groups: RULE_GROUPS,
   prices: PRICES,
 } as const satisfies RuleSet;
+
+type Shipped = (typeof RULES)[number];
+
+/**
+ * Every kind of finding that may cost points, by rule: what
+ * `../planted-problems.real-agent.test.ts` must prove on the agents' own programs.
+ */
+export type ChargedKinds = {
+  readonly [R in Shipped as [ChargedKind<R["weights"]>] extends [never]
+    ? never
+    : R["id"]]: ChargedKind<R["weights"]>;
+};
 
 /** A rule id of the shipped set. */
 export type RuleId = (typeof RULES)[number]["id"];

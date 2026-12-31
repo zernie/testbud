@@ -35,10 +35,7 @@ const matcherIssues = (
 // ---------------------------------------------------------------------------
 
 test('tool-typo: "bash" → suggestion "Bash" (close typo, wrong casing)', () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "bash" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("bash");
   assert.equal(findings.length, 1);
   assert.equal(findings[0].kind, "tool-typo");
   assert.equal(findings[0].matcher, "bash");
@@ -48,29 +45,20 @@ test('tool-typo: "bash" → suggestion "Bash" (close typo, wrong casing)', () =>
 });
 
 test('tool-typo: "read" → suggestion "Read"', () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "read" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("read");
   assert.equal(findings.length, 1);
   assert.equal(findings[0].kind, "tool-typo");
   assert.equal(findings[0].suggestion, "Read");
 });
 
 test('exact built-in "Bash" → no finding', () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "Bash" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("Bash");
   assert.deepEqual(findings, []);
 });
 
 test("far-unknown bare token (no close built-in) → no finding (FP-safe)", () => {
   // "frobnicate" is far from every built-in — likely a plugin tool, not a typo.
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "frobnicate" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("frobnicate");
   assert.deepEqual(findings, []);
 });
 
@@ -78,35 +66,40 @@ test("far-unknown bare token (no close built-in) → no finding (FP-safe)", () =
 // mcp-form: looks MCP-ish but wrong shape
 // ---------------------------------------------------------------------------
 
-test('mcp-form: "mcp_memory_*" (single underscore + glob) → flagged, recovers "memory"', () => {
+test('mcp-unlikely: "mcp_memory_*" (single underscore + glob) → flagged, recovers "memory"', () => {
   // The classic typo: single underscores + a trailing glob. The wildcard guard
   // intentionally does NOT skip an mcp-ish token, so this headline case IS caught.
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "mcp_memory_*" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("mcp_memory_*");
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].kind, "mcp-form");
+  assert.equal(findings[0].kind, "mcp-unlikely");
   assert.equal(findings[0].matcher, "mcp_memory_*");
   assert.ok(findings[0].suggestion !== undefined);
   assert.match(findings[0].suggestion ?? "", /mcp__memory/);
 });
 
+test("a pattern is called dead only where no tool name can match it (#1716)", () => {
+  const kinds = [
+    "mcp__my[-_]server__run", // fires on `my-server`, a name we do not try
+    "mcp__.*context[-_]mode__ctx_(batch_)?execute(_file)?",
+    "^mcp__a b__.*", // no tool name holds a space
+  ].map((matcher) => noFindings(matcher).map((f) => f.kind));
+  // Guards: "this hook never fires" said of one that does.
+  assert.deepEqual(kinds, [
+    ["mcp-unlikely"],
+    ["mcp-unlikely"],
+    ["no-tool-name"],
+  ]);
+});
+
 test('mcp-form: "mcp_memory_search" (single underscore, no glob) → flagged', () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "mcp_memory_search" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("mcp_memory_search");
   assert.equal(findings.length, 1);
   assert.equal(findings[0].kind, "mcp-form");
   assert.match(findings[0].suggestion ?? "", /mcp__memory/);
 });
 
 test('mcp-form: "mcp-memory-search" (hyphenated) → flagged, suggestion recovers server', () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "mcp-memory-search" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("mcp-memory-search");
   assert.equal(findings.length, 1);
   assert.equal(findings[0].kind, "mcp-form");
   // Suggestion should contain "mcp__memory"
@@ -155,10 +148,7 @@ test('mcp-undeclared: server-wide WILDCARD "mcp__ghost__.*" with declaredServers
 });
 
 test("GUARD 1: no declared set → no mcp-undeclared finding (reaches global servers)", () => {
-  const entries: HookMatcherEntry[] = [
-    { path: "hooks.json", event: "PreToolUse", matcher: "mcp__ghost__search" },
-  ];
-  const findings = matcherIssues(entries, [], d);
+  const findings = noFindings("mcp__ghost__search");
   // Without a declared set the detector is silent (can't know what's available).
   assert.deepEqual(findings, []);
 });
@@ -355,8 +345,8 @@ test('"mcp__srv__.*" pins a server, so the narrowness check does not apply', () 
 test('an anchored matcher that cannot reach the tool segment ("^mcp__srv$") is flagged', () => {
   const findings = noFindings("^mcp__srv$");
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].kind, "mcp-form");
-  assert.match(findings[0].message, /never fires/);
+  assert.equal(findings[0].kind, "mcp-unlikely");
+  assert.match(findings[0].message, /may match no MCP tool name/);
   assert.equal(findings[0].suggestion, "mcp__srv__.*");
 });
 
@@ -549,16 +539,31 @@ sharedSuite("hook matchers on source events (#1124)", ({ dialect }) => {
   });
 });
 
+/** `d` with its MCP tools spelled `names`, and tool names that can hold them. */
+function spelled(names: McpToolNames): HarnessDialect {
+  const subjects = d.experimental_hookMatcherSubjects;
+  if (subjects?.toolNames === undefined)
+    throw new Error("the dialect does not say how a matcher is read");
+  return {
+    ...d,
+    mcpTool: names,
+    experimental_hookMatcherSubjects: {
+      ...subjects,
+      toolNames: { ...subjects.toolNames, nameHolds: () => true },
+    },
+  };
+}
+
 /** The kinds of finding a matcher on a tool event gets. */
 const kindsOf = (
   matcher: string,
   declared: readonly string[] = [],
-  names = d.mcpTool,
+  dialect: HarnessDialect = d,
 ): readonly string[] =>
   matcherIssues(
     [{ path: "hooks.json", event: "PreToolUse", matcher }],
     declared,
-    { ...d, mcpTool: names },
+    dialect,
   ).map((f) => f.kind);
 
 test("another spelling is probed, advised and resolved in its own names", () => {
@@ -566,8 +571,8 @@ test("another spelling is probed, advised and resolved in its own names", () => 
   const issues = (matcher: string) =>
     matcherIssues(
       [{ path: "hooks.json", event: "PreToolUse", matcher }],
-      ["memory"],
-      { ...d, mcpTool: names },
+      ["memory", "my-notes"],
+      spelled(names),
     );
   // Guards: core tries, reads and advises names of the dialect, not one agent's.
   assert.deepEqual(issues("srv:memory/.*"), []);
@@ -586,8 +591,8 @@ test("a matcher is read in the run-time spelling, not the tools list's", () => {
     read: (q) => at[q.place].read(q),
   };
   // Guards: a harness that spells one tool two ways, judged by the wrong one.
-  assert.deepEqual(kindsOf("srv:memory-.*", ["memory"], names), []);
-  const [kind] = kindsOf("srv:ghost-.*", ["memory"], names);
+  assert.deepEqual(kindsOf("srv:memory-.*", ["memory"], spelled(names)), []);
+  const [kind] = kindsOf("srv:ghost-.*", ["memory"], spelled(names));
   assert.equal(kind, "mcp-undeclared");
 });
 
@@ -595,7 +600,7 @@ test("a spelling with no prefix gets no MCP finding", () => {
   const names = joinedMcpNames("", "_");
   ["mcp_memory_search", "ghost_search", "ghost_.*"].forEach((m) => {
     // Guards: nothing says such a matcher means an MCP tool, so none is judged.
-    assert.deepEqual(kindsOf(m, ["memory"], names), [], m);
+    assert.deepEqual(kindsOf(m, ["memory"], spelled(names)), [], m);
   });
 });
 

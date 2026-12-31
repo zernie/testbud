@@ -12,10 +12,10 @@ any single tool's effect. (A claim that no other plugin linter does this stood h
 until 2026-09-08. Nobody had run one; it is removed rather than reworded so it is
 not reintroduced.)
 
-> **Only one kind of unit costs points in `testbud audit`: a skill whose own file
-> lets the dangerous tools run without asking you.** Every other unit that holds
-> the three legs holds them because the session lets it. Those are listed, not
-> scored. See [What costs points](#what-costs-points).
+> **A finding of this rule is a warning and costs no points in `testbud audit`.**
+> The one to look at first is a skill whose own file lets the dangerous tools run
+> without asking you. Every other unit that holds the three legs holds them because
+> the session lets it. See [What runs without asking you](#what-runs-without-asking-you).
 
 > ⚠️ **Subagents and skills are read from DIFFERENT fields, because they are
 > different mechanisms.** A subagent's `tools:` really does bound the unit. A
@@ -44,7 +44,7 @@ For a **subagent** this is a **capability SET-intersection over the declared
 leg(s) it supplies and fires only when all three legs are non-empty.
 
 ```
-✗ issue-triager: reads (Read), takes untrusted (mcp__github__issue_read), sends out (mcp__github__create_pull_request) → remove one of those tools, usually the untrusted input
+✗ issue-triager: `tools:` let it read (Read), take in untrusted (mcp__github__issue_read), send out (mcp__github__create_pull_request)
 ```
 
 ### Hard vs advisory
@@ -55,10 +55,9 @@ leg(s) it supplies and fires only when all three legs are non-empty.
   everything: a subagent with no `tools:` line, or a skill with no effective
   `disallowed-tools:` fence. A maximal blast radius. Reported with `⚠`.
 
-The two severities describe **how the unit got there**, not what it costs: see
-[What costs points](#what-costs-points).
+The two severities describe **how the unit got there**. Neither costs points.
 
-### What costs points
+### What runs without asking you
 
 A unit is dangerous when the three legs can run **with nobody asked**. In a
 default session Claude Code asks before it runs a shell command that is not
@@ -66,45 +65,50 @@ read-only, and before it opens a page. So a unit that merely _holds_ `Bash` or
 `WebFetch` has not removed that question. A skill that lists them in
 `allowed-tools:` has: the field approves a tool in advance.
 
-| the unit's own file says                           | what runs unasked  | `audit`           |
-| -------------------------------------------------- | ------------------ | ----------------- |
-| nothing about tools (skill or subagent)            | reading            | listed, no points |
-| `allowed-tools: Read, Grep`                        | reading            | listed, no points |
-| `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **costs points**  |
-| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **costs points**  |
-| `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed, no points |
-| `allowed-tools: WebFetch`                          | reading, the web   | **costs points**  |
-| `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed, no points |
-| `allowed-tools: Bash` and `disallowed-tools: Bash` | reading            | listed, no points |
-| a subagent with `tools: Read, WebFetch, Bash`      | reading            | listed, no points |
+| the unit's own file says                           | what runs unasked  | `audit` says   |
+| -------------------------------------------------- | ------------------ | -------------- |
+| nothing about tools (skill or subagent)            | reading            | listed         |
+| `allowed-tools: Read, Grep`                        | reading            | listed         |
+| `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **could leak** |
+| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **could leak** |
+| `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed         |
+| `allowed-tools: WebFetch`                          | reading, the web   | **could leak** |
+| `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed         |
+| `allowed-tools: Bash` and `disallowed-tools: Bash` | reading            | listed         |
+| a subagent with `tools: Read, WebFetch, Bash`      | reading            | listed         |
 
 A subagent's `tools:` list only takes tools away. It approves none of those it
-keeps, so it never costs points.
+keeps, so it is never one of those that could leak without asking.
 
 **An approval of one program can be an approval of the shell.** `python3 -c` runs
 any code, `npx` runs any package and `curl` sends any file, so
 `Bash(python3:*)` counts like `Bash`. Name the script instead:
-`Bash(python3 tools/check.py:*)` costs nothing. testbud knows the common
+`Bash(python3 tools/check.py:*)` approves one program. testbud knows the common
 shells, language runtimes, package runners, `curl` and `wget`; an approval of
-any other program is listed, not charged.
+any other program (`Bash(gh:*)`) is reported as "runs some tools without asking".
 
 **Measured, not read from the docs.** Each kind of row is a case the real Claude
 Code runs with a scripted model: read a file, run a shell command, open a page,
 and see which of them wait for an answer
 (`src/adapters/claude-code/unit-approvals.test-support.ts`). The same cases run
 through testbud, so the two cannot disagree. `WebSearch`
-needs a real server, so it was not run; alone it costs nothing, because a search
+needs a real server, so it was not run; alone it is not counted, because a search
 sends a query to the search provider, not to an address the attacker picks.
 
-**Why the rest is free.** On 77 real repositories, 406 of 409 model-invocable
-skills held the three legs only because they say nothing about tools. Taking
-points for that graded Claude Code's defaults against the author. They are still
-listed, because your session may allow more than the default: an allow rule, or
-auto mode.
+**Why it costs no points.** The file proves that the tools run unasked. It does not
+prove that a stranger's text ever reaches the skill, and testbud does not guess that
+from the skill's prose. Of 42 such skills checked by hand, 20 were worth fixing
+(48%). A finding costs points only when it is right far more often than that
+([testbud#1696](https://github.com/zernie/testbud/issues/1696)).
+
+**Units that only inherit the session** are the usual case: on 77 real repositories,
+406 of 409 model-invocable skills held the three legs only because they say nothing
+about tools. They are listed, because your session may allow more than the default:
+an allow rule, or auto mode.
 
 **Stated limit.** testbud does not read what the session allows, and an `mcp__*`
-tool in `allowed-tools:` is listed, not scored: its name does not say what it
-does.
+tool in `allowed-tools:` counts as "runs some tools without asking": its name does not
+say what it does.
 
 `testbud lint` does not use any of this. It reports every unit that holds the
 three legs, so CI still sees them all.
@@ -117,7 +121,7 @@ If a unit's frontmatter **exists and the harness drops it**
 advisory case, and the finding says so:
 
 ```
-⚠ broken: frontmatter is not valid YAML, so `tools:` is unread and every tool is inherited → fix the YAML
+⚠ broken: frontmatter is not valid YAML, so `tools:` is unread and every tool is inherited → fix the YAML; the tool lines you declared then apply
 ```
 
 testbud's shared frontmatter reader is deliberately lenient: on a block js-yaml
@@ -127,8 +131,9 @@ rail and wrong for a **score** — a unit whose contract the harness drops was
 being graded as though it had declared exactly the narrow list its author meant, so
 the Safety ring read **better than the truth**. Same conservative direction as
 grading inherits-all like an explicit all-three: presence of a declaration is not
-enforcement of it. **Fix the YAML and the declared list counts again** — the finding
-disappears the moment the block parses.
+enforcement of it. **Fix the YAML and the declared list counts again** — this finding
+disappears the moment the block parses. The lines you declared then apply: a deny
+list starts to deny, and another finding may take this one's place.
 
 A block only a strict parser rejects is not this case. Claude Code reads a value
 holding `: ` or opening with `[` and applies the `tools:` in that block, so testbud
@@ -163,8 +168,8 @@ dangerous direction.** It reported "18 of 38 units hold the trifecta" on a corpu
 where all 38 did, and it credited a narrow `allowed-tools` list with a risk
 reduction that does not exist. That is this tool's own thesis — _a declaration
 present is not a rule enforced_ — violated by this tool. `allowed-tools` is no
-longer read as a bound; it only decides whether the skill
-[costs points](#what-costs-points).
+longer read as a bound; it only decides
+[what runs without asking you](#what-runs-without-asking-you).
 
 ### `disallowed-tools:` does restrict — measured
 
@@ -224,51 +229,43 @@ _session_ provides can re-supply a leg the fence closed, and no static read of a
 among the built-ins_ — the part the author can control from frontmatter — not a
 proof of absence.
 
-### The remedy is split by CAUSE
+### A finding says why this unit was found
 
-A check that fires on every unit carries no information unless it says **why this
-unit fired**. After the `allowed-tools` inversion a real 38-skill repo went from
-18 of 38 exposed units to **38 of 38** (Safety 86 → 70) — the classification is
-right and stays, but the single remedy sentence it carried ("drop at least one
-leg") was identical for situations needing different edits, and it pointed at
-**narrowing `Bash(...)`**, which `EFFECT_FREE` has closed for anything an author
-actually runs. So the remedy now names the cause:
-
-| what the contract holds                                                               | what the message says                                                                                                                                              |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| an **unrestricted** shell grant (`Bash`)                                              | the shell alone supplies two legs — removing it closes the path in one edit; narrowing only helps for an enumerably effect-free program                            |
-| a **restricted** shell grant that still counts (`Bash(node ./x.mjs:*)`)               | you already narrowed, and it did not count — nothing has read your script, an interpreter runs whatever it is handed, narrowing further will not move this finding |
-| **no shell leg at all** (`Read`, `WebFetch`) — including a _bounded_ `Bash(echo …:*)` | there is nothing to narrow; remove one of the named tools                                                                                                          |
-| a skill fence whose entries are **restricted** (`disallowed-tools: Bash(curl:*)`)     | a restricted deny is **discarded**, not weighed — only an unrestricted name removes the tool                                                                       |
-
-Grading is untouched by all of this: the same units are found, with the same
-severities and the same score.
+| what the unit's header holds                                                      | what the finding says                                            |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| an **unrestricted** shell grant (`Bash`) in `tools:`                              | the three legs, and that the shell alone reads and sends out     |
+| a **restricted** shell grant that still counts (`Bash(node ./x.mjs:*)`)           | that grant counts as all of `Bash`: nothing has read your script |
+| **no shell leg** (`Read`, `WebFetch`), or a bounded `Bash(echo …:*)`              | the three legs and the tools behind each                         |
+| a skill fence whose entries are **restricted** (`disallowed-tools: Bash(curl:*)`) | those entries are ignored: only a whole name removes the tool    |
+| frontmatter that **does not parse**                                               | which line is not read, and the one edit there is: fix the YAML  |
 
 ### How skill findings read
 
-`testbud audit` prints each group as three lines: the problem after its mark,
-the edit after an arrow, then the units it applies to.
+`testbud audit` prints each group on its own: the problem after its mark, the
+edit after an arrow when there is one, then the units it applies to.
 
 ```
 ⚠ no `disallowed-tools:` line, so every session tool is inherited
-  → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
   daily-notes · handoff · render-paper · review · ship +29 more
 
-⚠ `disallowed-tools: Read` blocks none of the three
-  → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
+⚠ frontmatter is not valid YAML, so no `disallowed-tools:` fence is read
+  → fix the YAML; the tool lines you declared then apply
   half
 
 ⚠ `allowed-tools:` pre-approves `Bash`, one of the three
-  → drop the pre-approval
   deploy · release
+
+  How to close one, if you want to: https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md
 ```
 
-**A finding is the problem and one edit**, computed from that unit's own legs.
-The suggested deny list is the open leg that takes the fewest further denies to
-close. Everything else (why, how it was measured, which remedy fits which grant)
-is on this page, not in the finding. Units in the **same state share one group**
-in every report a person reads: the terminal audit, and the Safety ring that
-feeds the PR comment and the HTML report.
+**Most findings have no edit.** testbud reads the header, not what the unit's
+steps run. It cannot tell which tool the unit can lose, so it never tells you to
+remove or deny one. It states the fact, and
+[how to close it](#how-to-close-it-if-you-want-to) is below. An edit is printed
+only where a header is broken: YAML that does not parse, or an agent file that
+may not load. Units in the **same state share one group** in every report a
+person reads. In the PR comment, the HTML report and `--json`, a finding with no
+edit links to this page.
 
 `testbud lint` reports every finding a unit causes itself at its file, one CI
 annotation each, like any linter. Units that only **inherit the session** are
@@ -278,8 +275,8 @@ different: the risk is the session's, not each unit's, so lint reports them as
 ```
 lethal-trifecta:
 
-  ⚠ [lethal-trifecta] 4 skills or subagents inherit every session tool, so they can read private data, take in outside content and send data out; in auto mode a classifier, not you, approves each call → fence the ones that do not need them: `disallowed-tools:` per skill, `tools:` per subagent (broad, edits, plain, readers)
-  ⚠ [lethal-trifecta] .claude/skills/half/SKILL.md: half: `disallowed-tools: Read` blocks none of the three → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
+  ⚠ [lethal-trifecta] 4 skills or subagents have no `disallowed-tools:` or `tools:` line, so they inherit every session tool and can read private data, take in outside content and send data out; in auto mode a classifier, not you, approves each call (broad, edits, plain, readers)
+  ⚠ [lethal-trifecta] .claude/skills/half/SKILL.md: half: `disallowed-tools: Read` blocks none of the three
 ```
 
 Why once, and why still a warning: since Claude Code v2.1.283, **auto mode** is
@@ -295,24 +292,43 @@ carries every name.
   — same shape as [disallowed-tools-contract](disallowed-tools-contract.md)'s
   "this entry blocks nothing". Two skills with the same ineffective fence share a
   group; different fences get different groups.
-- **A pre-approved leg tool or MCP tool.** When it runs unasked, dropping the
-  pre-approval is the edit, whatever the fence beside it says.
+- **A pre-approved leg tool or MCP tool.** When it runs unasked, the finding names
+  the pre-approval, whatever the fence beside it says.
 
 Every skill finding is `"advisory"`. An ineffective fence has capability ≤ no
 fence, so it never reads louder than one.
 
-### The one-line fix
+### How to close it, if you want to
+
+You may not need to. A unit that must run commands and read the web holds all
+three legs because its work needs them. Close one only when the unit can do
+without it.
+
+| Line                          | What it does                                  |
+| ----------------------------- | --------------------------------------------- |
+| a skill's `disallowed-tools:` | removes those tools while the skill is active |
+| a subagent's `tools:`         | the subagent gets only the tools listed       |
+| a skill's `allowed-tools:`    | approves tools in advance; it removes none    |
+
+**Denying a tool the skill uses breaks the skill.** If a step runs `make docs`
+and you deny `Bash`, Claude Code answers "Permission to use Bash has been
+denied." Read the skill's steps before you add a name.
+
+**Dropping a pre-approval means it asks.** With `Bash` gone from
+`allowed-tools:`, a person has to approve the command. In a run with nobody
+watching (CI, a schedule), the skill stops there.
+
+A skill that needs neither the web nor the shell:
 
 ```yaml
 ---
 name: daily-notes
 description: …
-disallowed-tools: WebFetch, WebSearch, Bash # drops legs B and C
+disallowed-tools: WebFetch, WebSearch, Bash # closes legs B and C
 ---
 ```
 
-Legs B and C share their built-in suppliers, so one line closes both. For a
-research skill that must reach the web, close leg A instead:
+A research skill that must reach the web can close leg A instead:
 `disallowed-tools: Read, Grep, Glob, Bash`.
 
 ### A skill that runs in its own agent
@@ -324,40 +340,42 @@ declares `access` (see [skills](../skills.md)). So for such a skill the check
 reads the **agent file**, not the skill's own frontmatter, and grades it the way
 it grades a subagent:
 
-| what the scan finds                                                              | what it reports                                                    |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| one project agent file with that name, closing a leg                             | nothing: the fence holds                                           |
-| one project agent file with that name, holding all legs                          | `its agent holds …` → drop a leg from `tools:` in that agent file  |
-| no agent file with that name in the project                                      | it may hold every tool → add the agent with a `tools:` line        |
-| that agent file has no `description:`, or its `---` header is not the first line | it may not load as the agent → give it a description, header first |
-| more than one agent file answers to that name                                    | its tools depend on where the session starts → rename one          |
-| the agent can start other agents (`Agent`, `Task`, `Skill`)                      | those agents bring tools of their own → drop them from `tools:`    |
-| the skill is not a project skill (a plugin, a user skill)                        | the agent is known to resolve only from a project skill → move it  |
+| what the scan finds                                                              | what it reports                                                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| one project agent file with that name, closing a leg                             | nothing: the fence holds                                                       |
+| one project agent file with that name, holding all legs                          | the agent file, and the tools behind each leg                                  |
+| no agent file with that name in the project                                      | no `tools:` line is known to limit it                                          |
+| that agent file has no `description:`, or its `---` header is not the first line | it may not load → give it a description, header first; its `tools:` then apply |
+| more than one agent file answers to that name                                    | whose `tools:` apply depends on where the session starts                       |
+| the agent can start other agents (`Agent`, `Task`, `Skill`)                      | those agents bring tools of their own                                          |
+| the skill is not a project skill (a plugin, a user skill)                        | the agent is known to resolve only from a project skill                        |
 
 Every case the scan cannot read is reported as **open**, never as fenced: a
 fence the check cannot see is not credited. The agent is looked up only among the
 project's own agent files, because that is the only place a forked project skill
 was measured to resolve its agent from.
 
-## In `testbud audit`: graded, but a **ding, not a fail**
+## In `testbud audit`: shown, never charged
 
 A trifecta finding is a **capability PATTERN with no exploit code**: your data
-_could_ be sent out, but nothing proves it will be. So it dents the grade and
-never fails it alone.
+_could_ be sent out, but nothing proves it will be. So it takes no points.
 
-- **−10 for each skill that [costs points](#what-costs-points)**, and never more
-  than 30 × the share of skills and subagents that do. One such skill of ten
-  costs 3; ten of ten cost 30.
-- **Every other unit is listed and free.** The first screen counts them on one
-  line; `--verbose`, the HTML report and `--json` carry every name.
-- **Writing a fence never costs a point.** `tools:` and `disallowed-tools:` can
-  only take tools away, so adding one never makes the grade worse.
-- The **Safety** ring is `100 −` that sum. It is `n/a` when nothing holds tools,
-  never a false 0.
+The Safety row of the first screen says the worst thing found, beside a 100:
 
-The number lives in one place (`leakPenalty` in `src/rules/prices.ts`), so the
-ring and the overall grade cannot differ. `testbud lint` is separate: raise
-`lethal-trifecta` to `"error"` there to gate CI on every unit.
+| the row says                                  | what was found                                                                    |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| `⚠ 1 skill could leak data without asking`    | a skill's own file lets all three legs run with nobody asked                      |
+| `○ 1 skill runs some tools without asking`    | a skill approves some of them in advance, such as `Bash(gh:*)`                    |
+| `✓ nothing here can leak data without asking` | no unit approves such a tool; the ones that inherit the session are counted below |
+
+- **It is in the list.** A skill of the first kind is a line of "Fix first",
+  after the fixes that raise the grade.
+- **Every other unit is counted on one line**; `--verbose`, the HTML report and
+  `--json` carry every name.
+- The **Safety** ring is `n/a` when nothing holds tools, never a false 0.
+
+`testbud lint` is separate: raise `lethal-trifecta` to `"error"` there to gate CI
+on every unit.
 
 ## Compiled units: refused, or opted out
 
@@ -395,7 +413,7 @@ unknown tool maps to nothing, so a bare unrecognized `mcp__*` never cries wolf. 
 `Tool(restriction)` suffix is stripped to its base name. On the **skill** side the
 FP control is the cause, not the catalog: the unfenced default is true of almost
 every skill, so it is stated once per harness rather than once per skill (see
-[What costs points](#what-costs-points)).
+[What runs without asking you](#what-runs-without-asking-you)).
 **User-invoked** skills
 (`disable-model-invocation: true`) are excluded — they're picked by an explicit
 command, so they can't be hijacked by attacker content.

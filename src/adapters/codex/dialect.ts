@@ -11,12 +11,13 @@ import { codexSkillListing } from "./skill-listing.js";
 
 /** With the facts a charge rests on, which a registered adapter has to state. */
 type CodexDialect = HarnessDialect & {
-  /** Its layout reads no subagents: `agent-files.binary.test.ts` has what one needs. */
+  /** Its layout reads no subagents: `agent-files.real-agent.test.ts` has what one needs. */
   readonly experimental_agentFiles: undefined;
   readonly experimental_mcpRunNames: McpRunNames;
 };
 
-export const codexDialect: CodexDialect = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const codexDialectStated = {
   name: "codex",
   // Codex model-facing tools (shell/exec, file edits, plan, web), + MCP tools.
   builtinAgentTools: ["shell", "apply_patch", "update_plan", "web_search"],
@@ -79,7 +80,7 @@ export const codexDialect: CodexDialect = {
   // rejects is read as dropped: the answer that never claims a field is read
   // when it may not be.
   experimental_frontmatterLoad: { kind: "strict" },
-  // Held to the real program by `skill-load.binary.test.ts`.
+  // Held to the real program by `skill-load.real-agent.test.ts`.
   experimental_skillLoad: {
     byGap: {
       "no-header": "left-out",
@@ -94,7 +95,7 @@ export const codexDialect: CodexDialect = {
       "codex debug prompt-input, codex-cli 0.153.0 and 0.180.0, 2026-12-28",
   },
   // A plugin's server keeps its own name. Held to the real program by
-  // `mcp-run-names.binary.test.ts`.
+  // `mcp-run-names.real-agent.test.ts`.
   experimental_mcpRunNames: {
     pluginServer: ({ server }) => server,
     inToolName: (server) => server.replaceAll(/\W/g, "_"),
@@ -137,4 +138,6 @@ export const codexDialect: CodexDialect = {
       "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09; toolNames probed live on codex-cli 0.153.0, 2026-12-27",
   },
   experimental_agentFiles: undefined,
-};
+} satisfies CodexDialect;
+
+export const codexDialect: CodexDialect = codexDialectStated;

@@ -79,7 +79,7 @@
  * What closes it is a CONTROL PROBE: one benign command the guard must ALLOW,
  * run beside the battery — blocked too ⇒ the program is not blocking, it is
  * failing to start, and the hook is `unmeasurable` rather than scored. The same
- * in-run-control shape `src/subagent-delivery.test.ts` already relies on.
+ * in-run-control shape `src/subagent-delivery.real-agent.test.ts` already relies on.
  *
  * HARNESS-AGNOSTIC, with Claude Code as the default — the same shape as
  * {@link runHarnessTest}. Every piece it composes already takes its harness by

@@ -15,7 +15,7 @@ import { styleReached } from "../../core/output-style.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { harnessOn } from "../../testing/harnesses.test-support.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 import { claudeCodeAdapter } from "./adapter.js";
 import { claudeCode } from "./harness.js";
 import { claudeCodeLayout } from "./layout.js";
@@ -32,7 +32,7 @@ const RUN = {
 const project = { files: {} };
 // Guards: testbud#984 — where CI requires claude, a missing or broken claude
 // fails these tests by name instead of skipping them.
-const maybe = testWithBinary(claudeCodeRuntime.agentBinary);
+const maybe = testOnAgent(claudeCodeRuntime);
 
 /** A Stop hook that blocks once, so the agent writes a second reply. */
 const STOP_ONCE = {

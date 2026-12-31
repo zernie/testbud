@@ -1,11 +1,12 @@
 /**
  * v0 plugin-health-leaderboard GENERATOR (manual, needs network + a built dist/).
  *
- * Clones each repo in corpus.json shallow, finds every on-disk plugin root (a dir
- * holding `.claude-plugin/plugin.json`), ranks them with the deterministic
+ * Downloads each repository `test/real-repos/repos.json` marks `leaderboard`, at
+ * its commit, finds every on-disk plugin root (a dir holding
+ * `.claude-plugin/plugin.json`), ranks them with the deterministic
  * structural-health engine (no model, the free column), and writes RESULTS.md — a
  * grade-distribution summary + the full ranked Markdown table + reproducible
- * provenance (repo + cloned SHA). We publish SCORES only; no plugin code is vendored.
+ * provenance (repo + SHA). We publish SCORES only; no plugin code is vendored.
  *
  *   node bench/leaderboard/run.mjs
  *
@@ -13,8 +14,7 @@
  * formatLeaderboardMarkdown) IS unit-tested in src/leaderboard.test.ts.
  */
 import { execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,27 +24,25 @@ import {
 } from "../../dist/leaderboard.js";
 import { diskView } from "../../dist/host/disk-view.io.js";
 import { RULE_SET } from "../../dist/rules/index.js";
+import {
+  cacheDir,
+  downloadOne,
+} from "../../dist/testing/real-repos-download.test-support.js";
+import { readRealRepos } from "../../dist/testing/real-repos-list.test-support.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corpus = JSON.parse(readFileSync(join(here, "corpus.json"), "utf-8"));
-
-const root = mkdtempSync(join(tmpdir(), "testbud-leaderboard-"));
 const provenance = [];
 const pluginDirs = [];
 
-for (const repo of corpus.repos) {
-  const dest = join(root, repo.replace("/", "_"));
-  try {
-    execSync(`git clone --depth 1 https://github.com/${repo}.git "${dest}"`, {
-      stdio: "ignore",
-    });
-  } catch {
-    console.error(`skip ${repo} — clone failed`);
+for (const pinned of readRealRepos().repos.filter((r) => r.leaderboard)) {
+  const { repo, commit } = pinned;
+  const got = await downloadOne(pinned, { into: cacheDir() });
+  if (got.kind === "not-run") {
+    console.error(`skip ${repo}: ${got.why}`);
     continue;
   }
-  const sha = execSync("git rev-parse --short HEAD", { cwd: dest })
-    .toString()
-    .trim();
+  const dest = got.dir;
+  const sha = commit.slice(0, 9);
   // Every dir holding `.claude-plugin/plugin.json` is a plugin root.
   const found = execSync(
     `find "${dest}" -path '*/.claude-plugin/plugin.json' -not -path '*/node_modules/*'`,
@@ -101,5 +99,3 @@ const md = [
 const outPath = join(here, "RESULTS.md");
 writeFileSync(outPath, md);
 console.error(`\nwrote ${relative(process.cwd(), outPath)}`);
-// Clean the clones; we keep only the scores.
-execSync(`rm -rf "${root}"`);

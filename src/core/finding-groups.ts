@@ -2,7 +2,7 @@
  * Group identical findings, so a report says one thing once.
  *
  * A detector writes each finding's `message` WITHOUT the unit's name, as the
- * problem and its fix. Units in the same state therefore carry the same message,
+ * problem and its fix, if it has one. Units in the same state therefore carry the same message,
  * and that message is the group's key: five skills that pre-approve `Bash` are
  * one line naming five skills, not five copies of one sentence.
  *
@@ -18,24 +18,30 @@ import { unique, uniqueBy } from "remeda";
 
 import type { Held } from "./held.js";
 
-/** A finding about one named unit (a skill, a subagent, a hook), in two parts. */
-export type NamedFinding = Held<{
-  readonly name: string;
+/**
+ * A finding in two parts a renderer can lay out apart: what is wrong, and the
+ * one edit that fixes it, or null when there is none to give.
+ */
+export interface FixText {
   /** What is wrong, without the unit's name. */
   readonly problem: string;
-  /** The one edit that fixes it. */
-  readonly edit: string;
-}>;
+  readonly edit: string | null;
+}
+
+/** The finding as one line: `problem → edit`, or the problem alone. */
+export const fixLine = ({ problem, edit }: FixText): string =>
+  edit === null ? problem : `${problem} → ${edit}`;
+
+/** A finding about one named unit (a skill, a subagent, a hook), in two parts. */
+export type NamedFinding = Held<FixText & { readonly name: string }>;
 
 /**
  * Units that share one problem and one edit under the same harnesses, in the
  * order they were first seen.
  */
-export type FindingGroup = Held<{
-  readonly problem: string;
-  readonly edit: string;
-  readonly names: readonly string[];
-}>;
+export type FindingGroup = Held<
+  FixText & { readonly names: readonly string[] }
+>;
 
 /** How many names a line spells out before it says "+N more". */
 export const NAMES_SHOWN = 5;
@@ -74,11 +80,11 @@ export function namesLine(
 }
 
 /**
- * One group as one line: `a, b, c: problem → edit` — for a surface that
+ * One group as one line: `a, b, c: problem → edit` ({@link fixLine}) — for a surface that
  * prints a finding as one string (`CategoryScore.findings`, the JSON report).
  * A surface that can lay the parts out (the terminal, the PR comment) reads
  * the {@link FindingGroup} itself.
  */
 export function groupLine(g: Omit<FindingGroup, "harnesses">): string {
-  return `${namesLine(g.names)}: ${g.problem} → ${g.edit}`;
+  return `${namesLine(g.names)}: ${fixLine(g)}`;
 }

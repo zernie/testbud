@@ -972,7 +972,7 @@ test("scanPlugin flags an agent model/color typo, not a valid value or full mode
   );
   // typo.md: sonet→sonnet, yelow→yellow. ok.md: full id (skipped) + valid color.
   assert.deepEqual(fields.sort(), ["color:yellow", "model:sonnet"]);
-  assert.match(formatScanReport(shown(r)), /silently falls back/);
+  assert.match(formatScanReport(shown(r)), /Did you mean "sonnet"/);
   cleanupTmpDir(dir);
 });
 
@@ -1563,7 +1563,7 @@ test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs"
   assert.ok(formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
   // A group is three lines: the problem, → edit, then the units. It is ⚠, not
   // ✗: a `tools:` list approves nothing, so each call still asks.
-  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}→ .*\n {4}exfil$/m);
+  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}exfil$/m);
   assert.equal(flat.finding.fix.kind, "remove-a-tool");
   cleanupTmpDir(dir);
 });
@@ -1580,7 +1580,7 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
   assert.equal(agent?.trifecta?.severity, "advisory");
   // No `tools:` line adds nothing of its own: the session is the cause (#392).
   assert.equal(agent?.trifecta?.cause, "session");
-  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}→ .*\n {4}wide$/m);
+  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}wide$/m);
   cleanupTmpDir(dir);
 });
 
@@ -1597,7 +1597,7 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
 // runs — and does remove the tool, in subagents as well.
 // ---------------------------------------------------------------------------
 
-test("a skill that runs all three legs unasked is marked ✗", () => {
+test("a skill that runs all three legs unasked is a warning: it costs no points", () => {
   const dir = makePluginDir("scan-trifecta-unasked");
   write(
     dir,
@@ -1605,8 +1605,10 @@ test("a skill that runs all three legs unasked is marked ✗", () => {
     "---\nname: shell\ndescription: A model-invocable skill that approves the whole shell\nallowed-tools: Bash\n---\n# shell\n",
   );
   const text = formatScanReport(shown(scanOne(diskView(dir), CC)));
-  // Guards: the one finding that costs points printed like those that do not.
-  assert.match(text, /^ {2}✗ .*\n {4}→ .*\n {4}shell$/m);
+  // Guards: a free finding printed like one that costs points.
+  assert.match(text, /^ {2}⚠ .*\n {4}shell$/m);
+  // Guards: a finding with no edit that leaves the reader nowhere to go.
+  assert.match(text, /docs\/rules\/lethal-trifecta\.md$/m);
   cleanupTmpDir(dir);
 });
 

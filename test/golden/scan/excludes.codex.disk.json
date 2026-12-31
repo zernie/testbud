@@ -45,23 +45,25 @@
           },
           "skillListing": {
             "kind": "counted",
-            "total": 163,
+            "total": 94,
             "files": [
               {
                 "path": ".agents/skills/hidden/SKILL.md",
-                "size": 79
+                "size": 48
               },
               {
                 "path": ".agents/skills/shown/SKILL.md",
-                "size": 84
+                "size": 46
               }
             ]
           },
-          "total": 217,
+          "total": 148,
           "skillListingLimit": {
             "kind": "limit",
-            "limit": 8000
-          }
+            "limit": 8000,
+            "onExceed": "omits-skills"
+          },
+          "skillNamesOnly": "features.omit_skill_descriptions = false"
         }
       }
     ],
@@ -269,7 +271,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 217,
+          "total": 148,
           "parts": [
             {
               "part": "instructions",
@@ -289,15 +291,15 @@
             {
               "part": "skill-listing",
               "kind": "counted",
-              "total": 163,
+              "total": 94,
               "files": [
                 {
                   "path": ".agents/skills/hidden/SKILL.md",
-                  "size": 79
+                  "size": 48
                 },
                 {
                   "path": ".agents/skills/shown/SKILL.md",
-                  "size": 84
+                  "size": 46
                 }
               ]
             }

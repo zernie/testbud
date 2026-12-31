@@ -14,6 +14,7 @@ import type { AnyFinding } from "../core/rule.js";
 import { resolveAllowedTools } from "../core/allowed-tools.js";
 import { MARKDOWN } from "../core/markdown-surfaces.js";
 import { RULE_GROUPS } from "./groups.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
 
@@ -32,7 +33,8 @@ function lint(
   md: string,
   dialect: HarnessDialect = defaultAdapter.dialect,
 ): readonly AnyFinding[] {
-  return skillAllowedToolsTypo.findings(
+  return findingsOf(
+    skillAllowedToolsTypo,
     ruleInput({
       skills: [
         {

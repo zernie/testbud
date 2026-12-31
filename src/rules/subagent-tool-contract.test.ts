@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ScanInput, ToolNameIssue } from "../core/rule.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
 
 const READS = ["reads-it"] as const;
@@ -30,7 +31,7 @@ const agent = (
   harnesses: READS,
 });
 const found = (...agents: ScanInput["agents"]) =>
-  subagentToolContract.findings(ruleInput({ agents }));
+  findingsOf(subagentToolContract, ruleInput({ agents }));
 
 describe("subagent-tool-contract", () => {
   it("each agent that lists a wrong name is a finding; copies of one name are one mistake", () => {

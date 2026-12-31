@@ -156,26 +156,32 @@ export const agentWith =
     ],
   });
 
-/** `n` trifecta findings: `unit` ones run unasked and are charged, `session` ones are shown. */
+/** Who lets the three legs run: the unit's own file all or some of them, or the session. */
+type LetBy = "unit" | "part" | "session";
+
+const TRIFECTA_FIX = {
+  unit: { kind: "drop-pre-approval", tools: ["Bash"] },
+  part: { kind: "drop-pre-approval", tools: ["Bash(gh:*)"] },
+  session: { kind: "declare-tools" },
+} as const satisfies Readonly<Record<LetBy, object>>;
+
+/** `n` trifecta findings, none of them charged. */
 const trifecta =
-  (cause: "unit" | "session") =>
+  (letBy: LetBy) =>
   (n: number): Fragment => ({
     trifectaFindings: times(n, (i) => ({
-      path: `skills/${cause}-${String(i)}`,
+      path: `skills/${letBy}-${String(i)}`,
       kind: "skill",
-      name: `${cause}-${String(i)}`,
+      name: `${letBy}-${String(i)}`,
       finding: {
         severity: "advisory",
-        cause,
-        unasked: cause === "unit",
-        problem: `${cause} problem`,
-        edit: `${cause} edit`,
-        message: `${cause} problem → ${cause} edit`,
+        cause: letBy === "session" ? "session" : "unit",
+        unasked: letBy === "unit",
+        problem: `${letBy} problem`,
+        edit: `${letBy} edit`,
+        message: `${letBy} problem → ${letBy} edit`,
         legs: { private: ["Bash"], untrusted: ["WebFetch"], exfil: ["Bash"] },
-        fix:
-          cause === "unit"
-            ? { kind: "remove-shell", shell: "Bash" }
-            : { kind: "declare-tools" },
+        fix: TRIFECTA_FIX[letBy],
       },
     })),
   });
@@ -216,8 +222,14 @@ const listed =
     }),
   });
 
-/** `n` skills that hold the trifecta only where the session lets them: shown, never charged. */
-export const SHOWN_TRIFECTA: (n: number) => Fragment = trifecta("session");
+/** `n` skills that hold the trifecta only where the session lets them. */
+export const SESSION_TRIFECTA: (n: number) => Fragment = trifecta("session");
+
+/** `n` skills whose own file lets the trifecta run with nobody asked. */
+export const UNASKED_TRIFECTA: (n: number) => Fragment = trifecta("unit");
+
+/** `n` skills whose own file lets some of it run with nobody asked. */
+export const PARTLY_APPROVED: (n: number) => Fragment = trifecta("part");
 
 /** `n` pairs of alike skills: a finding of a group that is never graded. */
 export const alikePairs = (n: number): Fragment => ({
@@ -236,7 +248,6 @@ export const nearMissSkillNames = (n: number): Fragment => ({
 
 /** One builder per price: `n` findings that carry it. */
 export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
-  "trifecta-unit": trifecta("unit"),
   "missing-hook": (n) => ({
     hooks: times(n, (i) => ({
       script: `h${String(i)}.sh`,
@@ -256,7 +267,7 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
   }),
   "skill-left-out": (n) => ({
     skills: skills(n, {
-      leftOut: { lacks: "description", harnesses: [FIXTURE_HARNESS] },
+      leftOut: { lacks: "no-description", harnesses: [FIXTURE_HARNESS] },
     }),
   }),
   "dead-tool": agentWith("toolIssues"),
@@ -270,8 +281,8 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
     }),
   }),
   frontmatter: listed("frontmatterIssues", { load: "left-out" }),
-  "frontmatter-value": listed("frontmatterValueIssues"),
-  "mcp-server": listed("mcpIssues"),
+  "frontmatter-value": listed("frontmatterValueIssues", { field: "model" }),
+  "mcp-server": listed("mcpIssues", { kind: "server" }),
   "mcp-hook": listed("mcpHookIssues", { kind: "incomplete" }),
   fence: (n) => ({
     skills: skills(n, { fenceIssue: { line: 1, message: "no `---`" } }),

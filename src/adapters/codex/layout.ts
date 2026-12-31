@@ -85,14 +85,15 @@ const codexHookSwitches: HookSwitchesReader = ({ path, settings }) => {
       ];
 };
 
-export const codexLayout: PluginLayout = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const codexLayoutStated = {
   name: "codex",
   surfaces: {
     skill: [
       { dir: ".agents/skills", scope: "project" },
       // Not in the vendor's pages. Codex (0.153.0 and 0.180.0) lists the
       // skills in it as it lists the ones above, grouped ones too
-      // (../../loading-oracle.binary.test.ts).
+      // (../../loading-oracle.real-agent.test.ts).
       { dir: ".codex/skills", scope: "project" },
     ],
     // No `agent`: Codex `[agents]` is a TOML concurrency table, not a folder.
@@ -151,4 +152,6 @@ export const codexLayout: PluginLayout = {
       parseSettings: (text) => tomlSettingsCodec.parse(text),
     });
   },
-};
+} satisfies PluginLayout;
+
+export const codexLayout: PluginLayout = codexLayoutStated;

@@ -20,12 +20,12 @@
  * `ungraded` — so handing one the filtered scan is a tsc error, not a coin
  * flip moving the grade.
  *
- * THE GRADE READS RESULTS, NOT THE SCAN. A finding of a graded rule carries the
- * price it costs (`Finding.price`, a key of the set's table), and
- * {@link Scored} is all a scorer takes: the findings and the prices. So a
- * number the scan carries cannot reach the grade without a rule that reports
- * it with a file, and an off rule, or one an override turns off for a folder,
- * costs nothing. `resolver` is asked at each finding's own path, the same
+ * THE GRADE READS RESULTS, NOT THE SCAN. A rule's finding names its kind, and
+ * {@link findingsOf} puts on it what the rule's table says that kind weighs, so
+ * no rule prices a finding by hand. {@link Scored} is all a scorer takes: the
+ * findings and the prices. So a number the scan carries cannot reach the grade
+ * without a rule that reports it with a file, and an off rule, or one an
+ * override turns off for a folder, costs nothing. `resolver` is asked at each finding's own path, the same
  * per-path answer `lint` asks. What an off PRICED rule leaves out is named in
  * `notCounted`, so switching a rule off never reads as a silent A.
  *
@@ -34,9 +34,16 @@
  */
 import { pickBy } from "remeda";
 
-import { classCostOf, type ClassCost, type PriceTable } from "./price.js";
+import type { PriceTable } from "./price.js";
 import { failureText } from "./failure-text.js";
-import type { AnyFinding, RuleSet, RuleSpec, ScanInput } from "./rule.js";
+import type {
+  AnyFinding,
+  Finding,
+  RuleSet,
+  RuleSpec,
+  ScanInput,
+} from "./rule.js";
+import { pricesOf, type Weight } from "./weight-by-kind.js";
 
 /** The part of a rule resolver this needs: whether a rule can fire anywhere. */
 export interface RuleSwitch {
@@ -57,8 +64,6 @@ export interface RuleResult {
   /** The rule's own `advisory`: shown with `⚠`, never a structural issue. */
   readonly advisory?: true;
   readonly findings: readonly AnyFinding[];
-  /** How many units they are out of, for a price that asks ({@link RuleSpec.assess}). */
-  readonly assessed?: number;
 }
 
 /** What a scorer reads: every graded rule's findings, and what each price means. */
@@ -116,13 +121,34 @@ export class RuleFailedError extends Error {
   }
 }
 
+/** What a kind weighs in the rule's table; one it does not hold ends the run. */
+function weightOf(
+  weights: RuleSpec["weights"],
+  kind: string | undefined,
+): Weight<string> {
+  if (weights === "free") return {};
+  const weight = kind === undefined ? undefined : weights[kind];
+  if (weight === undefined)
+    throw new Error(`its table does not weigh the kind ${String(kind)}`);
+  return weight;
+}
+
+/** The one place a finding gets its price, its `⚠` and its ceiling. */
+const weighed =
+  (weights: RuleSpec["weights"]) =>
+  ({ weighedAs, harnesses, ...said }: Finding<string>): AnyFinding => ({
+    ...said,
+    ...weightOf(weights, weighedAs),
+    harnesses,
+  });
+
 /** What `rule` finds in `scan`; a rule that throws ends the run, by its name. */
 export function findingsOf(
-  rule: Pick<RuleSpec, "id" | "findings">,
+  rule: Pick<RuleSpec, "id" | "findings" | "weights">,
   scan: ScanInput,
 ): readonly AnyFinding[] {
   try {
-    return rule.findings?.(scan) ?? [];
+    return (rule.findings?.(scan) ?? []).map(weighed(rule.weights));
   } catch (cause) {
     throw new RuleFailedError(rule.id, cause);
   }
@@ -151,21 +177,16 @@ function ungradedOf(
     .filter((g) => g.rules.length > 0);
 }
 
-/** `rule`'s findings, of those `resolver` lets fire; `found` is every one of them. */
-function resultOf(
-  rule: RuleSpec,
-  o: {
-    readonly found: readonly AnyFinding[];
-    readonly scan: ScanInput;
-    readonly costOf: ClassCost;
-  },
-): RuleResult {
+/** `rule`'s findings, of those `resolver` lets fire. */
+function resultOf(rule: RuleSpec, findings: readonly AnyFinding[]): RuleResult {
   return {
     rule: rule.id,
     ...(rule.advisory === undefined ? {} : { advisory: rule.advisory }),
-    ...(rule.assess?.(o.found, o.scan, o.costOf) ?? { findings: o.found }),
+    findings,
   };
 }
+
+const isPriced = (rule: RuleSpec): boolean => pricesOf(rule).length > 0;
 
 /** What a rule's findings would have cost, had the config not left them out. */
 function leftOutOf(
@@ -173,7 +194,7 @@ function leftOutOf(
   o: { readonly on: boolean; readonly silenced: readonly AnyFinding[] },
 ): readonly NotCounted[] {
   const findings = o.silenced.filter((f) => f.price !== undefined).length;
-  if (rule.prices === "free" || (o.on && findings === 0)) return [];
+  if (!isPriced(rule) || (o.on && findings === 0)) return [];
   return [{ rule: rule.id, how: o.on ? "overridden" : "off", findings }];
 }
 
@@ -195,7 +216,7 @@ export function applyRules<S extends ScanInput>(
   const graded = (r: RuleSpec): boolean => set.groups[r.group]?.graded ?? false;
   // An off rule is asked only when it is priced: a free one may be costly to run.
   const asked = set.rules
-    .filter((r) => isOn(r) || r.prices !== "free")
+    .filter((r) => isOn(r) || isPriced(r))
     .map((rule) => {
       const all = findingsOf(rule, scan);
       const fires = (f: AnyFinding): boolean => firesAt(rule, f.path);
@@ -207,11 +228,7 @@ export function applyRules<S extends ScanInput>(
     });
   const on = asked.filter(({ rule }) => isOn(rule));
   const shown = (rule: RuleSpec): RuleResult =>
-    resultOf(rule, {
-      found: on.find((o) => o.rule === rule)?.found ?? [],
-      scan,
-      costOf: classCostOf(set.prices),
-    });
+    resultOf(rule, on.find((o) => o.rule === rule)?.found ?? []);
   return {
     ...set.rules.reduce(
       (acc, r) =>
@@ -222,7 +239,7 @@ export function applyRules<S extends ScanInput>(
     ),
     // A filter of the table, so its key order (which breaks ties) is kept.
     prices: pickBy(set.prices, (_, id) =>
-      on.some(({ rule }) => rule.prices.includes(id)),
+      on.some(({ rule }) => pricesOf(rule).includes(id)),
     ),
     ungraded: ungradedOf({ ...set, rules: on.map((o) => o.rule) }, shown),
     findings: on

@@ -11,7 +11,7 @@
 import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
-import { unknownFoldersFinding, unscoredTrifectaLine } from "./audit-score.js";
+import { unknownFoldersFinding, unscoredTrifectaLines } from "./audit-score.js";
 import { groupFindings, type NamedFinding } from "./core/finding-groups.js";
 import { termBrief, trifectaBrief } from "./audit-fix-brief.js";
 import { findingBody, type SlotBody } from "./audit-fix-source.js";
@@ -25,7 +25,11 @@ import {
   type Deduction,
   type PrintedGradedLabel,
 } from "./score-core.js";
-import { installedSkillsLine, reportedTrifecta } from "./score-report.js";
+import {
+  installedSkillsLine,
+  trifectaRule,
+  unaskedTrifecta,
+} from "./score-report.js";
 
 /** How many fixes the first screen shows before it counts the rest. */
 export const FIX_FIRST_SHOWN = 3;
@@ -56,11 +60,11 @@ type TrifectaFinding = ScanReport["trifectaFindings"][number];
 const sayKey = (t: TrifectaFinding): string =>
   JSON.stringify([t.finding.problem, t.finding.edit]);
 
-/** The units that can leak data unasked, grouped by problem and edit. */
-function trifectaBodies(
-  row: readonly TrifectaFinding[],
-  rule: string,
-): readonly SlotBody[] {
+/** The units that can leak data unasked, grouped by problem and edit: free, so notes. */
+function trifectaBodies(r: GradedView<ScanReport>): readonly SlotBody[] {
+  const row = unaskedTrifecta(r);
+  const rule = trifectaRule(r);
+  if (rule === undefined) return [];
   return uniqueBy(row, sayKey).map((first) => {
     const members = uniqueBy(
       row.filter((t) => sayKey(t) === sayKey(first)),
@@ -77,23 +81,6 @@ function trifectaBodies(
       source: { kind: "finding", at: null, rule },
     };
   });
-}
-
-/**
- * A graded row's slots: one for each finding it charges for, but for the units
- * that can leak data, which are grouped by their edit.
- */
-function rowBodies(
-  { found }: Deduction,
-  r: GradedView<ScanReport>,
-): readonly SlotBody[] {
-  const units = reportedTrifecta(r).filter((t) => t.finding.unasked);
-  const charged = found.find(({ finding }) =>
-    units.some((u) => u.finding.message === finding.message),
-  );
-  return charged === undefined
-    ? found.map(findingBody)
-    : trifectaBodies(units, charged.rule);
 }
 
 /** Where a row sits in the headline's order (`reportDeductions`). */
@@ -122,8 +109,8 @@ function chargedRows(
 function grouped(
   items: readonly Omit<NamedFinding, "edit">[],
 ): readonly SlotBody[] {
-  return groupFindings(items.map((i) => ({ ...i, edit: "" }))).map((g) =>
-    asIs({ problem: g.problem, edit: null, names: g.names }),
+  return groupFindings(items.map((i) => ({ ...i, edit: null }))).map(
+    ({ problem, edit, names }) => asIs({ problem, edit, names }),
   );
 }
 
@@ -178,8 +165,9 @@ function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
 /**
  * Notes that move no grade: the scan's, then each graded ring's advisories,
  * but for the ones the lines under the rings already say and the one that asks
- * for nothing (skills graded in their own package). An uncharged trifecta unit
- * is said above: a repository with nothing but the harness's defaults has
+ * for nothing (skills graded in their own package). A unit that could leak data
+ * unasked comes first, with its edit; one that could only if the session allows
+ * it is said above: a repository with nothing but the harness's defaults has
  * nothing to fix first.
  */
 function noteBodies(
@@ -189,7 +177,7 @@ function noteBodies(
   const saidAbove = [
     uncheckedHooksFinding(r),
     unknownFoldersFinding(r),
-    unscoredTrifectaLine(r),
+    ...unscoredTrifectaLines(r),
   ];
   // Where a skill is graded, not something to fix: `--verbose` says it.
   const notAFix = installedSkillsLine(r);
@@ -199,7 +187,7 @@ function noteBodies(
     .filter((problem) => !saidAbove.includes(problem))
     .filter((problem) => !notAFix.includes(problem))
     .map((problem) => asIs({ problem, edit: null, names: [] }));
-  return [...scanNotes(r), ...advisories];
+  return [...trifectaBodies(r), ...scanNotes(r), ...advisories];
 }
 
 /**
@@ -213,8 +201,13 @@ export function fixSlots(
   score: AuditReport["score"],
 ): readonly FixSlot[] {
   const graded = chargedRows(r).flatMap(({ ring, d }) =>
-    rowBodies(d, r).map(
-      (b): FixSlot => ({ kind: "graded", ring, deduction: d.id, ...b }),
+    d.found.map(
+      (f): FixSlot => ({
+        kind: "graded",
+        ring,
+        deduction: d.id,
+        ...findingBody(f),
+      }),
     ),
   );
   const notes = noteBodies(r, score).map(

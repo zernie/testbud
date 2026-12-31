@@ -2,7 +2,7 @@
  * What `audit` charges and what the program does, row by row, for the MCP
  * servers of hooks (#1648, #1649), the fields of a subagent (#1650) and the
  * manifest folder (#1604). What the program does is measured beside this file:
- * `mcp-run-names`, `agent-fields` and `manifest-folder`, each `.binary.test.ts`.
+ * `mcp-run-names`, `agent-fields` and `manifest-folder`, each `.real-agent.test.ts`.
  */
 import { join } from "node:path";
 
@@ -239,7 +239,7 @@ const FOLDERS: Readonly<Record<string, ChargeCase>> = {
     charged: false,
   },
   // Guards: a listed folder taken for all that lies under it, though each key
-  // loads one kind, from one depth (`manifest-folder.binary.test.ts`).
+  // loads one kind, from one depth (`manifest-folder.real-agent.test.ts`).
   "a marketplace entry lists the whole folder as skills, which loads none of it":
     {
       files: {

@@ -1,0 +1,42 @@
+[
+  {
+    "skill": "no-opening",
+    "offered": false
+  },
+  {
+    "skill": "no-lines",
+    "offered": false
+  },
+  {
+    "skill": "no-header",
+    "offered": false
+  },
+  {
+    "skill": "no-description",
+    "offered": false
+  },
+  {
+    "skill": "null-description",
+    "offered": false
+  },
+  {
+    "skill": "empty-description",
+    "offered": false
+  },
+  {
+    "skill": "blank-description",
+    "offered": false
+  },
+  {
+    "skill": "number-description",
+    "offered": true
+  },
+  {
+    "skill": "date-description",
+    "offered": true
+  },
+  {
+    "skill": "boolean-description",
+    "offered": true
+  }
+]

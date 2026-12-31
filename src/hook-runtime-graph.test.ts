@@ -432,10 +432,15 @@ export default experimental_defineReact({
     // each of the two harnesses reads a hook's answer
     // (`adapters/*/hook-answer.js`, Codex in two files), which hang off their
     // protocols and import no library. 107 still fails on the eager tree.
+    //
+    // Raised 107 → 112 on 2026-12-30, measured at 108 (106 on main). Added: what
+    // `init` installs for each of the two harnesses (`adapters/*/install.js`),
+    // import-free data that hangs off the adapter. It costs 0.6 ms in all. The
+    // eager driver added 89 modules, so 112 still fails on it.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(107);
+    ).toBeLessThan(112);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is

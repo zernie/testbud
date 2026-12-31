@@ -8,3 +8,5 @@ test/golden/** linguist-generated
 package-lock.json linguist-generated=true
 .vale/baseline.json linguist-generated=true
 testbud-audit-terminal.txt linguist-generated=true
+# What each audit of a real repository read: data, one entry a line. The answers beside it are for review.
+test/real-repos/repos.json linguist-generated=true

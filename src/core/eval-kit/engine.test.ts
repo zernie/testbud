@@ -383,7 +383,7 @@ describe("before any run", () => {
 
   it("refuses a piece that met a promise, and runs nothing", async () => {
     const cases = (): readonly Case[] => {
-      syncOnly(Promise.resolve([]), "cases");
+      void syncOnly(Promise.resolve([]), "cases");
       return [];
     };
     const { port, outcome } = run(def({ cases }));

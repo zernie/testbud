@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The ONE command the plugin's manifest runs, for every hook:
 #
-#   bash ${CLAUDE_PLUGIN_ROOT}/hooks/run.sh <harness> <kind>
+#   bash "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh" <harness> <kind>
 #
 # A plugin installs for the user, so its hooks fire in every repository they
 # open. This script only finds the testbud THIS repository installed and hands

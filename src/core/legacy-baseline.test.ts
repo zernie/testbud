@@ -67,7 +67,7 @@ describe("convertLegacyEntry", () => {
     expect(convertLegacyEntry(legacy, ".", current)).toEqual({
       direction: "shrink-only",
       unit: "chars",
-      measure: ALWAYS_LOADED_MEASURE,
+      measure: 1,
       value: 460,
       parts: {
         instructions: { value: 400, files: { "ROOT.md": 400 } },

@@ -5,7 +5,7 @@
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
-const findings = (scan: ScanInput): readonly Finding<"disallowed-typo">[] =>
+const findings = (scan: ScanInput): readonly Finding<"typo">[] =>
   scan.agents.flatMap(({ name, path, id, disallowedToolIssues }) =>
     disallowedToolIssues.map((i) => ({
       kind: "finding" as const,
@@ -13,7 +13,7 @@ const findings = (scan: ScanInput): readonly Finding<"disallowed-typo">[] =>
       ...(id === undefined ? {} : { id }),
       subject: name,
       message: i.message,
-      price: "disallowed-typo" as const,
+      weighedAs: "typo" as const,
       harnesses: i.harnesses,
     })),
   );
@@ -29,6 +29,6 @@ export const disallowedToolsContract = defineRule({
   detector: "disallowedToolIssues",
   upstreamPrevention:
     "typed experimental_agent() vocabulary (a typo is a tsc error)",
-  prices: ["disallowed-typo"],
+  weights: { typo: { price: "disallowed-typo" } },
   findings,
 });

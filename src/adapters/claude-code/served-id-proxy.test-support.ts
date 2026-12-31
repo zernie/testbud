@@ -10,7 +10,8 @@
  * `served` is asked once per relayed MAIN-LOOP response with its 1-based
  * number, so a test can switch the id from the second request on (a usage cap
  * that lands mid-eval). A side-channel request (no `tools`) is relayed as the
- * mock answered it.
+ * mock answered it. A `served` that gives no id is an endpoint without that
+ * model, which answers 404 as the Messages API does.
  *
  * Test support only: never shipped, never a public mock option.
  */
@@ -18,8 +19,11 @@ import http from "node:http";
 
 import { isMainLoopRequest } from "../../mock-model.js";
 
-/** The served id for the `n`th main-loop response, given the id the request asked for. */
-export type ServedIdFor = (n: number, asked: string) => string;
+/**
+ * The served id for the `n`th main-loop response, given the id the request
+ * asked for; `null` when the endpoint has no such model.
+ */
+export type ServedIdFor = (n: number, asked: string) => string | null;
 
 /** A running proxy: its base URL and how to stop it. */
 export interface ServedIdProxy {
@@ -69,6 +73,16 @@ function rewritten(body: string, contentType: string, to: string): string {
   return json === undefined ? body : JSON.stringify(withModel(json, to));
 }
 
+/** What the Messages API answers for a model it does not have. */
+const noSuchModel = (asked: string) => ({
+  status: 404,
+  type: "application/json",
+  body: JSON.stringify({
+    type: "error",
+    error: { type: "not_found_error", message: `model: ${asked}` },
+  }),
+});
+
 /** POST/GET `body` to `target` and collect the whole answer. */
 function relay(
   target: URL,
@@ -116,14 +130,18 @@ export function startServedIdProxy(
       const asked =
         isObject(sent) && typeof sent.model === "string" ? sent.model : "";
       const main = isObject(sent) && isMainLoopRequest(sent);
+      const to = main ? served(++n, asked) : undefined;
       const target = new URL(req.url ?? "/", upstream);
-      relay(target, req, body).then(
+      const answer =
+        to === null
+          ? Promise.resolve(noSuchModel(asked))
+          : relay(target, req, body);
+      answer.then(
         (r) => {
-          const to = main ? served(++n, asked) : undefined;
-          const text =
-            to === undefined ? r.body : rewritten(r.body, r.type, to);
           res.writeHead(r.status, { "content-type": r.type });
-          res.end(text);
+          res.end(
+            typeof to === "string" ? rewritten(r.body, r.type, to) : r.body,
+          );
         },
         (e: unknown) => {
           res.writeHead(502, { "content-type": "text/plain" });

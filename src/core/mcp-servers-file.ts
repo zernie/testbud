@@ -9,6 +9,7 @@
  * what reading the file gave, with the codec its harness reads it with and the
  * key the servers are under.
  */
+import { mapValues, omitBy } from "remeda";
 import { z } from "zod";
 import type { ReadOutcome } from "./file-view.js";
 import type { McpFile } from "./layout-files.js";
@@ -76,8 +77,17 @@ function serverOf(entry: unknown): McpServer {
   return { kind: "unstartable", why: unstartableWhy(entry) };
 }
 
+/** How people mark a key of a JSON file as no data: `_comment`, `$schema`, `//`. */
+const NOTE_KEY = /^[_$/#]/;
+
+/** A comment or a schema link among the servers, which no harness starts. */
+const isNote = (entry: unknown, name: string): boolean =>
+  NOTE_KEY.test(name) && !ConfigObject.safeParse(entry).success;
+
 // Each server entry is parsed here, once, so no reader downstream sees `unknown`.
-const Servers = z.record(z.string(), z.unknown().transform(serverOf));
+const Servers = ConfigObject.transform((written) =>
+  mapValues(omitBy(written, isNote), serverOf),
+);
 
 /**
  * Why a codec refused the text, on one line. The TOML parser ends its first

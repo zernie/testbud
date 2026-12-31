@@ -1,6 +1,7 @@
 /**
  * Bake the site's featured demo reports (`site/src/demo/reports/*.json`) from the
- * real CLI, at the trees `site/src/demo/reports/sources.ts` pins, and record each
+ * real CLI, for the demos `site/src/demo/reports/sources.ts` names, at the commits
+ * `test/real-repos/repos.json` pins, and record each
  * report's hash in `bake.lock.json`. A report is what `testbud audit <dir> --json`
  * printed, after prettier, minus `meta.host`: that field describes the machine
  * that ran the bake (is a sandbox installed here?), not the tree, so keeping it
@@ -18,6 +19,9 @@
  * can only hold to its lock (hash + commit), so a scoring change that leaves its
  * schema alone shows up there only when someone re-bakes it.
  *
+ * A whole repository comes from the folder `npm run test:real-repos` keeps, which
+ * has its files of 1 MB and more empty.
+ *
  * Every tree is audited as `<tmp>/<name>` from `<tmp>`, so the report's `meta.dir`
  * and fix commands read the same on every machine. The audit is a read: without
  * the consent prompt (`--json` never asks) it runs no code from the tree.
@@ -32,7 +36,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  statfsSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,9 +47,17 @@ import { z } from "zod";
 import {
   DEMO_SOURCES,
   screenFile,
-  treeId,
   type DemoSource,
 } from "../src/demo/reports/sources.ts";
+import {
+  cacheDir,
+  downloadOne,
+} from "../../src/testing/real-repos-download.test-support.ts";
+import {
+  DOGFOOD,
+  readRealRepos,
+  realRepo,
+} from "../../src/testing/real-repos-list.test-support.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, "..", "..");
@@ -55,8 +66,42 @@ const LOCK_FILE = "bake.lock.json";
 /** Each example's GitHub star count and the day it was read; the page shows it and never fetches. */
 const STARS_FILE = "stars.json";
 const CLI = join(ROOT, "dist", "cli.js");
-/** A pinned commit is checked out whole; davila7 measured 229 MB on 2026-12-06. */
-const CLONE_FREE_BYTES = 1024 ** 3;
+
+/** The tree a report graded: a stored slice in this repository, or a commit of the whole one. */
+type DemoTree =
+  | {
+      readonly kind: "vendored";
+      readonly slice: string;
+      /** The agent told to read the slice's root: `"roots": ["."]`, the setting a user would write. */
+      readonly readRoot: string | undefined;
+    }
+  | { readonly kind: "whole"; readonly repo: string; readonly commit: string };
+
+const REAL_REPOS = readRealRepos();
+
+/** Where the list says this demo's files are; a demo the list does not hold throws. */
+function treeOf({ slug, repo, slice }: DemoSource): DemoTree {
+  const { commit, stored = [] } = realRepo(REAL_REPOS, repo);
+  if (slice === undefined) return { kind: "whole", repo, commit };
+  const found = stored.find((s) => s.slice === slice);
+  if (found === undefined)
+    throw new Error(
+      `${slug}: test/real-repos/repos.json has no slice ${slice}`,
+    );
+  return { kind: "vendored", slice, readRoot: found.readRoot };
+}
+
+/** The tree as one string, recorded in `bake.lock.json` beside the report's hash. */
+function treeId(t: DemoTree): string {
+  switch (t.kind) {
+    case "vendored": {
+      const dir = `test/dogfood/${t.slice}`;
+      return t.readRoot === undefined ? dir : `${dir} with its root read`;
+    }
+    case "whole":
+      return `github.com/${t.repo}@${t.commit}`;
+  }
+}
 
 /** Everything a bake reads besides the CLI itself: a change to any of it needs a re-bake. */
 const Inputs = z.object({
@@ -73,7 +118,7 @@ const LockEntry = Inputs.extend({
 type Lock = Record<string, z.infer<typeof LockEntry>>;
 
 function inputsOf(src: DemoSource): Inputs {
-  return { tree: treeId(src.tree), name: src.name, harness: src.harness };
+  return { tree: treeId(treeOf(src)), name: src.name, harness: src.harness };
 }
 
 function describe(i: Inputs): string {
@@ -175,7 +220,7 @@ async function bakeStars(chosen: readonly DemoSource[]): Promise<void> {
   const stars = readStars();
   const today = new Date().toISOString().slice(0, 10);
   for (const src of chosen) {
-    const repo = src.starRepo ?? src.slug;
+    const { repo } = src;
     const misses: string[] = [];
     let read = false;
     for (const via of STAR_SOURCES) {
@@ -265,49 +310,25 @@ function sha256(text: string): string {
 }
 
 /** Put the tree at `<tmp>/<name>`. */
-function materialise(src: DemoSource, tmp: string): void {
+async function materialise(src: DemoSource, tmp: string): Promise<void> {
   const dest = join(tmp, src.name);
-  const t = src.tree;
+  const copy = (from: string): void => {
+    cpSync(from, dest, { recursive: true, verbatimSymlinks: true });
+  };
+  const t = treeOf(src);
   switch (t.kind) {
     case "vendored":
-      cpSync(join(ROOT, t.dir), dest, {
-        recursive: true,
-        verbatimSymlinks: true,
-      });
-      if (t.readRoot)
+      copy(join(DOGFOOD, t.slice));
+      if (t.readRoot !== undefined)
         writeFileSync(
           join(dest, ".testbudrc.json"),
-          JSON.stringify({ harnesses: { [src.harness]: { roots: ["."] } } }),
+          JSON.stringify({ harnesses: { [t.readRoot]: { roots: ["."] } } }),
         );
       return;
-    case "clone": {
-      const fs = statfsSync(tmp);
-      const free = fs.bavail * fs.bsize;
-      if (free < CLONE_FREE_BYTES) {
-        throw new Error(
-          `${src.slug}: ${Math.round(free / 1024 ** 2)} MB free in ${tmpdir()}, a checkout needs ~1 GB — free space or point TMPDIR elsewhere`,
-        );
-      }
-      sh(
-        "git",
-        [
-          "clone",
-          "--quiet",
-          "--filter=blob:none",
-          "--no-checkout",
-          `https://github.com/${t.repo}.git`,
-          dest,
-        ],
-        tmp,
-      );
-      sh(
-        "git",
-        ["-c", "advice.detachedHead=false", "checkout", "--quiet", t.sha],
-        dest,
-      );
-      const head = sh("git", ["rev-parse", "HEAD"], dest).trim();
-      if (head !== t.sha)
-        throw new Error(`${src.slug}: checked out ${head}, pinned ${t.sha}`);
+    case "whole": {
+      const got = await downloadOne(t, { into: cacheDir() });
+      if (got.kind === "not-run") throw new Error(`${src.slug}: ${got.why}`);
+      copy(got.dir);
       return;
     }
   }
@@ -353,7 +374,7 @@ async function bake(src: DemoSource): Promise<Baked> {
   const tmp = mkdtempSync(join(tmpdir(), "testbud-bake-"));
   inFlight = tmp;
   try {
-    materialise(src, tmp);
+    await materialise(src, tmp);
     const out = sh(
       process.execPath,
       [CLI, "audit", src.name, `--harness=${src.harness}`, "--json"],
@@ -424,7 +445,7 @@ async function rebakeDiffers(
     return now.report === committed.report && now.screen === committed.screen
       ? []
       : [
-          `${src.file}: today's CLI prints a different report for ${treeId(src.tree)} — ${REBAKE}`,
+          `${src.file}: today's CLI prints a different report for ${treeId(treeOf(src))} — ${REBAKE}`,
         ];
   } catch (e) {
     return [
@@ -515,7 +536,7 @@ async function problems(): Promise<string[]> {
       if (entry.screenSha256 !== sha256(screen))
         out.push(`${screenFile(src)}: differs from what was baked — ${REBAKE}`);
     }
-    if (src.tree.kind === "vendored")
+    if (treeOf(src).kind === "vendored")
       out.push(...(await rebakeDiffers(src, { report: text, screen })));
   }
   return out;

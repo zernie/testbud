@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import type { Held } from "../core/held.js";
 import type { UnresolvedImport } from "../core/instruction-imports.js";
 import { RULE_GROUPS } from "./groups.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
 
@@ -21,8 +22,9 @@ const ISSUE: Held<UnresolvedImport> = {
   harnesses: ["reads-it"],
 };
 
-const findingsOf = (issues: readonly Held<UnresolvedImport>[]) =>
-  instructionImportResolves.findings(
+const reported = (issues: readonly Held<UnresolvedImport>[]) =>
+  findingsOf(
+    instructionImportResolves,
     ruleInput({ instructionImportIssues: issues }),
   );
 
@@ -35,7 +37,7 @@ describe("instruction-import-resolves", () => {
   });
 
   it("a finding sits at the importing file and the token's line, named by the token", () => {
-    expect(findingsOf([ISSUE])).toEqual([
+    expect(reported([ISSUE])).toEqual([
       expect.objectContaining({
         kind: "finding",
         path: "sub/RULES.md",
@@ -48,7 +50,7 @@ describe("instruction-import-resolves", () => {
   });
 
   it("a case mismatch names the file's real spelling", () => {
-    const [f] = findingsOf([
+    const [f] = reported([
       {
         ...ISSUE,
         resolution: { kind: "case-mismatch", actual: "sub/Notes.md" },
@@ -58,7 +60,7 @@ describe("instruction-import-resolves", () => {
   });
 
   it("no unresolved import, no finding", () => {
-    expect(findingsOf([])).toEqual([]);
+    expect(reported([])).toEqual([]);
   });
 });
 
@@ -78,7 +80,7 @@ describe("instruction-import-resolves — scope and kinds", () => {
       from: "AGENTS.md",
       seenIn: "committed",
     };
-    const found = findingsOf([ISSUE, local, hidden]);
+    const found = reported([ISSUE, local, hidden]);
     expect(found.map((f) => [f.path, f.price !== undefined])).toEqual([
       ["sub/RULES.md", true],
       ["CLAUDE.local.md", false],
@@ -86,12 +88,23 @@ describe("instruction-import-resolves — scope and kinds", () => {
     ]);
   });
 
+  // Guards: a file git ignores costing points, or failing `lint` in CI.
+  it.each<UnresolvedImport["resolution"]>([
+    { kind: "not-checked", because: "git-ignored" },
+    { kind: "case-mismatch", actual: "sub/Notes.md" },
+  ])("$kind is said, free, and at most a warning", (resolution) => {
+    const [f] = reported([{ ...ISSUE, resolution }]);
+    expect(f?.price).toBeUndefined();
+    expect(f?.ceiling).toBe("warn");
+    expect(f?.message).toContain(ISSUE.path);
+  });
+
   it("an import naming something that is not a file says what it is", () => {
-    const [dir] = findingsOf([
+    const [dir] = reported([
       { ...ISSUE, resolution: { kind: "not-a-file", is: "dir" } },
     ]);
     expect(dir?.message).toContain("directory");
-    const [other] = findingsOf([
+    const [other] = reported([
       { ...ISSUE, resolution: { kind: "not-a-file", is: "other" } },
     ]);
     expect(other?.message).not.toContain("directory");
@@ -105,8 +118,10 @@ describe("instruction-import-resolves — its short words", () => {
     { kind: "case-mismatch", actual: "Notes.md" },
     { kind: "not-a-file", is: "dir" },
     { kind: "not-a-file", is: "other" },
+    { kind: "not-checked", because: "git-ignored" },
+    { kind: "not-checked", because: "package-not-installed" },
   ])("$kind names the file and the token", (resolution) => {
-    const brief = findingsOf([{ ...ISSUE, resolution }])[0]?.brief;
+    const brief = reported([{ ...ISSUE, resolution }])[0]?.brief;
     // Guards: a first screen that does not say which file imports what.
     expect(brief?.problem).toContain(ISSUE.from);
     expect(brief?.problem).toContain(ISSUE.token);

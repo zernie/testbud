@@ -98,6 +98,7 @@ Uninstalling the dev dependency does not undo the rest of `init`. Remove these b
 
 - **The hook rows:** in `.claude/settings.json` (Claude Code) and `.codex/config.toml` (Codex), delete the ones that name `node_modules/testbud/dist/hook-entry.js`.
 - **The skill links:** in `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex), delete the links into `node_modules/testbud`: `find .claude/skills .agents/skills -lname '*node_modules/testbud/*' -delete 2>/dev/null`.
+- **The Codex plugin**, on a repository without a `package.json`: `codex plugin remove testbud@testbud`, then `codex plugin marketplace remove testbud`. An older `init` left copies in `~/.agents/skills` instead: delete the testbud ones there.
 - **The files:** `.github/workflows/testbud.yml`, `.testbudrc.json`, `.testbud/` and the starter test.
 
 ## Testing guards

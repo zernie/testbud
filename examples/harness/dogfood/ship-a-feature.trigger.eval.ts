@@ -36,6 +36,7 @@ export default defineEval({
       "I've just written alternateSpellings in guardrail-check.ts — what's left to ship it?",
       "Expose parseHookOutput publicly so consumers can decode hook stdout.",
       "Add a new lint rule for hook matchers that name undeclared MCP servers.",
+      "Fix audit --json: a finding should also say its cause, so add a `cause` field.",
       "Build a new capability: measure how often two skills collide, as a public API.",
     ],
     // should NOT fire — everyday edits that are not a new capability:

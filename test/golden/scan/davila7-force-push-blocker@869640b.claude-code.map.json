@@ -38,7 +38,9 @@
           "total": 0,
           "skillListingLimit": {
             "kind": "limit",
-            "limit": 6000
+            "limit": 6000,
+            "builtIn": 4789,
+            "onExceed": "shortens-descriptions"
           }
         }
       }

@@ -259,7 +259,7 @@ jobs:
           # 0.153.1, GET .../codex-0.153.1.tgz is 404; 0.153.0 and older are
           # 200. Leaving this unpinned beside a deliberately pinned
           # claude-code let one upstream publish take the build down.
-          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.153.0"
+          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.180.0"
           # A third-party apt source on the runner image can fail (a 403 from
           # packages.microsoft.com on ubuntu-26.04). With `update && install`
           # that failure skipped the install without failing the step, and
@@ -642,6 +642,38 @@ jobs:
           # fails it on every PR.
           min: "15"
           comment: "false"
+
+  # `audit` on whole repositories of other people, each charge held to a checked
+  # answer (`test/real-repos/`, testbud#1126). A job of its own because it needs a
+  # download and a cache no other job has, and because it is not a required check:
+  # `check` does not wait for it. A repository that did not download is named in a
+  # warning and skipped; a charge nobody answered fails.
+  real-repos:
+    needs: changes
+    if: needs.changes.outputs.root == 'true'
+    runs-on: ubuntu-latest
+    # measured on a dev container only: docs/contributing/ci-speed.md.
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - uses: ./.github/actions/node-deps
+
+      # An older list's copy is a start: the run fetches what is new and drops the rest.
+      - name: Cache the repositories
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 3
+        with:
+          path: ~/.cache/testbud-real-repos
+          key: real-repos-v1-${{ hashFiles('test/real-repos/repos.json') }}
+          restore-keys: real-repos-v1-
+
+      - name: Audit the real repositories
+        run: npm run test:real-repos
 
   # The in-browser "grade a repo" demo (site/) runs the SAME compiled engine the
   # CLI runs (`@engine/*` → the built dist/), so its browser-mode vitest suite is a

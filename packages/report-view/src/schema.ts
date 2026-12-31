@@ -50,6 +50,7 @@ export interface CategoryScore {
 /** One problem, its fix, and every unit that has it. */
 export interface FindingGroup {
   problem: string;
+  /** Never empty: a finding with no edit to give points at its rule's page. */
   edit: string;
   names: readonly string[];
   harnesses: readonly string[];
@@ -331,8 +332,6 @@ export interface RuleResult {
   /** Shown with `⚠`, never counted as a structural issue. */
   advisory?: true;
   findings: RuleFinding[];
-  /** How many units the findings are out of, when the price is a share of them. */
-  assessed?: number;
 }
 
 /** A rule that costs points and that the config leaves out, all or in part. */

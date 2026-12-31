@@ -74,9 +74,11 @@ import {
   isEmptyMachine,
   isTrifecta,
   reportedTrifecta,
+  trifectaRule,
 } from "./score-report.js";
 import { pluralizeLabel } from "./score-core.js";
 import { groupFindings, namesLine } from "./core/finding-groups.js";
+import { rulePage } from "./core/rule-page.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -168,6 +170,7 @@ import {
   type OnDemandCheck,
 } from "./core/on-demand-limits.js";
 import {
+  type ImportTree,
   unresolvedImports,
   type DirListing,
   type UnresolvedImport,
@@ -246,12 +249,15 @@ import {
   type WeighedFile,
 } from "./core/instruction-weight.js";
 import {
+  committedSettings,
   weighAlwaysLoaded,
   type AlwaysLoadedContext,
   type LoadedPart,
 } from "./core/always-loaded.js";
 import {
   checkAlwaysLoadedLimits,
+  describeBuiltIn,
+  describeCrowded,
   describeOver,
 } from "./core/always-loaded-limits.js";
 import {
@@ -1079,6 +1085,21 @@ function weighBoundedInstructions(
     : null;
 }
 
+/** The agent the committed settings start the session as, or `null`. */
+const sessionAgentOf = (
+  { layout, dialect }: Pick<ScanHarness, "layout" | "dialect">,
+  instructionFiles: Readonly<Record<string, string>>,
+): string | null =>
+  dialect.experimental_sessionAgent?.(
+    committedSettings(layout, instructionFiles),
+  ) ?? null;
+
+/** The repository's names and its `.gitignore` files, for the path checks. */
+const treeOf = (view: FileView): ImportTree => ({
+  list: listingOf(view),
+  gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
+});
+
 /** The imports the harness's chain names that do not resolve on disk. */
 function importsIn(
   view: FileView,
@@ -1090,7 +1111,7 @@ function importsIn(
   const excluded = excludedBy(opts.excludes);
   const views = instructionViews(layout, instructionFiles);
   return {
-    instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
+    instructionImportIssues: unresolvedImports(views, treeOf(view), (from) =>
       excluded(join(view.root, from)),
     ),
     imports: views.committed.imports.filter(
@@ -1117,10 +1138,7 @@ function referencesIn(
       path: real(s.path),
       ...(s.roots === undefined ? {} : { roots: s.roots.map(real) }),
     })),
-    {
-      list: listingOf(view),
-      gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
-    },
+    treeOf(view),
     (from) => excluded(join(view.root, from)),
   );
 }
@@ -1521,7 +1539,10 @@ export function scanPlugin(
     ...own,
     excludes: opts.excludes,
   });
-  const agents = scanAgents(read.agent, dialect, declaredServers, { stamp });
+  const agents = scanAgents(read.agent, dialect, declaredServers, {
+    stamp,
+    sessionAgent: sessionAgentOf({ layout: lay, dialect }, instructionFiles),
+  });
   const skills = scanSkills(read.skill, {
     root: resolve(dir),
     installedFrom: (skillDir) =>
@@ -1804,18 +1825,14 @@ function skillLine(r: FilteredScan<ScanReport>, s: MergedSkill): string {
 
 /**
  * The lethal-trifecta section's lines: one per distinct finding, naming its
- * units (`groupFindings`), the charged ones first. 🔴 Measured 2026-11-23: 406 of 409
+ * units (`groupFindings`), the ones that run unasked first. 🔴 Measured 2026-11-23: 406 of 409
  * skills on 77 real repos inherit the session's tools, so a line per unit was a
  * wall of one fact, and a section that always fires is muted within a day,
- * taking the charged findings above it along. The header still counts UNITS, so
+ * taking the findings above it along. The header still counts UNITS, so
  * grouping hides no exposure.
  */
 function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
-  const blocks = (
-    unasked: boolean,
-    mark: string,
-    tone: "bad" | "warn",
-  ): readonly string[] =>
+  const blocks = (unasked: boolean): readonly string[] =>
     groupFindings(
       reportedTrifecta(r)
         .filter((t) => t.finding.unasked === unasked)
@@ -1826,11 +1843,18 @@ function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
           harnesses: t.harnesses,
         })),
     ).flatMap((g) => [
-      ...groupBlock(g, { indent: "  ", mark, tone, paint }),
+      ...groupBlock(g, { indent: "  ", mark: "⚠", tone: "warn", paint }),
       "",
     ]);
-  const lines = [...blocks(true, "✗", "bad"), ...blocks(false, "⚠", "warn")];
-  return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+  // Most of them have no edit, so the section says once where the page is.
+  const rule = trifectaRule(r);
+  return rule === undefined
+    ? []
+    : [
+        ...blocks(true),
+        ...blocks(false),
+        paint("muted", `  How to close one, if you want to: ${rulePage(rule)}`),
+      ];
 }
 
 /** One agent's report line: ✗ (a finding below costs points) / ⚠ (inherits all, or a free finding) / ✓ + tools + purity. */
@@ -2056,6 +2080,11 @@ function alwaysLoadedLines(f: AlwaysLoadedContext): readonly string[] {
   return [
     `  + output style:  ${loadedPartValue(f.outputStyle, f.unit, "output style")}`,
     `  + skill listing: ${loadedPartValue(f.skillListing, f.unit, "skill listing")}`,
+    ...(f.skillNamesOnly === undefined
+      ? []
+      : [
+          `    by name only: the model does not see descriptions unless you set \`${f.skillNamesOnly}\``,
+        ]),
     `  = always loaded: ${g(f.total)} ${f.unit} loaded at session start before any decision (instructions + output style + skill listing)`,
   ];
 }
@@ -2064,8 +2093,8 @@ function alwaysLoadedLines(f: AlwaysLoadedContext): readonly string[] {
  * Each limited part against the harness's own limit — the same detector
  * `lint`'s context-creep rule reports (`checkAlwaysLoadedLimits`), so the two
  * never disagree about what is over. A listing over its budget is said as what
- * it does to the session, not what it costs: descriptions past it are dropped,
- * so those skills cannot be picked by what they say they are for.
+ * it does to the session, not what it costs: the model reads less of what a
+ * skill says it is for, or never sees the skill.
  */
 function limitLines(
   w: InstructionWeight,
@@ -2074,11 +2103,14 @@ function limitLines(
   const check = checkAlwaysLoadedLimits(w, loaded);
   const g = (n: number): string => n.toLocaleString("en-US");
   const row = check.parts
-    .map((p) => `${p.part} ${g(p.size)} of ${g(p.limit)}`)
+    .map((p) => `${p.part} ${g(p.size)} of ${g(p.limit)}${describeBuiltIn(p)}`)
     .join(" · ");
   return [
     `  limits (${check.unit}): ${row}`,
     ...limitOverLines(w, loaded).map((l) => `  ${l}`),
+    ...check.crowded.map(
+      (p) => `  ℹ always-loaded ${describeCrowded(p, check.unit)}`,
+    ),
   ];
 }
 

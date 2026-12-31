@@ -21,7 +21,8 @@ import { describe, expect } from "vitest";
 
 import type { PluginLayout } from "../core/layout.js";
 import { htmlBlockTokens } from "../core/markdown.js";
-import { probeBinary, testWithBinary } from "./binaries.test-support.js";
+import type { HarnessRuntime } from "../core/runtime.js";
+import { probeBinary, testOnAgent } from "./binaries.test-support.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DOC = "docs/harness-testing.md";
@@ -210,10 +211,13 @@ const rowsOf = (proofs: Readonly<Record<SurfaceRow, SurfaceProof>>) =>
 
 /** Runs every proof of one harness and holds its column of the table to them. */
 export function describeSurfaces(
-  harness: { readonly title: string; readonly binary: string },
+  harness: {
+    readonly title: string;
+    readonly runtime: Pick<HarnessRuntime, "agentBinary">;
+  },
   proofs: Readonly<Record<SurfaceRow, SurfaceProof>>,
 ): void {
-  const it = testWithBinary(harness.binary);
+  const it = testOnAgent(harness.runtime);
   describe.concurrent(`${harness.title}: what a test covers`, () => {
     for (const [row, proof] of rowsOf(proofs)) {
       it(`${row}: ${proof.kind}`, { timeout: 120_000 }, async () => {
@@ -228,7 +232,7 @@ export function describeSurfaces(
         const said = JSON.stringify(trace);
         // The end of the trace holds what the tools answered.
         expect(said.includes(proof.shows ?? ""), said.slice(-4000)).toBe(
-          mustShow(proof, harness.binary),
+          mustShow(proof, harness.runtime.agentBinary),
         );
       });
     }

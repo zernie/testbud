@@ -264,13 +264,31 @@ const local = {
 };
 
 /**
- * Strings that spell a harness besides its name: its config directory and its
- * environment variables. Only Claude Code's are listed so far; a harness's own go
- * here when its adapter starts using them.
+ * What else spells each harness. A string holding its name as a word is caught
+ * without an entry (`.codex/`, `CODEX_HOME`), so `literals` are the strings that
+ * do not, and `aliases` are other names for it, matched as the whole string.
  */
-const HARNESS_LITERALS = {
-  "claude-code": ["CLAUDE_PLUGIN_ROOT", ".claude", "ANTHROPIC_"],
+const HARNESS_SPELLINGS = {
+  "claude-code": {
+    literals: ["CLAUDE_PLUGIN_ROOT", ".claude", "ANTHROPIC_"],
+    aliases: ["claude"],
+  },
+  codex: { literals: ["OPENAI_"], aliases: [] },
+  opencode: { literals: [], aliases: [] },
 };
+
+// A new adapter has to say how else it is spelled, or nothing is linted.
+const UNSPELLED = HARNESS_NAMES.filter((name) => !(name in HARNESS_SPELLINGS));
+if (UNSPELLED.length > 0)
+  throw new Error(
+    `eslint.config.mjs: add ${UNSPELLED.join(", ")} to HARNESS_SPELLINGS`,
+  );
+
+/** One half of {@link HARNESS_SPELLINGS}, for the harnesses in `names`. */
+const spellings = (half, names) =>
+  Object.fromEntries(
+    names.map((name) => [name, HARNESS_SPELLINGS[name][half]]),
+  );
 
 /**
  * The composition roots: the only non-test places that wire a real adapter in.
@@ -282,6 +300,13 @@ const HARNESS_LITERALS = {
  */
 const CLI_ROOT =
   "src/{cli,cli-main,eval-program,hook-entry,entries/*,entries/*/*,host/real-confiner.io}.ts";
+/**
+ * The roots whose only job is to wire an adapter in, so they may name one.
+ * `cli-main.ts` is not here: it holds every verb's logic as well, and exempting
+ * it let `init` compare harness names. Its old hits are grandfathered.
+ */
+const ADAPTER_WIRING =
+  "src/{cli,eval-program,hook-entry,entries/*,entries/*/*,host/real-confiner.io}.ts";
 /**
  * The bins: the only non-io files that may touch `process` and `console`. Narrower
  * than CLI_ROOT on purpose: `cli-main.ts` wires adapters (a root's job) but also
@@ -344,10 +369,11 @@ const NO_ASYNC_SPAWN = ["node:child_process", "child_process"].map((name) => ({
 /**
  * A test that probes a binary itself (`<bin> --version`, `claudeAvailable()`)
  * hand-rolls the skip testbud#984 removed: in CI a missing or broken binary
- * became a silent skip. The one gate is `testWithBinary`.
+ * became a silent skip. The gates are `testOnAgent` for an
+ * agent and `testWithBinary` for any other program.
  */
 const BINARY_GATE_MESSAGE =
-  "Gate a real-binary test with testWithBinary(bin) from src/testing/binaries.test-support.ts (probeBinary(bin) gives the version): where CI sets TESTBUD_REQUIRE_BINARIES, a missing or broken binary must fail the test, not skip it (testbud#984).";
+  "Gate a test of a real agent with testOnAgent(runtime), in <name>.real-agent.test.ts, and of any other program with testWithBinary(bin), both from src/testing/binaries.test-support.ts (probeBinary(bin) gives the version): where CI sets TESTBUD_REQUIRE_BINARIES, a missing or broken binary must fail the test, not skip it (testbud#984).";
 const BINARY_PROBE_SELECTORS = [
   ...["callee.name", "callee.property.name"].flatMap((callee) => [
     {
@@ -365,9 +391,6 @@ const BINARY_PROBE_SELECTORS = [
   },
 ];
 
-const without = (record, key) =>
-  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
-
 /**
  * Each adapter may spell its own harness and no other; everything else outside
  * the root may spell none. Tests included: a test of generic code that names
@@ -377,7 +400,7 @@ const without = (record, key) =>
 const harnessFences = [
   {
     files: ["src/**/*.ts"],
-    ignores: ["src/adapters/**", "src/unsupported-tools.ts", CLI_ROOT],
+    ignores: ["src/adapters/**", "src/unsupported-tools.ts", ADAPTER_WIRING],
     plugins: { local },
     rules: {
       "local/no-harness-names": [
@@ -385,7 +408,8 @@ const harnessFences = [
         {
           names: HARNESS_NAMES,
           identifiers: true,
-          literals: HARNESS_LITERALS,
+          literals: spellings("literals", HARNESS_NAMES),
+          aliases: spellings("aliases", HARNESS_NAMES),
           // A harness suite's cells are keyed by harness name, typed against
           // the registry (src/testing/harnesses.test-support.ts).
           cellKeysOf: ["suite", "agentSuite"],
@@ -393,20 +417,24 @@ const harnessFences = [
       ],
     },
   },
-  ...HARNESS_NAMES.map((own) => ({
-    files: [`src/adapters/${own}/**/*.ts`],
-    plugins: { local },
-    rules: {
-      "local/no-harness-names": [
-        "error",
-        {
-          names: HARNESS_NAMES.filter((name) => name !== own),
-          identifiers: true,
-          literals: without(HARNESS_LITERALS, own),
-        },
-      ],
-    },
-  })),
+  ...HARNESS_NAMES.map((own) => {
+    const others = HARNESS_NAMES.filter((name) => name !== own);
+    return {
+      files: [`src/adapters/${own}/**/*.ts`],
+      plugins: { local },
+      rules: {
+        "local/no-harness-names": [
+          "error",
+          {
+            names: others,
+            identifiers: true,
+            literals: spellings("literals", others),
+            aliases: spellings("aliases", others),
+          },
+        ],
+      },
+    };
+  }),
 ];
 
 /**
@@ -464,10 +492,11 @@ const RULE_PORT_FILES = ["src/core/rule.ts", "src/core/scan-input.ts"];
  * (see the rule-port block below).
  */
 const RULE_PORT_MODELS = [
-  // The port's own vocabulary: what a finding is, what one costs, a list that
-  // is never empty.
+  // The port's own vocabulary: what a finding is, what one costs and weighs, a
+  // list that is never empty.
   "finding",
   "price",
+  "weight-by-kind",
   "harness-evidence",
   "scan-input",
   // Facts of the loaded harness: where a matcher is written, what a harness
@@ -503,6 +532,8 @@ const ruleIdOptions = (own, identifiers) => ({
   identifiers: identifiers
     ? RULE_IDS_IN_IDENTIFIERS.filter((id) => id !== own)
     : false,
+  // The table of proofs: its keys are typed from the rules' own tables.
+  cellKeysOf: ["eachChargedKind"],
 });
 
 /**
@@ -1466,12 +1497,11 @@ export default [
     files: ["src/core/run-loss.ts"],
     rules: { "no-restricted-properties": ["error", ...ONE_EXIT_DOOR] },
   },
-  // Test files: relax promise and duplication rules
+  // Test files: relax duplication rules. `no-floating-promises` stays on: a
+  // generated test that is not awaited passes whatever it finds.
   {
     files: [TEST_FILES],
     rules: {
-      // node:test describe/it return promises that don't need to be awaited
-      "@typescript-eslint/no-floating-promises": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "off",
       // Tests repeat their fixtures on purpose
       "sonarjs/no-duplicate-string": "off",

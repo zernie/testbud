@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NonEmpty } from "../core/harness-evidence.js";
 import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { skillFrontmatter } from "./skill-frontmatter.js";
 
 const { path, name } = CLEAN_SKILL;
@@ -14,7 +15,8 @@ const found = (o: {
   readonly leftOutBy?: NonEmpty<string>;
   readonly fence?: boolean;
 }) =>
-  skillFrontmatter.findings(
+  findingsOf(
+    skillFrontmatter,
     ruleInput({
       skills: [
         {
@@ -25,7 +27,10 @@ const found = (o: {
           leftOut:
             o.leftOutBy === undefined
               ? null
-              : { lacks: "no-description", harnesses: o.leftOutBy },
+              : {
+                  lacks: o.fence === true ? "opening-line" : "no-description",
+                  harnesses: o.leftOutBy,
+                },
         },
       ],
       skillMetaIssues: [

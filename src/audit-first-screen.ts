@@ -37,7 +37,12 @@ import {
   ringDeductions,
   type Deduction,
 } from "./score-core.js";
-import { notScoredLine, reportedTrifecta } from "./score-report.js";
+import {
+  notScoredLine,
+  partlyApproved,
+  reportedTrifecta,
+  unaskedTrifecta,
+} from "./score-report.js";
 import { uncheckedHooks, wiringResolved } from "./audit-wiring-claim.js";
 import * as row from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
@@ -121,22 +126,33 @@ function headLines(
 }
 
 /**
- * What a clean graded ring says, in a stranger's words. Integrity names only
+ * What an uncharged graded ring says, in a stranger's words. Integrity names only
  * the references its checks resolved: more would claim a check that never ran.
  */
-function allClear(p: GradedPrinted, ctx: RowContext): string {
+function uncharged(p: GradedPrinted, ctx: RowContext): string {
+  const clear = `${ctx.paint("good", "✓")} `;
   switch (p.label) {
     case "Integrity":
-      return wiringResolved(ctx.scan);
+      return clear + wiringResolved(ctx.scan);
     case "Safety":
-      return safetyClear(ctx.scan);
+      return safetyRisk(ctx) ?? clear + safetyClear(ctx.scan);
   }
 }
 
-/** What an uncharged Safety ring may claim, given what the scan still saw. */
+/** The free findings under which the Safety ring may not say "safe". */
+function safetyRisk({ scan, paint }: RowContext): string | null {
+  const unasked = unaskedTrifecta(scan).length;
+  if (unasked > 0)
+    return `${paint("warn", "⚠")} ${row.phraseText(row.SAFETY_UNASKED, unasked)}`;
+  const partly = partlyApproved(scan).length;
+  return partly === 0
+    ? null
+    : paint("muted", `○ ${row.phraseText(row.SAFETY_PARTLY_APPROVED, partly)}`);
+}
+
+/** What a Safety ring with no such finding may claim, given what the scan still saw. */
 function safetyClear(scan: GradedView<ScanReport>): string {
-  if (reportedTrifecta(scan).some((t) => !t.finding.unasked))
-    return row.SAFETY_NOTHING_UNASKED;
+  if (reportedTrifecta(scan).length > 0) return row.SAFETY_NOTHING_UNASKED;
   return uncheckedHooks(scan) === null
     ? row.SAFETY_ALL_CLEAR
     : row.SAFETY_ALL_CLEAR_CHECKED;
@@ -156,7 +172,7 @@ function chargedStatus(
   ctx: RowContext,
 ): string {
   const paint = ctx.paint;
-  if (top === undefined) return `${paint("good", "✓")} ${allClear(p, ctx)}`;
+  if (top === undefined) return uncharged(p, ctx);
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
   return `${glyph} ${row.phraseText(top.row, top.count)}`;

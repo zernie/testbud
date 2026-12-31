@@ -1,6 +1,6 @@
 /**
  * One Codex request as the `ModelRequest` a trace carries, so `check.received`
- * reads what the model got and not only the prompt (measured on 0.153.0):
+ * reads what the model got and not only the prompt (measured on 0.153.0 and 0.180.0):
  *
  * - `system`: the request's `instructions`, Codex's own built-in prompt.
  * - `messages`: every input item in order. Codex puts `AGENTS.md` in a user
@@ -10,6 +10,8 @@
  *   definitions, which is where Codex describes MCP servers and subagents. The
  *   built-in tools' own text is left out, as the Claude Code mock leaves it
  *   out: a needle that matches it proves nothing about the project (#1068).
+ *   Codex sends the definitions in the request's `tools`, or, for its newer
+ *   models, in an input item of type `additional_tools`; both are read here.
  *
  * Text it cannot place is kept, never dropped: an item of a type it does not
  * know, or a body that is no Responses request, becomes a message holding all
@@ -38,6 +40,12 @@ const isMessage = Schema.is(
 );
 const isTyped = Schema.is(Schema.Struct({ type: Schema.String }));
 const isList = Schema.is(Schema.Array(Schema.Unknown));
+const isToolItem = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("additional_tools"),
+    tools: Schema.Array(Schema.Unknown),
+  }),
+);
 const isNamed = Schema.is(Schema.Struct({ name: Schema.String }));
 
 /** Fields that name or encode something and hold no text the model reads. */
@@ -122,11 +130,16 @@ export function codexModelRequest(body: string): ModelRequest {
   if (!isRequest(request))
     return { system: "", messages: [{ role: "", text: body }] };
   const { tools } = request;
-  const listed = isList(tools) ? tools : [];
+  const added = request.input.filter(isToolItem);
+  const listed = [
+    ...(isList(tools) ? tools : []),
+    ...added.flatMap((item) => item.tools),
+  ];
+  const said = request.input.filter((item) => !isToolItem(item));
   return {
     system: textIn(request.instructions),
-    messages: [...toolMessage(listed), ...request.input.map(messageOf)],
-    ...(isList(tools) && {
+    messages: [...toolMessage(listed), ...said.map(messageOf)],
+    ...((isList(tools) || added.length > 0) && {
       tools: listed.flatMap((t) => (isNamed(t) ? [t.name] : [])),
     }),
   };

@@ -10,14 +10,31 @@
 import { hasAtLeast } from "remeda";
 
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
-import { neverOffered } from "../core/skill-load.js";
+import { neverOffered, type SkillLack } from "../core/skill-load.js";
+import { ADVICE, UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 
 type Skill = ScanInput["skills"][number];
-type Said = Finding<"skill-left-out">;
+/** A header without its opening line is another rule's. */
+type Kind = Exclude<SkillLack, "opening-line"> | "recommended";
+type Said = Finding<Kind>;
+
+const LOST = { price: "skill-left-out" } as const;
+
+const WEIGHTS = {
+  "no-header": LOST,
+  "no-description": LOST,
+  "null-description": LOST,
+  "empty-description": LOST,
+  "blank-description": LOST,
+  // No agent with an audit leaves these two out, so nothing proves the charge.
+  "date-description": UNSURE,
+  "non-text-description": UNSURE,
+  recommended: ADVICE,
+} as const satisfies WeightByKind<Kind, "skill-left-out">;
 
 function lost(skill: Skill): readonly Said[] {
-  const { name, path, id, fenceIssue, leftOut } = skill;
-  if (leftOut === null || fenceIssue !== null) return [];
+  const { name, path, id, leftOut } = skill;
+  if (leftOut === null || leftOut.lacks === "opening-line") return [];
   const fix = neverOffered(name, leftOut.lacks);
   return [
     {
@@ -26,7 +43,7 @@ function lost(skill: Skill): readonly Said[] {
       ...(id === undefined ? {} : { id }),
       subject: name,
       message: fix.cause,
-      price: "skill-left-out",
+      weighedAs: leftOut.lacks,
       fix,
       harnesses: leftOut.harnesses,
     },
@@ -50,7 +67,7 @@ function recommended(
       ...(id === undefined ? {} : { id }),
       subject: skill?.name ?? path,
       message: `${issue.message}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
-      advisory: true,
+      weighedAs: "recommended",
       harnesses,
     },
   ];
@@ -67,7 +84,7 @@ export const skillFrontmatter = defineRule({
     "A skill file declares an explicit name + description (reliable trigger).",
   detector: "skillMetaIssuesFor",
   upstreamPrevention: "skill() compiler emits name + description",
-  prices: ["skill-left-out"],
+  weights: WEIGHTS,
   findings: (scan) => [
     ...scan.skills.flatMap(lost),
     ...scan.skillMetaIssues.flatMap((i) => recommended(scan, i)),

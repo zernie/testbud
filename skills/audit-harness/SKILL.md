@@ -13,7 +13,7 @@ From the repository root:
 
 - If `node_modules/testbud` exists: `npx testbud audit --no-open`. That is the
   version the project pinned, so the grade matches its CI.
-- If not: `npx --yes testbud@latest audit --no-open`. This downloads testbud and
+- If not: `npx --yes testbud@83.8.20 audit --no-open`. This downloads testbud and
   adds nothing to the project.
 
 A folder the user named goes after `audit`.

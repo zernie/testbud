@@ -55,12 +55,13 @@ import {
  *
  * This is not a copy of the tier map: it carries no cost, no command and no CI
  * job — only the naming convention the path itself already spells. Order is
- * load-bearing, because `.integration.test.ts` and `.e2e.test.ts` both end in
+ * load-bearing, because `.integration.test.ts` and its siblings end in
  * `.test.ts`; the first match wins, so the specific suffixes come first.
  */
 const TIERS = [
   [".integration.test.ts", "integration"],
   [".e2e.test.ts", "e2e"],
+  [".real-agent.test.ts", "real-agent"],
   [".test.ts", "unit"],
   [".test.mts", "unit"],
   [".harness.mjs", "harness"],

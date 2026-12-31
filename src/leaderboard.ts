@@ -220,15 +220,14 @@ function textRow(s: PluginScore, i: number): string {
 
 const TEXT_METHOD = [
   "Structural health only (no model). Weights: missing hook -15,",
-  "unit whose own tools can leak data -10, skill left out -10,",
-  "dead tool/MCP ref -8. Inherit-all subagents, inherited data-leak",
-  "risk and untested surfaces are advisory — shown, not scored.",
+  "skill left out -10, dead tool/MCP ref -8. Inherit-all subagents,",
+  "data-leak risk and untested surfaces are advisory — shown, not scored.",
 ] as const;
 
 const LEADERBOARD_METHOD =
   "_Structural health only (deterministic, no model): missing hook −15, " +
-  "unit whose own tools can leak data −10, skill left out by its harness −10, dead-tool ref −8. " +
-  "Inherit-all subagents, inherited data-leak risk and untested surfaces are advisory " +
+  "skill left out by its harness −10, dead-tool ref −8. " +
+  "Inherit-all subagents, data-leak risk and untested surfaces are advisory " +
   "(shown, not scored). Behavioural columns (trigger-rate, collisions, egress) stack on top._";
 
 /**

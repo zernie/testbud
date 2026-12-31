@@ -5,11 +5,22 @@ Flag a **subagent** (`agents/*.md`) with no `name` or no `description`. The
 what happens without them depends on whose file it is. Measured on Claude Code
 2.1.187 and 2.1.358:
 
-| The file has          | A project's `.claude/agents/`    | A plugin's `agents/`      | Costs points       |
-| --------------------- | -------------------------------- | ------------------------- | ------------------ |
-| no `name`             | documentation, [not loaded][doc] | loads under its file name | no                 |
-| no `description`      | **skipped**                      | loads                     | the project's does |
-| a blank `description` | loads                            | loads                     | no                 |
+| The file has      | A project's `.claude/agents/`    | A plugin's `agents/`      |
+| ----------------- | -------------------------------- | ------------------------- |
+| no `name`         | documentation, [not loaded][doc] | loads under its file name |
+| no `description`  | **skipped**                      | loads                     |
+| only spaces there | loads                            | loads                     |
+
+**A project's agent with a `name` and no `description` costs points.** The `name` is
+what makes the file an agent to Claude Code: with none it is a page. An agent it then
+leaves out is broken, whatever else reads the file. There are two ways out:
+
+- it is an agent: add the `description`;
+- it was never one: remove its `name`, and Claude Code reads it as documentation.
+
+Every other row is shown and costs nothing.
+
+[Other agents answer differently](#what-each-agent-does).
 
 An agent that loads without a field is still named here: the model has nothing that
 says when to use it. For a harness whose adapter does not say what it does without
@@ -35,13 +46,17 @@ Two kinds of subagent-frontmatter defect, one rule:
 | Kind          | Surface          | Example failure                                                                                   |
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
 | Missing field | `agents/**/*.md` | no `description` in a project's agent → skipped; no `name` in a plugin's → loads as its file name |
-| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → silently falls back / ignored                                   |
+| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → the agent fails / ignored                                       |
 
 The **invalid-value** half cross-references the `model:` against the alias set
 (`inherit`/`sonnet`/`opus`/`haiku`) and `color:` against the color enum, flagging
 only a **close typo** (≤2 edits) — a full/dated model id (`claude-sonnet-4-5`) is
 an explicit form and left alone, and an unrecognized far-off value is suppressed
 (high-precision, no cry-wolf).
+
+A mistyped `model` costs points: Claude Code sends the name to the provider as
+written, and the agent fails when there is no such model. A mistyped `color` is
+shown and costs nothing, because its effect is only what a person sees.
 
 > **Correction, 2026-09-08.** This read "matches Anthropic's own `claude plugin
 validate` + cclint." **Measured:** `node tools/measure-validate-overlap.mjs`
@@ -75,6 +90,29 @@ but with no `description` there is nothing for the model to dispatch on.
 fail on it. That holds for an `"error"` you wrote yourself too, because by the time
 a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
 sets. `false` still hides it.
+
+### What each agent does
+
+Does the file in a project's agents folder become an agent?
+
+| The file has                         | Claude Code | Codex              | Copilot   | Cursor    |
+| ------------------------------------ | ----------- | ------------------ | --------- | --------- |
+| a `name` and no `description`        | no          | no                 | no        | yes       |
+| `description:` with nothing after it | no          | not a Codex format | no        | yes       |
+| `description: ""`                    | no          | not measured       | yes       | yes       |
+| a description of spaces only         | yes         | no                 | yes       | yes       |
+| no `name`                            | no: a page  | no                 | file name | file name |
+| neither                              | no: a page  | not measured       | no        | file name |
+| no header at all                     | no: a page  | not a Codex format | no        | no        |
+
+- "File name": it is an agent, called what the file is called.
+- Codex keeps its agents in `.toml` files that need `name`, `description` and
+  `developer_instructions`. testbud does not judge them yet.
+- `audit` and `lint` do not read Copilot or Cursor yet. Their columns are kept so
+  that this rule is right on the day they do.
+
+Each answer comes from the real program, on 2026-12-31: Claude Code 2.1.187 and
+2.1.358, Codex 0.153.0, Copilot 1.0.129, Cursor 2026.12.23.
 
 ## Scope
 

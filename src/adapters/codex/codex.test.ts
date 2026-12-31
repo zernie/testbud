@@ -166,7 +166,7 @@ test("the loader detects Codex MCP servers from the TOML [mcp_servers] table", (
 
 /**
  * The layout's skill folders, read and graded as clean. That the real binary
- * loads both is held by `../../loading-oracle.binary.test.ts`.
+ * loads both is held by `../../loading-oracle.real-agent.test.ts`.
  */
 test.each([
   ".agents/skills/demo",

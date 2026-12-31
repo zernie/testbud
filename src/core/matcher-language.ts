@@ -88,6 +88,35 @@ export const compileHere = Option.liftThrowable(
   (source: string) => new RegExp(source),
 );
 
+type Arms = readonly Readonly<AST.Alternative>[];
+
+const someExcept = (arms: Arms): boolean =>
+  arms.some((arm) => arm.elements.some(excepts));
+
+/** Whether an element is `(?!…)` or `(?<!…)`, or holds one. */
+function excepts(node: Readonly<AST.Element>): boolean {
+  switch (node.type) {
+    case "Group":
+    case "CapturingGroup":
+      return someExcept(node.alternatives);
+    case "Quantifier":
+      return excepts(node.element);
+    case "Assertion":
+      return (
+        "alternatives" in node && (node.negate || someExcept(node.alternatives))
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * Whether the pattern says in its own syntax that something is not to match.
+ * One nobody can parse says nothing.
+ */
+export const namesAnException = (source: string): boolean =>
+  Option.exists(parsePattern(source), (p) => someExcept(p.alternatives));
+
 /** Whether a tool name can hold this code point. */
 type InName = (codePoint: number) => boolean;
 

@@ -50,6 +50,18 @@ export const SAFETY_ALL_CLEAR_CHECKED = "no skill or agent can leak your data";
 export const SAFETY_NOTHING_UNASKED =
   "nothing here can leak data without asking";
 
+/** What it says instead of an all-clear, though it costs nothing: not proven, and not safe. */
+export const SAFETY_UNASKED: Price["row"] = {
+  one: "skill could leak data without asking",
+  many: "skills could leak data without asking",
+};
+
+/** The same, when the tools approved in advance are only some of the way there. */
+export const SAFETY_PARTLY_APPROVED: Price["row"] = {
+  one: "skill runs some tools without asking",
+  many: "skills run some tools without asking",
+};
+
 /** The words a ring row says for `n` findings of one price. */
 export const phraseText = (p: Price["row"], n: number): string =>
   `${String(n)} ${n === 1 ? p.one : p.many}`;

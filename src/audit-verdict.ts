@@ -324,16 +324,9 @@ function sentenceOf(c: VerdictCase): string {
   }
 }
 
-/** A deduction as a headline: its count and short label; the rest goes below. */
-function headlineOf(d: Deduction): {
-  readonly headline: string;
-  readonly explain: string | null;
-} {
-  return {
-    headline: `${String(d.count)} ${pluralizeLabel(d.count, d.short ?? d.label)}`,
-    explain: d.short === undefined ? null : (d.explain ?? null),
-  };
-}
+/** A deduction as a headline: its count and label. */
+const headlineOf = (d: Deduction): string =>
+  `${String(d.count)} ${pluralizeLabel(d.count, d.label)}`;
 
 /** The report's headline (the first clause, no grade letter) and the line under it. */
 function partsOf(c: VerdictCase): {
@@ -346,27 +339,16 @@ function partsOf(c: VerdictCase): {
         headline: "Nothing blocks the grade.",
         detail: `${capitalize(numberWord(c.n))} deterministic ${fixNoun(c.n)} would harden it further.`,
       };
-    case "a-flagged": {
-      const h = headlineOf(c.dom);
+    case "a-flagged":
       return {
-        headline: h.headline,
-        detail: [
-          h.explain,
-          "Nothing blocks the grade, but they are worth fixing.",
-        ]
-          .filter((x) => x !== null)
-          .join(" "),
+        headline: headlineOf(c.dom),
+        detail: "Nothing blocks the grade, but they are worth fixing.",
       };
-    }
-    case "blocked": {
-      const h = headlineOf(c.dom);
+    case "blocked":
       return {
-        headline: h.headline,
-        detail: [h.explain, `${capitalize(stillBelow(c.next, c.gap))}.`]
-          .filter((x) => x !== null)
-          .join(" "),
+        headline: headlineOf(c.dom),
+        detail: `${capitalize(stillBelow(c.next, c.gap))}.`,
       };
-    }
     case "clean":
       return {
         headline: "Clean.",

@@ -120,7 +120,7 @@ export const unreadSurface = defineRule({
   summary:
     "Every folder of skills, subagents or commands is read by a harness this repository is for.",
   detector: "unclaimedSurfaceFindings",
-  prices: "free",
+  weights: "free",
   // Emptied where the rule does not fire, so an off rule or a folder override
   // takes the folder off the whole report.
   shown: (scan, firesAt) => ({

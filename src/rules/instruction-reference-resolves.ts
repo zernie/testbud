@@ -13,6 +13,13 @@
  * never in the audit score, on at `warn` through `testbud:experimental`: its
  * precision on held-out repositories is 56% (docs/rules/), short of the 90% bar.
  *
+ * PARKED THERE until these four are fixed and the precision is measured again.
+ * Each reports a path that is fine:
+ * TODO(#1538): a box-and-arrow diagram is read as a directory tree.
+ * TODO(#1546): a path that exists through a symbolic link is called missing.
+ * TODO(#1547): so is one the sentence itself says is not here.
+ * TODO(#1682): so is a file of the package the sentence names.
+ *
  * A path that exists only under another letter case is its own finding: it
  * opens on macOS and fails on Linux and in CI. See
  * docs/rules/instruction-reference-resolves.md.
@@ -68,6 +75,6 @@ export const instructionReferenceResolves = defineRule({
   summary:
     "A path an instruction file, skill, subagent or command names in its prose (a link, a path-shaped code span) exists in the repository.",
   detector: "deadReferences",
-  prices: "free",
+  weights: "free",
   findings,
 });

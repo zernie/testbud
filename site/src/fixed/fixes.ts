@@ -24,11 +24,15 @@ export interface Fix extends Entry, PullStatus {
   readonly stars: number;
 }
 
-/** The three groups of the page, each by stars, then newest first. */
+/**
+ * The groups of the page, each by stars, then newest first. The first three hold zernie's own pull
+ * requests; `reported` holds the projects' own fixes, whatever their state.
+ */
 export interface Groups {
   readonly merged: readonly Fix[];
   readonly open: readonly Fix[];
   readonly closed: readonly Fix[];
+  readonly reported: readonly Fix[];
 }
 
 /** Joins what is written here with what GitHub says; a fix without a status fails the build. */
@@ -43,14 +47,17 @@ export function byState(entries: readonly Entry[], read: Status): Groups {
       );
     return { ...e, ...pull, stars };
   });
-  const byStars = (state: Fix["state"]): readonly Fix[] =>
+  const byStars = (keep: (f: Fix) => boolean): readonly Fix[] =>
     fixes
-      .filter((f) => f.state === state)
+      .filter(keep)
       .sort((a, b) => b.stars - a.stars || b.date.localeCompare(a.date));
+  const sent = (state: Fix["state"]): readonly Fix[] =>
+    byStars((f) => f.reported === undefined && f.state === state);
   return {
-    merged: byStars("merged"),
-    open: byStars("open"),
-    closed: byStars("closed"),
+    merged: sent("merged"),
+    open: sent("open"),
+    closed: sent("closed"),
+    reported: byStars((f) => f.reported !== undefined),
   };
 }
 
@@ -60,6 +67,9 @@ export const STATUS_READ_AT = status.readAt;
 /** `131700` as `131.7k`, `383` as `383`: as GitHub prints them. */
 export const shortStars = (n: number): string =>
   n < 1000 ? String(n) : `${String(Math.round(n / 100) / 10)}k`;
+
+export const issueUrl = (f: Fix, issue: number): string =>
+  `https://github.com/${f.repo}/issues/${String(issue)}`;
 
 export const pullUrl = (f: Fix): string =>
   `https://github.com/${f.repo}/pull/${String(f.pull)}`;

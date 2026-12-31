@@ -2,7 +2,7 @@
  * How Claude Code keeps a skill's `purity: "pure"` promise: a FORKED skill plus a
  * companion agent whose `tools:` is the allowed set.
  *
- * MEASURED, not assumed (`./skill-fence-delivery.test.ts`, CC 2.1.187 and
+ * MEASURED, not assumed (`./skill-fence-delivery.real-agent.test.ts`, CC 2.1.187 and
  * 2.1.332): a `context: fork` skill runs in the subagent its `agent:` line
  * names, with that agent's tools and no others; without the line it runs as the
  * general-purpose agent with every tool. So the fence is the pair, and this

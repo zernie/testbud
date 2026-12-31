@@ -75,9 +75,9 @@ dev dependency if not:
 npm i -D testbud    # or: pnpm add -D testbud / yarn add -D testbud
 ```
 
-An integration test additionally needs the `claude` CLI on PATH (no API key):
-`npm i -g @anthropic-ai/claude-code`. An eval needs model auth. If the
-`claude` CLI is missing, you can still write and run **unit** tests.
+An integration test additionally needs the agent's own CLI on PATH, `claude` or
+`codex` (no API key). An eval needs model auth. If that CLI is missing, say so:
+you can still write and run **unit** tests.
 
 ## Step 2 — Locate the harness surface to test
 

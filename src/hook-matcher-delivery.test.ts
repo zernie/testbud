@@ -32,7 +32,7 @@
  * different reason: it is not a regex, and codex-cli 0.153.0 warns
  * `invalid matcher "**"` and skips that hook.
  *
- * Same shape and same reason as `src/subagent-delivery.test.ts`: prose in a doc
+ * Same shape and same reason as `src/subagent-delivery.real-agent.test.ts`: prose in a doc
  * cannot notice that the platform moved, a test can. If Claude Code ever starts
  * honouring `**`, this goes red and names what changed.
  */
@@ -45,7 +45,7 @@ import { unmatchableFinding } from "./core/unmatchable-matcher.js";
 import { harnessOn, suite } from "./testing/harnesses.test-support.js";
 import { runHarnessTest } from "./entries/index.js";
 import { onPathClaudeVersion } from "./adapters/claude-code/dialect-drift.js";
-import { testWithBinary } from "./testing/binaries.test-support.js";
+import { testOnAgent } from "./testing/binaries.test-support.js";
 
 /**
  * A hook whose entire job is to record that it was spawned. It takes the marker
@@ -138,7 +138,7 @@ const matcherRows =
       );
     });
 
-    testWithBinary(adapter.runtime.agentBinary)(
+    testOnAgent(adapter.runtime)(
       "the real program runs exactly the hooks the table says",
       async () => {
         // The marker is the row's number: a matcher is no safe shell word.
@@ -169,7 +169,7 @@ const matchAll =
     // runs. This `it` skips loudly without claude on a laptop.
     // Guards: testbud#984 — where CI requires claude, a missing or broken claude
     // fails these tests by name instead of skipping them.
-    const it = testWithBinary(adapter.runtime.agentBinary);
+    const it = testOnAgent(adapter.runtime);
 
     it(`\`.*\` fires on a ${probe.call.tool} call and \`**\` does not`, async () => {
       const r = await runHarnessTest(
@@ -217,7 +217,7 @@ const matchAll =
 const ruleField =
   (probe: ShellProbe, field: string) =>
   (adapter: TestableAdapter): void => {
-    testWithBinary(adapter.runtime.agentBinary)(
+    testOnAgent(adapter.runtime)(
       `\`${field}\` runs the hook on the command it names and not on another`,
       async () => {
         const at = (name: string, rule: string) => ({

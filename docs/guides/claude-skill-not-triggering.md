@@ -11,7 +11,7 @@ Either Claude Code never sees the skill, or it sees it and picks something else.
 
 - **Frontmatter Claude Code drops.** An unclosed quote, a plain value continued on the next line, a value ending in a colon or a tab before a key drops the whole block. [`frontmatter-valid`](../rules/frontmatter-valid.md)
 - **Wrong folder.** Project skills live in `.claude/skills/<name>/SKILL.md`; a plugin's `skills/` sits at its root, beside `.claude-plugin/`, not inside it. [`plugin-dir-layout`](../rules/plugin-dir-layout.md)
-- **Listing over budget.** Claude Code drops skill descriptions past a character budget. testbud measures 6,000 characters (`floor(200,000 × 3 × skillListingBudgetFraction)`, fraction 0.01 by default, raised in `.claude/settings.json`) and counts only the repository's skills, so your real listing is larger. [`context-creep`](../rules/context-creep.md)
+- **Listing over budget.** Claude Code cuts every skill's description when the list is too long. All skills share 6,000 characters (raise `skillListingBudgetFraction` in `.claude/settings.json`), and Claude Code's own take 4,789 of them, so yours have about 1,200. Your user and plugin skills use the same room and are not counted. [`context-creep`](../rules/context-creep.md)
 - **`disable-model-invocation: true`.** Only its command can run it.
 
 ## Why does Claude pick a different skill?

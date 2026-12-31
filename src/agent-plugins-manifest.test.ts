@@ -126,6 +126,8 @@ test("agent-plugins: no manifest pins a version, so installs track commits (#581
   // A hand-written version nobody bumps keeps every install on its cached copy
   // forever (it sat at 4.0.1 while npm shipped release after release). With no
   // `version` anywhere, every merge to main is an update and nothing can drift.
+  // Reviewers of plugin lists ask for the field. The answer they can read is
+  // docs/guides/is-testbud-safe.md, "What is pinned, and what moves?".
   const marketplace = readJson(MARKETPLACE) as {
     plugins: Record<string, unknown>[];
   };

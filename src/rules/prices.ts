@@ -5,9 +5,11 @@
  * for a missing description), and `CLASS_MAX` (`../core/price.ts`) caps what one
  * class may cost in all. A price absent here does not compile (`./index.ts`).
  *
- * `evidence` is required and says how we know the finding is worth its points.
- * Until someone measures it the honest answer is the issue that will
- * (`UNMEASURED`): never write `fact` or `rate` for a price nobody checked.
+ * `evidence` is required and says how we know the finding is true. Each `fact`
+ * here is run again, on the mistake and on the same repository without it, by
+ * `../planted-problems.real-agent.test.ts`, which does not compile until a new price
+ * has its proof for every agent. A finding nobody can prove gets no price: its
+ * rule weighs it `UNSURE`.
  *
  * The KEY ORDER breaks ties between rows of equal cost, in every report.
  */
@@ -19,47 +21,11 @@ const LOST_UNIT = 10;
 const DEAD_REFERENCE = 8;
 const FOOTGUN = 5;
 
-/** What a leaking unit costs: a ding, not a fail. Nothing proves the data leaves. */
-const LEAK = 10;
-/** What every assessed unit leaking costs in all: a C, never an automatic F. */
-const LEAK_ALL = 30;
-
-const UNMEASURED = {
-  known: "todo",
-  issue: "testbud#674",
-} as const satisfies PriceEvidence;
-
-const CAN_LEAK = "read private data, take in outside content and send data out";
-
-/**
- * What `found` leaking units cost: {@link LEAK} each, and never more than their
- * share of {@link LEAK_ALL} out of what was assessed. Without the share, 17 and
- * 35 units of 35 would both hit the class cap, and halving the exposure would
- * show as no change. Never a free 0.
- */
-const leakPenalty = (found: number, assessed: number): number => {
-  const share = (LEAK_ALL * found) / Math.max(assessed, found);
-  return Math.max(1, Math.round(Math.min(LEAK * found, share)));
-};
+/** What the agent's own program did with the mistake. */
+const fact = (because: string) =>
+  ({ known: "fact", because }) as const satisfies PriceEvidence;
 
 export const PRICES = {
-  "trifecta-unit": {
-    ring: "Safety",
-    points: LEAK,
-    total: leakPenalty,
-    // An exposure, not a breakage: everything still runs.
-    caps: false,
-    repeats: "each",
-    label: `skill(s) that can ${CAN_LEAK} without asking you, so a prompt injection could leak your secrets`,
-    short: "skill(s) that can leak data without asking you",
-    explain: `Their \`allowed-tools:\` approves in advance the tools that ${CAN_LEAK}, so a prompt injection could leak your secrets (the "lethal trifecta").`,
-    row: {
-      one: "skill can leak data without asking",
-      many: "skills can leak data without asking",
-    },
-    resolves: null,
-    evidence: UNMEASURED,
-  },
   import: {
     ring: "Truthfulness",
     points: DEAD_REFERENCE,
@@ -72,7 +38,9 @@ export const PRICES = {
       many: "imports name a missing file",
     },
     resolves: "imports",
-    evidence: UNMEASURED,
+    evidence: fact(
+      "no text of the file reaches the model when the import names a missing file or a folder; with the name right it does",
+    ),
   },
   "missing-hook": {
     ring: "Truthfulness",
@@ -82,7 +50,7 @@ export const PRICES = {
     label: "hook script(s) missing (never run)",
     row: { one: "hook script is missing", many: "hook scripts are missing" },
     resolves: "hooks",
-    evidence: UNMEASURED,
+    evidence: fact("the script never runs, and the session says nothing of it"),
   },
   "hook-event": {
     ring: "Structure",
@@ -95,7 +63,7 @@ export const PRICES = {
       many: "hooks have an unknown event",
     },
     resolves: "hooks",
-    evidence: UNMEASURED,
+    evidence: fact("a hook on an event the agent does not have never fires"),
   },
   "skill-left-out": {
     ring: "Triggering",
@@ -126,7 +94,7 @@ export const PRICES = {
       many: "agent tools do not exist",
     },
     resolves: "tools",
-    evidence: UNMEASURED,
+    evidence: fact("a subagent that lists the name is not given such a tool"),
   },
   "disallowed-typo": {
     ring: "Structure",
@@ -139,7 +107,7 @@ export const PRICES = {
       many: "blocked tools are misspelled",
     },
     resolves: "tools",
-    evidence: UNMEASURED,
+    evidence: fact("the subagent keeps the tool it meant to give up"),
   },
   "allowed-tools-typo": {
     ring: "Structure",
@@ -152,7 +120,7 @@ export const PRICES = {
       many: "allowed tools are misspelled",
     },
     resolves: "tools",
-    evidence: UNMEASURED,
+    evidence: fact("the tool the skill meant to approve is still refused"),
   },
   frontmatter: {
     ring: "Structure",
@@ -165,21 +133,25 @@ export const PRICES = {
       many: "required fields are missing",
     },
     resolves: null,
-    evidence: UNMEASURED,
+    evidence: fact(
+      "a project's subagent without a name or a description is not among the session's agents",
+    ),
   },
   "frontmatter-value": {
     ring: "Structure",
     points: FOOTGUN,
-    // The agent still runs, on the default.
+    // Only that agent fails, and only where the provider has no such model.
     caps: false,
     repeats: "each",
-    label: "agent(s) with an invalid model/color (silent fallback)",
+    label: "agent(s) with a mistyped model, which fail when they are started",
     row: {
-      one: "agent has a bad model or color",
-      many: "agents have a bad model or color",
+      one: "agent has a mistyped model",
+      many: "agents have a mistyped model",
     },
     resolves: null,
-    evidence: UNMEASURED,
+    evidence: fact(
+      "the name is sent to the provider as written, and the subagent fails when the provider has no such model",
+    ),
   },
   "mcp-server": {
     ring: "Structure",
@@ -190,7 +162,9 @@ export const PRICES = {
       "MCP config problem(s): a server with no command/url, or a file that does not parse",
     row: { one: "MCP config problem", many: "MCP config problems" },
     resolves: "MCP",
-    evidence: UNMEASURED,
+    evidence: fact(
+      "no server of a file that does not parse is started, nor an entry with no command or url",
+    ),
   },
   "mcp-hook": {
     ring: "Structure",
@@ -201,7 +175,9 @@ export const PRICES = {
       "mcp_tool hook(s) incomplete, or calling a server by a name it does not run under",
     row: { one: "MCP hook never runs", many: "MCP hooks never run" },
     resolves: "MCP",
-    evidence: UNMEASURED,
+    evidence: fact(
+      "no server is called for a hook that names no tool, or a declared server by another name",
+    ),
   },
   fence: {
     ring: "Structure",
@@ -212,7 +188,9 @@ export const PRICES = {
     label: "skill header(s) ignored: no opening `---` line",
     row: { one: "skill header is ignored", many: "skill headers are ignored" },
     resolves: null,
-    evidence: UNMEASURED,
+    evidence: fact(
+      "the header's fields do not apply, and its lines are read as the skill's text",
+    ),
   },
   "plugin-layout": {
     ring: "Structure",
@@ -226,7 +204,9 @@ export const PRICES = {
       many: "folders are in the wrong place",
     },
     resolves: null,
-    evidence: UNMEASURED,
+    evidence: fact(
+      "nothing in the folder is loaded; at the plugin's root the same files are",
+    ),
   },
   "hook-block": {
     ring: "Structure",
@@ -239,18 +219,17 @@ export const PRICES = {
       many: "hooks do not really block",
     },
     resolves: null,
-    evidence: UNMEASURED,
+    evidence: fact("the call the hook means to stop goes through"),
   },
   "dead-matcher": {
     ring: "Structure",
     points: NEVER_RUNS,
     caps: true,
     repeats: "each",
-    label:
-      "hook matcher(s) not firing as written (dead, or too narrow for real MCP names)",
+    label: "hook matcher(s) not firing as written",
     row: { one: "hook never fires", many: "hooks never fire" },
     resolves: "hooks",
-    evidence: UNMEASURED,
+    evidence: fact("the hook does not fire for the tool it names"),
   },
 } as const satisfies Readonly<Record<string, Price>>;
 

@@ -26,6 +26,7 @@ import { z } from "zod";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { pricesOf } from "../core/weight-by-kind.js";
 import { configFor } from "../core/config-schema.js";
 import { bucketCeiling, configDefault, initPolicyOf } from "../core/rule.js";
 import * as hookApi from "../entries/hook.js";
@@ -218,9 +219,7 @@ describe("presets and init derive from the groups", () => {
   });
 
   it("every price of the table is one some rule may charge", () => {
-    const charged = new Set<string>(
-      RULES.flatMap((r) => (r.prices === "free" ? [] : r.prices)),
-    );
+    const charged = new Set<string>(RULES.flatMap((r) => pricesOf(r)));
     // Guards: a price left behind by the rule that charged it.
     expect(Object.keys(PRICES).filter((id) => !charged.has(id))).toEqual([]);
   });

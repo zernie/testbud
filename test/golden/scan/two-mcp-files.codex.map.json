@@ -49,7 +49,8 @@
           "total": 54,
           "skillListingLimit": {
             "kind": "limit",
-            "limit": 8000
+            "limit": 8000,
+            "onExceed": "omits-skills"
           }
         }
       }

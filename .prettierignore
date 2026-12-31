@@ -78,3 +78,6 @@ test/fixtures/vigiles-era/
 
 # Eval locks: `testbud eval --update` writes these files, plain JSON.stringify output.
 .testbud/eval-locks/
+
+# One entry a line, written by `npm run real-repos:update`.
+test/real-repos/*.json

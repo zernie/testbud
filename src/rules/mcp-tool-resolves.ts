@@ -33,7 +33,7 @@ export const mcpToolResolves = defineRule({
   cure: "edit",
   summary: "A subagent's MCP tool names a declared server.",
   detector: "verifyMcpToolServers",
-  prices: "free",
+  weights: "free",
   advisory: true,
   findings,
 });

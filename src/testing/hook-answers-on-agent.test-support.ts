@@ -21,7 +21,7 @@ import type {
 import { runHarnessTestWith } from "../harness-test.js";
 import { worldHost } from "../host/world-host.io.js";
 import type { HarnessTestResult } from "../harness-test.js";
-import { probeBinary, testWithBinary } from "./binaries.test-support.js";
+import { probeBinary, testOnAgent } from "./binaries.test-support.js";
 import { harnessOn } from "./harnesses.test-support.js";
 import {
   answerCases,
@@ -160,7 +160,7 @@ const aloneCommand = ({ event, given }: AnswerCase): string =>
 
 export function describeOnAgent(agent: MeasuredAgent): void {
   const { layout, runtime } = agent.adapter;
-  const it = testWithBinary(runtime.agentBinary);
+  const it = testOnAgent(runtime);
   const cases = answerCases(tableHere(agent));
   const text = { text: "done" };
 

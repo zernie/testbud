@@ -3,7 +3,7 @@
  * adapter can declare, and a column for every harness testbud ships.
  *
  * Each harness's Test column is held to real runs beside its adapter
- * (`src/adapters/<harness>/surface-delivery.test.ts`).
+ * (`src/adapters/<harness>/surface-delivery.real-agent.test.ts`).
  */
 import { expect, test } from "vitest";
 

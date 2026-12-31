@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { pricesOf } from "./core/weight-by-kind.js";
 import {
   FIX_FIRST_SHOWN,
   fixFirst,
@@ -63,7 +64,7 @@ const documented = (id: string): boolean =>
 
 /** The id of the one rule that may charge a price (the test spells no rule id). */
 function idOf(price: PriceId): string {
-  const owners = RULES.filter(({ prices }) => [prices].flat().includes(price));
+  const owners = RULES.filter((r) => pricesOf<string>(r).includes(price));
   if (!hasAtLeast(owners, 1) || owners.length > 1)
     throw new Error(`no one rule charges ${price}`);
   return owners[0].id;
@@ -298,7 +299,7 @@ describe("an import some copies of the repository do not read", () => {
 describe("the order Fix first shows", () => {
   it("gives each charged row a shown slot before any row gets a second", () => {
     const r = reportWith([
-      FINDINGS["trifecta-unit"](13),
+      FINDINGS["fence"](13),
       FINDINGS["dead-tool"](2),
       FINDINGS["disallowed-typo"](1),
     ]);
@@ -309,10 +310,7 @@ describe("the order Fix first shows", () => {
   });
 
   it("puts a row that caps the grade first", () => {
-    const r = reportWith([
-      FINDINGS["trifecta-unit"](13),
-      FINDINGS["dead-tool"](1),
-    ]);
+    const r = reportWith([FINDINGS["fence"](13), FINDINGS["dead-tool"](1)]);
     // Guards: the finding that holds the grade at its cap must lead (R5 order).
     expect(rowsOf(fixFirst(slotsOf(r)).shown)[0]).toBe("dead-tool");
   });

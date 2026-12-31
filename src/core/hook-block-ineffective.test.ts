@@ -175,7 +175,7 @@ describe("wrong-field (permission-gated events)", () => {
   });
 
   // Guards (P0): a hook that does block, called broken (#1641). What blocks is
-  // held to the real program in hook-block.binary.test.ts.
+  // held to the real program in hook-block.real-agent.test.ts.
   it.each([
     `echo '{"decision":"block"}'`,
     `echo '{"decision":"block"}'; exit 2`,

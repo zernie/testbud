@@ -1,9 +1,9 @@
-acme-app                                               C  74/100
+acme-app                                               B  84/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
   Integrity    84  ⚠ 1 import names a missing file
-  Safety       90  ⚠ 1 skill can leak data without asking
+  Safety      100  ⚠ 1 skill could leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
@@ -16,12 +16,12 @@ Fix first
      → use "Bash"
      .claude/agents/reviewer.md           subagent-tool-contract
 
-  2. 1 skill pre-approves `Bash`, so it runs without asking you
-     → drop the pre-approval from `allowed-tools:`
-     release                                     lethal-trifecta
-
-  3. CLAUDE.md imports a file that is not there:
+  2. CLAUDE.md imports a file that is not there:
      @docs/conventions.md
      CLAUDE.md:3                     instruction-import-resolves
+
+  3. 1 skill pre-approves `Bash` in `allowed-tools:`, so it runs
+     without asking you
+     release                                     lethal-trifecta
 
   +1 more · run with --verbose

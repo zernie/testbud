@@ -6,8 +6,14 @@
  * docs/rules/hook-block-ineffective.md.
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
+import type { WeightByKind } from "../core/weight-by-kind.js";
 
 type Hook = ScanInput["hookBlockFindings"][number];
+
+const WEIGHTS = {
+  "wrong-event": { price: "hook-block" },
+  "wrong-field": { price: "hook-block" },
+} as const satisfies WeightByKind<Hook["kind"], "hook-block">;
 
 /** The file to fix first, then the other one; a hook written inline has only its config. */
 function filesOf(scan: ScanInput, h: Hook): readonly [string, ...string[]] {
@@ -21,7 +27,7 @@ function filesOf(scan: ScanInput, h: Hook): readonly [string, ...string[]] {
   }
 }
 
-const findings = (scan: ScanInput): readonly Finding<"hook-block">[] =>
+const findings = (scan: ScanInput): readonly Finding<Hook["kind"]>[] =>
   scan.hookBlockFindings.map((h) => {
     const [path, ...related] = filesOf(scan, h);
     return {
@@ -32,7 +38,7 @@ const findings = (scan: ScanInput): readonly Finding<"hook-block">[] =>
         : { related: related.map((p) => ({ path: p })) }),
       subject: h.event,
       message: h.message,
-      price: "hook-block",
+      weighedAs: h.kind,
       harnesses: h.harnesses,
     };
   });
@@ -48,6 +54,6 @@ export const hookBlockIneffective = defineRule({
   detector: "hookBlockIssues",
   upstreamPrevention:
     "compiled hooks: deny compiles to exit 2; the field/exit code is never hand-written",
-  prices: ["hook-block"],
+  weights: WEIGHTS,
   findings,
 });

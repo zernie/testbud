@@ -3,28 +3,28 @@
     "tree": "github.com/davila7/claude-code-templates@77e05e435a9c49f3e7825eca64cb207d3e38c827",
     "name": "claude-code-templates",
     "harness": "claude-code",
-    "sha256": "37698c795063623724e7af3ba7b70e464f775c50206b99f93b06c8f111d6b404",
+    "sha256": "e78f7773485967378877a539f06cbeaabd9d7eeadd6058e4c0fdadbb31d7e940",
     "screenSha256": "495824249f9520fe9f318727cf0c2642fa0102327d70f8d359ae6827e8e66def"
   },
   "disler-hooks-mastery.json": {
     "tree": "github.com/disler/claude-code-hooks-mastery@052ad1cbd5aeb1ec4a1def22012d1293c6225625",
     "name": "claude-code-hooks-mastery",
     "harness": "claude-code",
-    "sha256": "799e9398e810686b548b3b861874e47b15dfbfec58aeebbbb18cd6e907ccc70f",
+    "sha256": "ebf548fc79350a7ddbf4fd37fd726e5e63c7e36911a6426f68a7a115a5326b11",
     "screenSha256": "a057740e163575a83a815840763649ea901eed8abb6f3b1e26622bdc4c89a3bd"
   },
   "madappgang-frontend.json": {
     "tree": "test/dogfood/madappgang-frontend@6097ad4 with its root read",
     "name": "frontend",
     "harness": "claude-code",
-    "sha256": "e909dd06e1487e9d0ae12d87d4b5a63da8f454c1046a268ca63e8f71cb6d9379",
+    "sha256": "649360881da377b7376950788cc794368f7287f6242511cea7b310e4e30b01e9",
     "screenSha256": "68aaba4ba947c883bde7034a4d0189bdcb575401e6a3e2835baa299622395059"
   },
   "superpowers.json": {
     "tree": "test/dogfood/superpowers@6fd4507",
     "name": "superpowers",
     "harness": "claude-code",
-    "sha256": "cc57fc7ad2e8a713f823a47a8eb310821927caeeef4778c8556804cc456df7d6",
+    "sha256": "461077e99121192872e7933c2140dadfd7e632931eb1eb1eccba659125693d23",
     "screenSha256": "1572cd8d4d79684a5c413188fd1c3ba83df8d07952b1fffeb4894ed6b47beab3"
   }
 }

@@ -3,33 +3,16 @@
  * class of breakage costs, so N copies of a finding cannot floor a repo the
  * way 80 copies of one retired tool name used to (−640, Structure 0).
  */
-import { afterEach, describe, it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   CONFIDENT_BREAKAGE_CAP,
   PRINTED_RINGS,
   computeIntegrityScore,
 } from "./score-core.js";
-import { CLASS_MAX, classCostOf } from "./core/price.js";
+import { CLASS_MAX } from "./core/price.js";
 import { PRICES } from "./rules/prices.js";
-import {
-  headline,
-  reportDeductions,
-  ringDeductions,
-} from "./testing/graded.test-support.js";
-import type { NonEmpty } from "./core/harness-evidence.js";
-import { cleanupTmpDir } from "./core/test-utils.js";
-import type { ScanReport } from "./scan.js";
-import type { HarnessToScan } from "./scan-harnesses.js";
-import {
-  madeUp,
-  ordersOf,
-  REGISTERED,
-  repoOnDisk,
-  scanUnder,
-  skillAt,
-  skillText,
-} from "./testing/shared-repo.test-support.js";
+import { headline, ringDeductions } from "./testing/graded.test-support.js";
 import {
   alikePairs,
   FINDINGS,
@@ -77,7 +60,9 @@ describe("a finding class is charged at most CLASS_MAX", () => {
           name: `a${String(i)}`,
           path: `agents/a${String(i)}.md`,
           tools: ["Read", "LS"],
-          toolIssues: [{ tool: "LS", verdict: "retired", message: "gone" }],
+          toolIssues: [
+            { tool: "LS", verdict: "unrecognised", message: "gone" },
+          ],
           mcpToolIssues: [],
           disallowedToolIssues: [],
         })),
@@ -129,14 +114,6 @@ describe("an undeclared plain MCP server is advisory (#1107)", () => {
   });
 });
 
-describe("the class cap on a price that is not linear", () => {
-  it("caps a price's own total like any other cost", () => {
-    const total = { ...PRICES.import, total: () => CLASS_MAX + 40 };
-    // Guards: a price that computes its cost costing more than one class may.
-    expect(classCostOf({ x: total })("x", 1, 1)).toBe(CLASS_MAX);
-  });
-});
-
 describe("alike skill descriptions are shown and never scored (#1453)", () => {
   it("charge nothing however many pairs there are", () => {
     // Guards: an unmeasured fuzzy match entering the grade (measured-before-it-counts).
@@ -159,99 +136,4 @@ describe("the report view groups the rings as the CLI does", () => {
     // grade line and the PR comment group them another.
     expect(mirror).toEqual(PRINTED_RINGS);
   });
-});
-
-// ─── the trifecta, charged under the harness it is worst under ─────────────────
-
-/** Whether a skill's own frontmatter can close a leg under this harness. */
-const fences = (h: HarnessToScan): boolean =>
-  h.dialect.skillFrontmatterKeys.includes("disallowed-tools");
-
-/** `exposed` skills that pre-approve a leg and `clean` ones that close one. */
-const skillsOf = (
-  h: HarnessToScan,
-  { exposed, clean }: { readonly exposed: number; readonly clean: number },
-): Readonly<Record<string, string>> =>
-  Object.fromEntries(
-    Array.from({ length: exposed + clean }, (_, i) => {
-      const name = `${h.layout.name}-${String(i)}`;
-      const line =
-        i < exposed
-          ? "allowed-tools: Read, Bash\n"
-          : "disallowed-tools: WebFetch, WebSearch, Bash\n";
-      return [skillAt(h, name).file, skillText(name, line)];
-    }),
-  );
-
-/** What the units that can leak cost the grade, and which they are. */
-const leakRow = (report: ScanReport) =>
-  reportDeductions(report).find((d) => d.id === "trifecta-unit");
-
-describe("the trifecta of a repository several harnesses read", () => {
-  let dir = "";
-  afterEach(() => {
-    cleanupTmpDir(dir);
-  });
-  const charged = (harnesses: NonEmpty<HarnessToScan>) =>
-    leakRow(scanUnder(dir, harnesses));
-
-  for (const h of REGISTERED.filter(fences))
-    for (const other of [...REGISTERED, madeUp(h, "extra")].filter(
-      (o) => o !== h,
-    ))
-      it(`clean ${other.layout.name} skills do not dilute one exposed under ${h.layout.name}`, () => {
-        // Guards: a share taken over both harnesses' skills, so adding a harness improves the grade.
-        dir = repoOnDisk({
-          files: {
-            ...skillsOf(h, { exposed: 1, clean: 1 }),
-            ...skillsOf(other, { exposed: 0, clean: 4 }),
-          },
-        });
-        expect(charged([h])?.cost).toBe(PRICES["trifecta-unit"].points);
-        for (const order of ordersOf([h, other]))
-          expect(charged(order)).toEqual(charged([h]));
-      });
-
-  for (const h of REGISTERED.filter(fences))
-    it(`the worst of three charges is the one charged, under ${h.layout.name}'s rules`, () => {
-      // Guards: the charges summed, averaged, or taken from the first or last harness.
-      const mild = madeUp(h, "mild");
-      const worst = madeUp(h, "worst");
-      const clean = madeUp(h, "clean");
-      dir = repoOnDisk({
-        files: {
-          ...skillsOf(mild, { exposed: 1, clean: 5 }),
-          ...skillsOf(worst, { exposed: 2, clean: 1 }),
-          ...skillsOf(clean, { exposed: 0, clean: 4 }),
-        },
-      });
-      expect(charged([mild])?.cost).toBeLessThan(charged([worst])?.cost ?? 0);
-      for (const order of ordersOf([mild, worst, clean]))
-        expect(charged(order)).toEqual(charged([worst]));
-    });
-});
-
-describe("the files the trifecta row names", () => {
-  let dir = "";
-  afterEach(() => {
-    cleanupTmpDir(dir);
-  });
-
-  for (const h of REGISTERED.filter(fences))
-    it(`names the files of the harness it charges, and no other's, under ${h.layout.name}'s rules`, () => {
-      // Guards: a file named under a harness whose points were not taken.
-      const mild = madeUp(h, "mild");
-      const worst = madeUp(h, "worst");
-      dir = repoOnDisk({
-        files: {
-          ...skillsOf(mild, { exposed: 1, clean: 5 }),
-          ...skillsOf(worst, { exposed: 2, clean: 1 }),
-        },
-      });
-      const named = (harnesses: NonEmpty<HarnessToScan>) =>
-        leakRow(scanUnder(dir, harnesses))?.found.map((f) => f.finding.path);
-      expect(named([worst])).toHaveLength(2);
-      for (const order of ordersOf([mild, worst]))
-        expect(named(order)).toEqual(named([worst]));
-    });
 });

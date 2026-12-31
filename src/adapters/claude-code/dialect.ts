@@ -57,7 +57,8 @@ type ClaudeCodeDialect = HarnessDialect & {
   readonly experimental_mcpRunNames: McpRunNames;
 };
 
-export const claudeCodeDialect: ClaudeCodeDialect = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const claudeCodeDialectStated = {
   name: "claude-code",
   // The tool contract a subagent may declare — the rails it runs on. Anything
   // else must be an MCP tool, else it's a typo / nonexistent tool.
@@ -148,7 +149,7 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
   eventCapabilities: claudeCodeEventCapabilities,
   // PreToolUse is the one event with the structured
   // `hookSpecificOutput.permissionDecision`. The top-level `decision` still
-  // blocks there with "block", not with "deny" (hook-block.binary.test.ts).
+  // blocks there with "block", not with "deny" (hook-block.real-agent.test.ts).
   permissionDecisionHookEvents: ["PreToolUse"],
   // 🔴 THIS LIST GAINED `AGENTS.md` ON 2026-09-21, REVERSING WHAT STOOD HERE.
   // The comment it replaces read "Claude Code natively reads CLAUDE.md only — it
@@ -248,6 +249,9 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
   // (2026-12-09): an agent listing `Read, AskUserQuestion` gets both as the
   // main session, and only `Read` when spawned as a subagent.
   mainSessionAgentKeys: ["initialPrompt"],
+  // Held to the real binary by ./session-agent.real-agent.test.ts.
+  experimental_sessionAgent: ({ agent }) =>
+    typeof agent === "string" && agent !== "" ? agent : null,
 
   // Claude Code reads frontmatter js-yaml rejects (#1108): it parses again
   // after a rewrite (a message in its 2.1.340 binary: "the frontmatter parsed only after a retry
@@ -328,12 +332,12 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
   // `sub/ATTRIBUTION` included.
   experimental_agentFiles: {
     unnamed: { project: "documentation", plugin: "agent" },
-    // Held to the real program by `agent-fields.binary.test.ts`.
+    // Held to the real program by `agent-fields.real-agent.test.ts`.
     undescribed: { project: "not-loaded", plugin: "agent" },
     capturedFrom:
       "code.claude.com/docs/en/sub-agents § Subagent files Claude Code skips, read 2026-12-09; probed live on claude-code 2.1.340, 2026-12-09, and on 2.1.187 and 2.1.358, 2026-12-29",
   },
-  // Held to the real program by `mcp-run-names.binary.test.ts`.
+  // Held to the real program by `mcp-run-names.real-agent.test.ts`.
   experimental_mcpRunNames: {
     pluginServer: ({ plugin, server }) => `plugin:${plugin}:${server}`,
     inToolName: (server) => server.replaceAll(/[^A-Za-z0-9_-]/g, "_"),
@@ -341,7 +345,7 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
       "the servers a session's hooks reach, claude-code 2.1.187 and 2.1.358, 2026-12-29",
   },
   // The first line of the text stands in for a description. Held to the real
-  // program by `skill-load.binary.test.ts`.
+  // program by `skill-load.real-agent.test.ts`.
   experimental_skillLoad: {
     byGap: {
       "no-header": "listed",
@@ -355,7 +359,9 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
     capturedFrom:
       "the skill list of a session's first model request, claude-code 2.1.187 and 2.1.358, 2026-12-28",
   },
-};
+} satisfies ClaudeCodeDialect;
+
+export const claudeCodeDialect: ClaudeCodeDialect = claudeCodeDialectStated;
 
 // ---------------------------------------------------------------------------
 // Typed tool vocabulary — the compile-time half of the purity contract.

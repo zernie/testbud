@@ -1,6 +1,6 @@
 /**
  * How a harness's own test support answers "what did the real agent load?":
- * the shape `../loading-oracle.binary.test.ts` asks through. Each adapter keeps
+ * the shape `../loading-oracle.real-agent.test.ts` asks through. Each adapter keeps
  * its answer beside itself, because reading it is that binary's own format.
  */
 import type { SurfaceKind } from "../core/layout.js";

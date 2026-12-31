@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 
 import type { ScanInput } from "../core/rule.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { hookBlockIneffective } from "./hook-block-ineffective.js";
 
 type Hook = ScanInput["hookBlockFindings"][number];
 const found = (kind: Hook["kind"], scriptPath: string | null) =>
-  hookBlockIneffective.findings(
+  findingsOf(
+    hookBlockIneffective,
     ruleInput({
       hookBlockFindings: [
         {

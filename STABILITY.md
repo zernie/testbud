@@ -29,10 +29,11 @@ Only the latest one on npm, security fixes included
 
 ## Which Claude Code and Codex versions does it work with?
 
-**The newest release of each.** testbud follows what the newest version does, and a
-nightly test checks what it loads.
+**The newest release of each.** testbud follows what the newest version does. Every
+night its tests ask the newest release of each what it loads and runs. Some older
+statements are [not checked that way yet](docs/contributing/real-agent-tests.md#facts-about-an-agent).
 
-- **A new release changes something:** the nightly test fails and opens an issue.
+- **A new release changes something:** the nightly run fails and opens an issue.
   Until the fix is out, `audit` can be wrong about what changed. Update testbud to
   get the fix.
 - **You use an older version:** most checks still hold, but where the two differ,

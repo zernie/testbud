@@ -12,6 +12,10 @@ import {
   phraseText,
   ringRow,
   SAFETY_ALL_CLEAR,
+  SAFETY_ALL_CLEAR_CHECKED,
+  SAFETY_NOTHING_UNASKED,
+  SAFETY_PARTLY_APPROVED,
+  SAFETY_UNASKED,
 } from "./audit-ring-row.js";
 import { PRICES } from "./rules/prices.js";
 import {
@@ -37,7 +41,11 @@ const everyRow = PRINTED_RINGS.map((r) => ({
 const widest = (status: string): string =>
   ringRow(LONGEST_LABEL, HUNDRED, `⚠ ${status}`);
 
-const rows = Object.entries(PRICES).map(([id, p]) => [id, p.row] as const);
+const rows = [
+  ...Object.entries(PRICES).map(([id, p]) => [id, p.row] as const),
+  ["a skill that asks nobody", SAFETY_UNASKED] as const,
+  ["a skill that asks for some tools", SAFETY_PARTLY_APPROVED] as const,
+];
 
 it("walks a table that holds every price", () => {
   // Guards: an empty table passing the width check below by checking nothing.
@@ -52,11 +60,14 @@ it.each(rows)("the row for %s fits the first screen", (_id, phrase) => {
   }
 });
 
-it("the Safety all-clear fits the first screen", () => {
-  const row = ringRow(LONGEST_LABEL, HUNDRED, `✓ ${SAFETY_ALL_CLEAR}`);
-  // Guards: the clean Safety row wrapping on the first screen.
-  expect(row.length, row).toBeLessThanOrEqual(ROW_WIDTH);
-});
+it.each([SAFETY_ALL_CLEAR, SAFETY_ALL_CLEAR_CHECKED, SAFETY_NOTHING_UNASKED])(
+  "the clean Safety row fits the first screen: %s",
+  (said) => {
+    const row = widest(said);
+    // Guards: a clean Safety row wrapping on the first screen.
+    expect(row.length, row).toBeLessThanOrEqual(ROW_WIDTH);
+  },
+);
 
 it.each(everyRow)("the $label row keeps a space after its name", (r) => {
   // Guards: a long ring name running into its number (`Tests & evals100`).

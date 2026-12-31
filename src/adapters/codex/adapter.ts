@@ -13,6 +13,7 @@
 import type { DetectSignal } from "../../core/adapter.js";
 import type { HarnessAdapter } from "../../entries/harness/kit.js";
 import { codexDialect } from "./dialect.js";
+import { codexInstall } from "./install.js";
 import { codexLayout } from "./layout.js";
 import { layoutClaims } from "../../core/surface-discovery.js";
 import { codexRuntime } from "./runtime.js";
@@ -71,6 +72,7 @@ export const codexAdapter: CodexAdapter = {
   subagents: false,
   dialect: codexDialect,
   layout: codexLayout,
+  install: codexInstall,
   runtime: codexRuntime,
   hookProtocol: codexHookProtocol,
   modelMock: codexModelMock,

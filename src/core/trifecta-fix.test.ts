@@ -1,114 +1,74 @@
 /**
  * `describeFix` turns the detector's decision into the one line a person
  * reads. The contract, never the wording: every kind renders one line of at
- * most 160 characters, carries that unit's own data (the shell, the tools, the
- * denies), never carries a unit's name (a renderer groups units by line), and
- * no two kinds read the same.
+ * most 160 characters, names the field that decides it, never tells the reader
+ * to take a tool away (testbud#1686), and no two kinds read the same.
  */
 import { describe, expect, it } from "vitest";
 import {
-  sharedBySession,
+  EVERY_TRIFECTA_FIX,
+  FULL_LEGS as legs,
+  legToolsIn,
+  TITLED_TRIFECTA_FIXES,
+} from "../testing/trifecta-fixes.test-support.js";
+import { fixLine } from "./finding-groups.js";
+import {
   describeFix,
-  fixLine,
+  sharedBySession,
   type TrifectaFix,
-  type TrifectaLegs,
 } from "./trifecta-fix.js";
 
-// Realistic worst case: long MCP names on every leg.
-const legs: TrifectaLegs = {
-  private: ["Read", "Bash", "mcp__github__get_file_contents"],
-  untrusted: ["WebFetch", "mcp__github__issue_read"],
-  exfil: ["Bash", "mcp__github__create_pull_request", "WebFetch"],
-};
+/** An order to take something away, in the words the old advice used. */
+const TAKES_AWAY = /\b(remove|drop|deny|disallow|list only|fence the)\b/i;
 
-/** Every kind, each with the data its line must show. */
-const cases: readonly { fix: TrifectaFix; shows: readonly string[] }[] = [
-  { fix: { kind: "declare-tools" }, shows: ["tools:"] },
-  { fix: { kind: "remove-shell", shell: "Bash" }, shows: ["Bash"] },
-  {
-    fix: {
-      kind: "narrowed-still-counts",
-      grants: ["Bash(node ./scripts/x.mjs:*)"],
-      shell: "Bash",
-    },
-    shows: ["Bash(node ./scripts/x.mjs:*)"],
-  },
-  { fix: { kind: "remove-a-tool" }, shows: ["WebFetch"] },
-  { fix: { kind: "fix-yaml", field: "tools" }, shows: ["tools:"] },
-  {
-    fix: { kind: "fix-yaml", field: "disallowed-tools" },
-    shows: ["disallowed-tools:"],
-  },
-  { fix: { kind: "drop-pre-approval", tools: ["Bash"] }, shows: ["Bash"] },
-  {
-    fix: {
-      kind: "add-fence",
-      leg: "untrusted",
-      deny: ["WebFetch", "WebSearch", "Bash"],
-    },
-    shows: ["WebFetch", "WebSearch", "Bash"],
-  },
-  {
-    fix: {
-      kind: "extend-fence",
-      declared: ["WebFetch", "Bash(curl:*)"],
-      ignored: ["Bash(curl:*)"],
-      leg: "untrusted",
-      deny: ["WebSearch", "Bash"],
-    },
-    shows: ["Bash(curl:*)", "WebSearch"],
-  },
-  {
-    fix: {
-      kind: "extend-fence",
-      declared: [],
-      ignored: [],
-      leg: "private",
-      deny: ["Read", "Grep", "Glob", "Bash"],
-    },
-    shows: ["Grep", "Glob"],
-  },
-  {
-    fix: {
-      kind: "fork-agent-holds",
-      agent: "probe-fence",
-      path: "agents/probe-fence.md",
-    },
-    shows: ["agents/probe-fence.md"],
-  },
-  ...(
-    ["missing", "unloadable", "ambiguous", "spawns", "outside-project"] as const
-  ).map((why) => ({
-    fix: { kind: "fork-agent-open", agent: "probe-fence", why } as const,
-    shows: ["probe-fence"],
-  })),
-];
+const line = (fix: TrifectaFix) => fixLine(describeFix(fix, legs));
 
 describe("describeFix", () => {
-  it.each(cases)("$fix.kind is one short line with its own data", (c) => {
-    const line = fixLine(describeFix(c.fix, legs));
-    expect(line.length).toBeLessThanOrEqual(160);
-    expect(line).not.toMatch(/\n/);
-    for (const s of c.shows) expect(line).toContain(s);
+  it.each(TITLED_TRIFECTA_FIXES)("%s is one short line", (_title, fix) => {
+    expect(line(fix).length).toBeLessThanOrEqual(160);
+    expect(line(fix)).not.toMatch(/\n/);
+    // Guards: a fact with no word on which line of the file decides it.
+    expect(describeFix(fix, legs).problem).toMatch(/tools:/);
+  });
+
+  it.each(TITLED_TRIFECTA_FIXES)("%s takes no tool away", (_title, fix) => {
+    // Guards: testbud#1686, advice to give up a tool the unit's own steps run.
+    expect(legToolsIn(describeFix(fix, legs).edit ?? "", legs)).toEqual([]);
+    expect(line(fix)).not.toMatch(TAKES_AWAY);
+  });
+
+  it("names the data of the unit it is about", () => {
+    const shows = (fix: TrifectaFix, part: string) => {
+      expect(line(fix)).toContain(part);
+    };
+    shows({ kind: "remove-shell", shell: "Bash" }, "Bash");
+    shows({ kind: "remove-a-tool" }, "WebFetch");
+    shows({ kind: "drop-pre-approval", tools: ["Bash"] }, "Bash");
+    const narrowed = {
+      kind: "narrowed-still-counts",
+      grants: ["Bash(node x)"],
+      shell: "Bash",
+    } as const;
+    shows(narrowed, "Bash(node x)");
+    const holds = { agent: "a", path: "agents/a.md" };
+    shows({ kind: "fork-agent-holds", ...holds }, "agents/a.md");
+    shows({ kind: "fork-agent-open", agent: "a", why: "spawns" }, "`a`");
   });
 
   it("no two fixes read the same", () => {
-    const lines = cases.map((c) => fixLine(describeFix(c.fix, legs)));
+    const lines = EVERY_TRIFECTA_FIX.map(line);
     expect(new Set(lines).size).toBe(lines.length);
   });
 });
 
 describe("sharedBySession", () => {
-  it("keeps the units' edit when they share one, and a general one when they don't", () => {
-    const one = sharedBySession(["E1", "E1"]);
-    const two = sharedBySession(["E1", "E2"]);
-    expect(one.edit).toContain("E1");
-    // Guards: one unit's edit told to a unit it does not fix.
-    expect(two.edit).not.toContain("E1");
-    expect(two.edit).not.toContain("E2");
-  });
-
-  it("says how many units inherit it", () => {
-    expect(sharedBySession(["E1", "E1", "E1"]).problem).toContain("3");
+  it("says how many units inherit it and which lines are missing, and no edit", () => {
+    const { problem, edit } = sharedBySession(3);
+    expect(problem).toMatch(/^3 /);
+    expect(problem).toContain("`disallowed-tools:`");
+    expect(problem).toContain("`tools:`");
+    // Guards: testbud#1686, every skill of a repository told to deny its tools.
+    expect(edit).toBeNull();
+    expect(problem).not.toMatch(TAKES_AWAY);
   });
 });

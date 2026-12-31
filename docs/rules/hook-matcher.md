@@ -126,21 +126,39 @@ the agent's, not the Node you run testbud on: `(?i:bash)` works on Claude Code,
 and Codex reads Rust's regex syntax, so a matcher in Rust's own syntax is left
 alone there.
 
-### mcp-form — the pattern can reach no MCP tool name at all
+### mcp-form: a name that is no MCP tool's
 
 ```jsonc
 { "matcher": "mcp_memory_search" }  // single underscores → not a tool name
 { "matcher": "mcp-memory-search" }  // hyphens → not a tool name
-{ "matcher": "mcp_memory_*" }       // matches no `mcp__…__…` name
-{ "matcher": "^mcp__srv$" }         // anchored so it can't reach the tool segment
+{ "matcher": "mcp__memory" }        // a server with no tool
 ```
 
-The probes include a server segment containing an underscore
+Claude Code compares such a matcher with the tool's name as a whole, so it can
+never be equal to one, and the hook is dead. When the server can be recovered, the
+corrected `mcp__<server>__.*` form is suggested.
+
+Older versions differ: 2.1.187 read a matcher with a hyphen as a pattern, so
+`mcp__my-server` fired there. It does not on 2.1.358, which is what testbud goes by.
+
+### mcp-unlikely: a pattern that looks like a slip
+
+```jsonc
+{ "matcher": "mcp_memory_.*" }             // single underscores
+{ "matcher": "^mcp__srv$" }                // stops before the tool
+{ "matcher": "mcp__my[-_]server__run" }    // fires, if you have a server "my-server"
+```
+
+testbud tries a dozen made-up tool names on the pattern, and none matched. That does
+not prove that nothing can: the third one works. So it is said as "may match no MCP
+tool", **costs no points**, and is [at most a warning](#severity). Only a pattern that
+[needs a character no tool name holds](#no-tool-name-the-matcher-needs-a-character-no-tool-name-has) is called dead.
+
+The names tried include a server segment containing an underscore
 (`mcp__Google_Calendar__list_events`) and one containing hyphens
 (`mcp__4f54037d-…__update_event`), plus probes **derived from the matcher's own
 literal segments** — so a correctly scoped `mcp__memory__.*` or
-`mcp__memory__search.*` is never called unreachable. When the server segment can
-be recovered, the corrected `mcp__<server>__.*` form is suggested.
+`mcp__memory__search.*` draws no finding.
 
 ### mcp-narrow — it fires, but not on real server names
 
@@ -154,6 +172,28 @@ matcher actually misses and suggests `mcp__.*__.*`. Only a matcher that pins **n
 literal server** and does match the simplest MCP name is judged here — a matcher
 deliberately scoped to one server or a few tools is narrow on purpose and is
 never flagged.
+
+Asked only where the repository declares no MCP server, and it costs no points:
+nobody can see from here which servers your sessions have.
+
+### mcp-misses-declared: it skips a server declared here
+
+```jsonc
+// `.mcp.json` declares "my-server"
+{ "matcher": "mcp__\\w+__\\w+" } // `\w` can't cross the `-`
+```
+
+→ use `mcp__.*__.*` if the hook is for every server. Where servers are declared,
+their names are tried instead of made-up ones: a pattern that reaches all of them
+is fine.
+
+testbud cannot know which servers you meant, so this **costs no points** and is
+[at most a warning](#severity). A pattern with an exception in it says that it is
+not for every server, and is never a finding:
+
+```jsonc
+{ "matcher": "mcp__(?!internal__).*" } // every server but "internal"
+```
 
 ### mcp-other-name: a declared server, by a name its tools do not carry
 
@@ -245,8 +285,8 @@ suggestion, proposing `mcp__.*__.*__.*`, and so on forever.
 | `"warn"` (default) | Prints a warning, exits 0                               |
 | `false`            | Skip the check                                          |
 
-**A server declared nowhere here** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
-fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+**`mcp-narrow`, `mcp-misses-declared` and `mcp-undeclared`** stay warnings even at
+`"error"`: `testbud lint` prints ⚠ and does not fail on them. That holds for an `"error"` you wrote yourself too, because by the time
 a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
 sets. `false` still hides it.
 

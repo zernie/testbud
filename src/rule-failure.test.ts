@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { pricesOf } from "./core/weight-by-kind.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { runCliInProcess, type CliResult } from "./host/cli-in-process.io.js";
@@ -62,7 +63,7 @@ const lacksSurfaceOf = (adapter: HarnessAdapter, id: string): boolean =>
   RULES.some((r) => r.id === id && r.surface[0] === "subagent");
 
 /** Every rule that costs points. */
-const PRICED = RULES.filter((r) => r.prices !== "free").map((r) => r.id);
+const PRICED = RULES.filter((r) => pricesOf(r).length > 0).map((r) => r.id);
 
 sharedSuite("a rule that throws", (adapter) => {
   describe.each(["lint", "audit"])("%s", (verb) => {

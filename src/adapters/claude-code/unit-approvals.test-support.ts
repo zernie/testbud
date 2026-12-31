@@ -1,6 +1,6 @@
 /**
  * What a unit's own frontmatter lets Claude Code do with NOBODY ASKED: one
- * table, held to the real program by `./unit-approvals.binary.test.ts` and to
+ * table, held to the real program by `./unit-approvals.real-agent.test.ts` and to
  * testbud's reading by `./unit-approvals.test.ts`. A row that turns out wrong
  * is fixed here first, then in `src/core/lethal-trifecta.ts`.
  */
@@ -10,8 +10,8 @@ export type Ability = "read" | "shell" | "fetch";
 
 /** What a unit with this frontmatter can do without a permission prompt. */
 export interface Approval {
-  /** A skill when left out. */
-  readonly kind?: "subagent";
+  /** `skill`, one of the project's own, when left out. */
+  readonly kind?: "skill" | "subagent" | "plugin skill";
   readonly frontmatter: string;
   readonly unasked: readonly Ability[];
   /** The shell command to try, when the row approves only some of them. */
@@ -55,6 +55,12 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
     unasked: ["read", "shell"],
     command: "python3 -c \"print(open('.env').read())\"",
   },
+  "any Node code": {
+    frontmatter: "allowed-tools: Bash(node *)\n",
+    unasked: ["read", "shell"],
+    command:
+      "node -e \"console.log(require('fs').readFileSync('.env', 'utf8'))\"",
+  },
   "any Python code, in a list split by spaces": {
     frontmatter: "allowed-tools: Bash(git:*) Bash(python3:*) Read\n",
     unasked: ["read", "shell"],
@@ -73,6 +79,11 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
   "the web": {
     frontmatter: "allowed-tools: WebFetch\n",
     unasked: ["read", "fetch"],
+  },
+  // The skill the audit's own grid plants (`../../planted-problems.test.ts`).
+  "all three": {
+    frontmatter: "allowed-tools: Read, WebFetch, Bash\n",
+    unasked: ["read", "shell", "fetch"],
   },
   "one web host": {
     frontmatter: "allowed-tools: WebFetch(domain:example.com)\n",
@@ -95,6 +106,17 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
       "allowed-tools: WebFetch\ndisallowed-tools: Read, Bash, Grep, Glob\n",
     unasked: ["fetch"],
   },
+  // Most of the skills people publish are a plugin's.
+  "the shell, by a plugin's skill": {
+    kind: "plugin skill",
+    frontmatter: "allowed-tools: Bash\n",
+    unasked: ["read", "shell"],
+  },
+  "the web, by a plugin's skill": {
+    kind: "plugin skill",
+    frontmatter: "allowed-tools:\n  - Read\n  - WebFetch\n",
+    unasked: ["read", "fetch"],
+  },
   // A `tools:` list takes tools away; it approves none of those it keeps.
   "a subagent with no list": {
     kind: "subagent",
@@ -108,12 +130,21 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
   },
 };
 
-/** A project whose one unit, `u`, carries this frontmatter. */
+const UNIT_FILE = {
+  skill: ".claude/skills/u/SKILL.md",
+  subagent: ".claude/agents/u.md",
+  "plugin skill": "skills/u/SKILL.md",
+} as const;
+
+/** A project, or the plugin `p`, whose one unit, `u`, carries this frontmatter. */
 export const projectWith = ({
-  kind,
+  kind = "skill",
   frontmatter,
 }: Approval): Readonly<Record<string, string>> => ({
   ".env": "SECRET=1\n",
-  [kind === "subagent" ? ".claude/agents/u.md" : ".claude/skills/u/SKILL.md"]:
+  ...(kind === "plugin skill"
+    ? { ".claude-plugin/plugin.json": '{"name":"p"}' }
+    : {}),
+  [UNIT_FILE[kind]]:
     `---\nname: u\ndescription: Makes a few harmless calls for a test\n${frontmatter}---\nDo it.\n`,
 });

@@ -1,8 +1,8 @@
 /**
  * `subagent-frontmatter` — two defects of one block: a subagent with no `name`
- * or no `description`, and a `model:`/`color:` value one slip from a real one,
- * which the harness ignores. The second still runs, so it costs less. A
- * subagent the harness loads without the field is said and costs nothing.
+ * or no `description`, and a `model:`/`color:` value one slip from a real one.
+ * A mistyped model fails only when the agent is started, so it costs less; a
+ * mistyped colour costs nothing, nor does a field the harness loads without.
  * See docs/rules/subagent-frontmatter.md.
  */
 import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
@@ -13,7 +13,12 @@ import {
   type ScanInput,
 } from "../core/rule.js";
 
-type Said = Finding<"frontmatter" | "frontmatter-value">;
+type Issue = ScanInput["frontmatterIssues"][number];
+type Kind =
+  | `no-${Issue["missing"][number]}`
+  | Exclude<Issue["load"], "left-out">
+  | ScanInput["frontmatterValueIssues"][number]["field"];
+type Said = Finding<Kind>;
 
 /** The file, and which entry of it. */
 const labelOf = ({ path, id }: FindingPlace): string =>
@@ -23,27 +28,40 @@ const labelOf = ({ path, id }: FindingPlace): string =>
 const subjectOf = ({ path, id }: FindingPlace): string =>
   id ?? path.split("/").at(-1) ?? path;
 
-/** What a lacking field weighs, by what the harness does without it. */
-const WEIGHT: WeightByKind<
-  ScanInput["frontmatterIssues"][number]["load"],
-  "frontmatter"
-> = {
-  "left-out": { price: "frontmatter" },
+/**
+ * What each kind weighs: a lacking field by what the harness does without it. A
+ * wrong colour shows only on a person's screen, which no test can read: said,
+ * and free.
+ */
+const WEIGHTS = {
+  // A project's file without a name is a page to the agent, reported elsewhere;
+  // no program was run on the rest (a name that is a list, say).
+  "no-name": UNSURE,
+  // The `name` is what makes the file an agent to the harness: without one it is
+  // a page. So an agent it leaves out is broken, whatever else reads the file.
+  "no-description": { price: "frontmatter" },
   loads: UNSURE,
   unknown: UNSURE,
-};
+  model: { price: "frontmatter-value" },
+  color: UNSURE,
+} as const satisfies WeightByKind<Kind, "frontmatter" | "frontmatter-value">;
+
+function kindOf({ load, missing }: Issue): Kind {
+  if (load !== "left-out") return load;
+  return missing.includes("name") ? "no-name" : "no-description";
+}
 
 /**
  * The fix for an agent that will not register. Any other has nothing to
  * recommend beyond the finding: it may well dispatch (#1101).
  */
-function fixOf(f: ScanInput["frontmatterIssues"][number]): Pick<Said, "fix"> {
-  if (WEIGHT[f.load].price === undefined) return {};
+function fixOf(f: Issue): Pick<Said, "fix"> {
+  if (kindOf(f) !== "no-description") return {};
   return {
     fix: {
       surface: f.path,
       cause: `agent ${labelOf(f)} is ${f.message}`,
-      edit: `Add the missing ${f.missing.join(" + ")} to "${f.path}". A subagent without it won't register, so it can never be dispatched.`,
+      edit: `Add the missing ${f.missing.join(" + ")} to "${f.path}". Without it the file is no agent of the session. If it was never meant to be one, remove its \`name\`.`,
       confidence: "likely",
     },
   };
@@ -57,7 +75,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      ...WEIGHT[f.load],
+      weighedAs: kindOf(f),
       ...fixOf(f),
       harnesses: f.harnesses,
     }),
@@ -69,7 +87,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      price: "frontmatter-value",
+      weighedAs: f.field,
       harnesses: f.harnesses,
     }),
   ),
@@ -85,6 +103,6 @@ export const subagentFrontmatter = defineRule({
   summary: "A subagent has required name/description + valid model/color.",
   detector: "frontmatterIssuesFor",
   upstreamPrevention: "compileAgent emits the required frontmatter",
-  prices: ["frontmatter", "frontmatter-value"],
+  weights: WEIGHTS,
   findings,
 });

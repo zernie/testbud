@@ -1,7 +1,7 @@
 /**
  * What each answer in `src/testing/hook-answers.test-support.ts` did on Codex,
  * copied from runs of the real program with a scripted model, not from the
- * reader it tests. `hook-answers.binary.test.ts` runs them again.
+ * reader it tests. `hook-answers.real-agent.test.ts` runs them again.
  *
  * 0.153.0 and 0.180.0 gave the same marks.
  */

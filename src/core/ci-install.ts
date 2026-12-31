@@ -16,6 +16,7 @@
  * through nypm: the `packageManager` field wins over a lockfile, which wins
  * over nothing) and arrives here as `ManagerFacts`.
  */
+import { COREPACK, installCommand } from "./download.js";
 import { yarnMajor, type ManagerFacts } from "./package-install.js";
 
 /** The managers the workflow sets up; every other name installs with npm. */
@@ -72,13 +73,10 @@ export function ciInstall(
   }
 }
 
-/** Corepack ships with Node only up to 24, so install it before enabling it. */
-const COREPACK = "npm install -g corepack && corepack enable";
-
 /** The steps a manager needs before its install, in order. */
 const SETUP: Readonly<Record<CiInstall["kind"], readonly string[]>> = {
   npm: [],
-  corepack: [`- run: ${COREPACK}`],
+  corepack: [`- run: ${installCommand([COREPACK])} && corepack enable`],
   bun: ["- uses: oven-sh/setup-bun@v2"],
 };
 

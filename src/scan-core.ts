@@ -94,7 +94,7 @@ import {
   type AgentLoad,
 } from "./core/agent-files.js";
 import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
-import type { HarnessDialect } from "./core/dialect.js";
+import type { AgentRole, HarnessDialect } from "./core/dialect.js";
 import type { FolderScope } from "./core/layout-files.js";
 import {
   normalizeHooks,
@@ -722,6 +722,15 @@ export function descriptionBudgetFor(
   return findDescriptionBudgetIssues(modelInvocableSkillSurfaces(found));
 }
 
+/** Who runs the agent: the settings may start the session as it. */
+const roleOf = (
+  record: ReadSurface<"agent">["record"],
+  sessionAgent: string | null | undefined,
+): AgentRole =>
+  record.name !== undefined && record.name === sessionAgent
+    ? "main-session"
+    : (record.role ?? "subagent");
+
 export function scanAgents(
   found: readonly ReadSurface<"agent">[],
   dialect: HarnessDialect,
@@ -732,8 +741,10 @@ export function scanAgents(
   // doesn't materialize (no sources) is unchanged — the canonical key is used.
   // `stamp`: how to judge testbud's stamp on a compiled agent (see
   // `SkillScanContext.stamp`); left off, no stamp is read.
+  // `sessionAgent`: the agent the repository's settings start the session as.
   ctx?: {
     stamp?: StampCheck;
+    sessionAgent?: string | null;
   },
 ): ScanAgent[] {
   const out: ScanAgent[] = [];
@@ -755,7 +766,7 @@ export function scanAgents(
     // Classify ONCE; the scored and advisory halves are two views of one result,
     // so they cannot disagree about what the vocabulary said.
     const vocabIssues = tools
-      ? verifyToolContract(tools, dialect, record.role ?? "subagent")
+      ? verifyToolContract(tools, dialect, roleOf(record, ctx?.sessionAgent))
       : [];
     const disallowed = record.disallowedTools ?? [];
     out.push({
@@ -1258,7 +1269,8 @@ function closeCandidate(
 
 /**
  * Agent frontmatter VALUE validity — a `model:` or `color:` that's a close typo
- * of a real one. A bad `model:` silently falls back; a bad `color:` is ignored.
+ * of a real one. A bad `model:` goes to the provider as it is, and the agent
+ * fails when no model has that name; a bad `color:` is ignored.
  * High-precision (close-typo only); a full/dated model id is left alone. Folded
  * into the `subagent-frontmatter` rule. Agents only (skills have no model/color).
  */
@@ -1278,7 +1290,7 @@ export function frontmatterValueIssuesFor(
           field: "model",
           value: fm.model,
           suggestion: near,
-          message: `model "${fm.model}" is not a known alias, so it silently falls back. Did you mean "${near}"?`,
+          message: `model "${fm.model}" is not a known alias, so the harness asks the provider for a model of that name and the agent fails when there is none. Did you mean "${near}"?`,
         });
       }
     }

@@ -33,6 +33,6 @@ export const descriptionOverlap = defineRule({
   summary:
     "Two model-invocable skills aren't near-identical (wrong one fires).",
   detector: "findDescriptionOverlaps",
-  prices: "free",
+  weights: "free",
   findings,
 });

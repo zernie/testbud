@@ -12,6 +12,7 @@ export interface AdapterBase {
     claims(path: string): boolean;
     detect(exists: (repoRelative: string) => boolean): DetectSignal;
     readonly dialect: HarnessDialect;
+    readonly install?: HarnessInstall;
     readonly layout: PluginLayout;
     readonly name: string;
     readonly skillFence?: SkillFencePort;
@@ -196,6 +197,14 @@ export interface DiscoverInput extends RepositoryInput {
 }
 
 // @public
+export interface Download {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly version: ExactVersion;
+}
+
+// @public
 export interface EnabledPlugin {
     readonly by: string;
     readonly id: string;
@@ -245,6 +254,9 @@ export interface EventCapabilityTable {
 
 // @public
 export type EventPayload = "tool" | "prompt" | "stop" | "session" | "none";
+
+// @public
+export type ExactVersion = `${number}.${number}.${number}`;
 
 // @public
 export interface ExcludeSetting {
@@ -346,6 +358,7 @@ export interface HarnessDialect {
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
     readonly experimental_mcpRunNames?: McpRunNames;
+    readonly experimental_sessionAgent?: (settings: Readonly<Record<string, unknown>>) => string | null;
     readonly experimental_skillLoad?: SkillLoadRules;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;
@@ -388,6 +401,13 @@ export interface HarnessImageRecipe {
     readonly binary: string;
     // (undocumented)
     readonly npmPackages: readonly string[];
+}
+
+// @public
+export interface HarnessInstall {
+    readonly cli: Download;
+    readonly followsSkillLinks: boolean;
+    readonly installPlugin?: (plugin: PluginSource) => PluginInstall;
 }
 
 // @public
@@ -863,9 +883,14 @@ export interface ListedSkill {
 
 // @public
 export interface ListingLimit {
+    readonly builtIn?: number;
     readonly limit: number;
+    readonly onExceed?: ListingOverflow;
     readonly setBy?: string;
 }
+
+// @public
+export type ListingOverflow = "drops-descriptions" | "shortens-descriptions" | "omits-skills";
 
 // @beta
 export type Load = (input: LoadInput) => LoadAnswer;
@@ -1262,6 +1287,12 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 }
 
 // @public
+export interface PluginInstall {
+    readonly commands: readonly string[];
+    readonly successMessage: string;
+}
+
+// @public
 export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
     readonly experimental_hookShellTool?: string;
@@ -1290,6 +1321,13 @@ export interface PluginLayout {
     readonly settings?: SettingsFiles;
     readonly skillDiscovery?: SkillDiscovery;
     readonly surfaces: SurfaceFolders;
+}
+
+// @public
+export interface PluginSource {
+    readonly folders: readonly string[];
+    readonly repository: string;
+    readonly tag: string | null;
 }
 
 // @public
@@ -1667,6 +1705,7 @@ export interface SkillListingRules {
     readonly budget?: SkillListingBudget;
     readonly capturedFrom: string;
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
+    readonly namesOnly?: (settings: Readonly<Record<string, unknown>>) => string | undefined;
 }
 
 // @beta

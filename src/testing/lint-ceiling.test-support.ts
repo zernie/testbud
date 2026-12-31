@@ -8,18 +8,17 @@ import { join } from "node:path";
 import { filter, map, pipe } from "remeda";
 import { expect } from "vitest";
 
+import { pricesOf } from "../core/weight-by-kind.js";
 import { runCliInProcess } from "../host/cli-in-process.io.js";
 import { RULES } from "../rules/index.js";
 import type { ChargeCase } from "./audit-charges.test-support.js";
 import { layDown } from "./mcp-repositories.test-support.js";
 
 /** The rules that never cost points, and the ones that can. */
-const FREE = RULES.filter(({ prices }) => prices === "free").map(
-  ({ id }) => id,
-);
-const PRICED = RULES.filter(({ prices }) => prices !== "free").map(
-  ({ id }) => id,
-);
+const idsWhere = (priced: boolean): readonly string[] =>
+  RULES.filter((r) => pricesOf(r).length > 0 === priced).map(({ id }) => id);
+const FREE = idsWhere(false);
+const PRICED = idsWhere(true);
 
 interface Config {
   readonly extends?: readonly string[];

@@ -127,7 +127,9 @@ export interface ScanInput {
         | "permission-syntax"
         | "no-tool-name"
         | "mcp-form"
+        | "mcp-unlikely"
         | "mcp-narrow"
+        | "mcp-misses-declared"
         | "mcp-other-name"
         | "mcp-undeclared"
         | "not-a-source";
@@ -138,7 +140,10 @@ export interface ScanInput {
     }>
   >[];
   readonly mcpIssues: readonly Held<
-    ConfigIssue<{ readonly server?: string }>
+    ConfigIssue<{
+      readonly kind: "server" | "config-unread";
+      readonly server?: string;
+    }>
   >[];
   readonly mcpHookIssues: readonly Held<
     ConfigIssue<{
@@ -154,7 +159,12 @@ export interface ScanInput {
     }
   >[];
   readonly frontmatterValueIssues: readonly Held<
-    Issue<FindingPlace & { readonly value: string }>
+    Issue<
+      FindingPlace & {
+        readonly field: "model" | "color";
+        readonly value: string;
+      }
+    >
   >[];
   /** A SKILL.md with no `name` or no `description`. */
   readonly skillMetaIssues: readonly Held<MissingFields>[];
@@ -176,7 +186,6 @@ export interface ScanInput {
       readonly finding: Issue<{
         readonly cause: "session" | "fence" | "unit";
         readonly unasked: boolean;
-        readonly edit: string;
       }>;
     }
   >[];

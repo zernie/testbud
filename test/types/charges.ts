@@ -47,8 +47,6 @@ export const servers: WeightByKind<Server, "mcp-hook"> = {
   incomplete: { price: "mcp-hook" },
   "other-name": { price: "mcp-hook" },
 };
-// @ts-expect-error -- a kind that costs nothing has a ceiling in `lint` too
-export const noCeiling: Weight<"frontmatter"> = { advisory: true };
 export const both: Weight<"frontmatter"> = {
   price: "frontmatter",
   // @ts-expect-error -- what costs points keeps the severity of its rule

@@ -63,8 +63,8 @@
         ],
         "advisoryGroups": [
           {
-            "problem": "reads (Bash), takes untrusted (WebSearch), sends out (Bash)",
-            "edit": "remove Bash, it both reads and sends out",
+            "problem": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": [
               "crypto:crypto-coin-analyzer-haiku",
@@ -79,14 +79,14 @@
             ]
           },
           {
-            "problem": "reads (Bash), takes untrusted (WebFetch), sends out (Bash +1)",
-            "edit": "remove Bash, it both reads and sends out",
+            "problem": "`tools:` let it read (Bash), take in untrusted (WebFetch), send out (Bash +1); Bash alone reads and sends out",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": ["llm-ai-agents-and-eng-research"]
           },
           {
             "problem": "no `tools:` line, so every session tool is inherited",
-            "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": ["team:builder", "team:validator"]
           }
@@ -151,7 +151,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-coin-analyzer-haiku.md",
           "subject": "crypto:crypto-coin-analyzer-haiku",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -159,7 +159,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-coin-analyzer-opus.md",
           "subject": "crypto:crypto-coin-analyzer-opus",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -167,7 +167,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-coin-analyzer-sonnet.md",
           "subject": "crypto:crypto-coin-analyzer-sonnet",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -175,7 +175,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-investment-plays-haiku.md",
           "subject": "crypto:crypto-investment-plays-haiku",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -183,7 +183,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-investment-plays-opus.md",
           "subject": "crypto:crypto-investment-plays-opus",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -191,7 +191,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/crypto-investment-plays-sonnet.md",
           "subject": "crypto:crypto-investment-plays-sonnet",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -199,7 +199,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/macro-crypto-correlation-scanner-haiku.md",
           "subject": "crypto:macro-crypto-correlation-scanner-haiku",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -207,7 +207,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/macro-crypto-correlation-scanner-opus.md",
           "subject": "crypto:macro-crypto-correlation-scanner-opus",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -215,7 +215,7 @@
           "kind": "finding",
           "path": ".claude/agents/crypto/macro-crypto-correlation-scanner-sonnet.md",
           "subject": "crypto:macro-crypto-correlation-scanner-sonnet",
-          "message": "reads (Bash), takes untrusted (WebSearch), sends out (Bash) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebSearch), send out (Bash); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -223,7 +223,7 @@
           "kind": "finding",
           "path": ".claude/agents/llm-ai-agents-and-eng-research.md",
           "subject": "llm-ai-agents-and-eng-research",
-          "message": "reads (Bash), takes untrusted (WebFetch), sends out (Bash +1) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Bash), take in untrusted (WebFetch), send out (Bash +1); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -231,7 +231,7 @@
           "kind": "finding",
           "path": ".claude/agents/team/builder.md",
           "subject": "team:builder",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -239,12 +239,11 @@
           "kind": "finding",
           "path": ".claude/agents/team/validator.md",
           "subject": "team:validator",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         }
-      ],
-      "assessed": 19
+      ]
     }
   ],
   "contextCost": [

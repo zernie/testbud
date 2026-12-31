@@ -52,7 +52,7 @@ describe("Codex always-loaded context", () => {
       "AGENTS.md": "a".repeat(100),
       ".agents/skills/review/SKILL.md": `---\nname: review\ndescription: ${description}\n---\nbody`,
     });
-    const line = `- review: ${description} (file: .agents/skills/review/SKILL.md)`;
+    const line = `- review: (file: .agents/skills/review/SKILL.md)`;
     expect(f.unit).toBe("bytes");
     expect(f.outputStyle).toEqual({ kind: "not-supported" });
     expect(f.skillListing).toEqual({
@@ -69,6 +69,9 @@ describe("Codex always-loaded context", () => {
   });
 });
 
+/** The committed settings that make Codex send descriptions. */
+const ON = { features: { omit_skill_descriptions: false } };
+
 describe("codexSkillListing.entry", () => {
   const read = (fm: Record<string, unknown> | null) => ({
     path: ".agents/skills/x/SKILL.md",
@@ -80,21 +83,21 @@ describe("codexSkillListing.entry", () => {
   it("cuts a description over 1,024 characters to 1,021 and '...'", () => {
     const line = codexSkillListing.entry(
       read({ description: "d".repeat(2000) }),
-      {},
+      ON,
     );
     expect(line).toBe(
       `- x: ${"d".repeat(1021)}... (file: .agents/skills/x/SKILL.md)`,
     );
     // Exactly at the cap: kept whole, no suffix.
     expect(
-      codexSkillListing.entry(read({ description: "d".repeat(1024) }), {}),
+      codexSkillListing.entry(read({ description: "d".repeat(1024) }), ON),
     ).toBe(`- x: ${"d".repeat(1024)} (file: .agents/skills/x/SKILL.md)`);
   });
 
   it("counts the cap in code points, so an emoji is one character", () => {
     const line = codexSkillListing.entry(
       read({ description: "😀".repeat(1100) }),
-      {},
+      ON,
     );
     expect(line).toBe(
       `- x: ${"😀".repeat(1021)}... (file: .agents/skills/x/SKILL.md)`,
@@ -105,7 +108,7 @@ describe("codexSkillListing.entry", () => {
     expect(
       codexSkillListing.entry(
         read({ name: " my\n  skill ", description: "line one\n  line\ttwo\n" }),
-        {},
+        ON,
       ),
     ).toBe("- my skill: line one line two (file: .agents/skills/x/SKILL.md)");
   });
@@ -122,28 +125,28 @@ describe("codexSkillListing.entry: skills Codex does not list", () => {
   it("does not list a skill Codex fails to parse", () => {
     // No frontmatter block, a block that is not YAML, no description, a
     // description that is only whitespace, a name over 64 characters.
-    expect(codexSkillListing.entry(read({}), {})).toBeNull();
-    expect(codexSkillListing.entry(read(null), {})).toBeNull();
-    expect(codexSkillListing.entry(read({ name: "x" }), {})).toBeNull();
+    expect(codexSkillListing.entry(read({}), ON)).toBeNull();
+    expect(codexSkillListing.entry(read(null), ON)).toBeNull();
+    expect(codexSkillListing.entry(read({ name: "x" }), ON)).toBeNull();
     expect(
-      codexSkillListing.entry(read({ description: " \n\t" }), {}),
+      codexSkillListing.entry(read({ description: " \n\t" }), ON),
     ).toBeNull();
     expect(
       codexSkillListing.entry(
         read({ name: "n".repeat(65), description: "d" }),
-        {},
+        ON,
       ),
     ).toBeNull();
     expect(
       codexSkillListing.entry(
         read({ name: "n".repeat(64), description: "d" }),
-        {},
+        ON,
       ),
     ).toBe(`- ${"n".repeat(64)}: d (file: .agents/skills/x/SKILL.md)`);
   });
 
   it("falls back to the directory name when the frontmatter has none", () => {
-    expect(codexSkillListing.entry(read({ description: "d" }), {})).toBe(
+    expect(codexSkillListing.entry(read({ description: "d" }), ON)).toBe(
       "- x: d (file: .agents/skills/x/SKILL.md)",
     );
   });
@@ -170,8 +173,7 @@ describe("Codex always-loaded context through scanPlugin and scanFiles", () => {
     expect(
       measureAlwaysLoaded(diskView(tmp), codexAdapter).alwaysLoaded,
     ).toEqual(disk.harnesses[0].alwaysLoaded);
-    const line =
-      "- review: Prüft einen Diff (file: .agents/skills/review/SKILL.md)";
+    const line = "- review: (file: .agents/skills/review/SKILL.md)";
     expect(disk.harnesses[0].alwaysLoaded).toEqual({
       unit: "bytes",
       instructions: Buffer.byteLength(fixture["AGENTS.md"] ?? "", "utf8"),
@@ -190,7 +192,12 @@ describe("Codex always-loaded context through scanPlugin and scanFiles", () => {
         Buffer.byteLength(fixture["AGENTS.md"] ?? "", "utf8") +
         Buffer.byteLength(line, "utf8"),
       // No committed `[skills] max_context_tokens`: the thread-start budget.
-      skillListingLimit: { kind: "limit", limit: 8000 },
+      skillListingLimit: {
+        kind: "limit",
+        limit: 8000,
+        onExceed: "omits-skills",
+      },
+      skillNamesOnly: "features.omit_skill_descriptions = false",
     });
     cleanupTmpDir(tmp);
   });
@@ -237,7 +244,7 @@ describe("Codex walks its skills folder recursively", () => {
     const f = weigh({
       ".agents/skills/SKILL.md": "---\ndescription: d\n---\n",
     });
-    const line = "- skills: d (file: .agents/skills/SKILL.md)";
+    const line = "- skills: (file: .agents/skills/SKILL.md)";
     expect(f.skillListing).toEqual({
       kind: "counted",
       total: Buffer.byteLength(line, "utf8"),

@@ -139,7 +139,7 @@ describe("claudeCodeSkillListing.entry", () => {
   });
 });
 
-describe("claudeCodeSkillListing.entry: the text, as measured on 2.1.187 (the pin)", () => {
+describe("claudeCodeSkillListing.entry: the text, as measured on 2.1.358 (the pin)", () => {
   const read = (fm: Record<string, unknown> | null, body = "") => ({
     path: ".claude/skills/x/SKILL.md",
     dirName: "x",
@@ -162,23 +162,28 @@ describe("claudeCodeSkillListing.entry: the text, as measured on 2.1.187 (the pi
     ).toBe("- x: abcdefgh …");
   });
 
-  it("leaves angle brackets and ampersands as written", () => {
-    // 2.1.316 escapes them to `&lt;`/`&gt;` — see the module header.
+  it("escapes angle brackets and leaves ampersands as written", () => {
     expect(
       claudeCodeSkillListing.entry(
         read({ description: "Run <cmd> now & then", when_to_use: "on <go>" }),
         {},
       ),
-    ).toBe("- x: Run <cmd> now & then - on <go>");
+    ).toBe("- x: Run &lt;cmd&gt; now & then - on &lt;go&gt;");
   });
 
-  it("trims the text and keeps control and format characters as written", () => {
-    // 2.1.316 turns each into one space — see the module header.
+  it("escapes before the cap, so a bracket costs four of its characters", () => {
+    expect(
+      claudeCodeSkillListing.entry(read({ description: "<<<" }), {
+        skillListingMaxDescChars: 10,
+      }),
+    ).toBe("- x: &lt;&lt;&…");
+  });
+
+  it("trims the text and prints one space for a control or format character", () => {
     const text = "  a    b  \u0001c\u007fd​e f\n";
     expect(claudeCodeSkillListing.entry(read({ description: text }), {})).toBe(
-      `- x: ${text.trim()}`,
+      `- x: ${["\u0001", "\u007f", "\u200b"].reduce((t, c) => t.replaceAll(c, " "), text.trim())}`,
     );
-    expect(text.trim()).toContain("\u0001");
   });
 });
 
@@ -191,15 +196,14 @@ describe("claudeCodeSkillListing.entry: the label and its fallbacks", () => {
   });
 
   it("labels a skill by its directory, and keys overrides by the directory", () => {
-    // 2.1.316 adds a differing name in parentheses — see the module header.
     expect(
       claudeCodeSkillListing.entry(read({ name: "X", description: "d" }), {}),
-    ).toBe("- x: d");
+    ).toBe("- x (X): d");
     expect(
       claudeCodeSkillListing.entry(read({ name: "y", description: "d" }), {
         skillOverrides: { y: "off" },
       }),
-    ).toBe("- x: d");
+    ).toBe("- x (y): d");
     expect(
       claudeCodeSkillListing.entry(read({ name: "y", description: "d" }), {
         skillOverrides: { x: "name-only" },
@@ -210,7 +214,7 @@ describe("claudeCodeSkillListing.entry: the label and its fallbacks", () => {
   it("falls back to the directory name, the first body line, then 'Skill'", () => {
     expect(
       claudeCodeSkillListing.entry(read({}, "\n\n  First <a>.\nSecond"), {}),
-    ).toBe("- x: First <a>.");
+    ).toBe("- x: First &lt;a&gt;.");
     expect(claudeCodeSkillListing.entry(read({}), {})).toBe("- x: Skill");
     expect(claudeCodeSkillListing.entry(read({ when_to_use: "w" }), {})).toBe(
       "- x: Skill - w",

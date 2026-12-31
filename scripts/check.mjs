@@ -145,10 +145,10 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
   },
   {
-    job: "loading-nightly",
-    cmd: "npx vitest run --project unit .binary.test.ts",
+    job: "real-agent-nightly",
+    cmd: "npm run test:real-agent",
     ciOnly: true,
-    why: "platform.yml, nightly: every `*.binary.test.ts` against the newest agents — the unit project runs the same files on the installed ones",
+    why: "platform.yml, nightly: every test that starts a real agent, against the newest ones — the coverage run has the same tests on the installed ones",
   },
   {
     job: "nightly-issue",
@@ -159,6 +159,11 @@ export const CI_JOBS_NOT_COVERED = [
     job: "harness",
     cmd: "npm run test:harness",
     why: "the deterministic harness tier — needs the claude binary",
+  },
+  {
+    job: "real-repos",
+    cmd: "npm run test:real-repos",
+    why: "every charge on the whole repositories of test/real-repos against its checked answer — downloads about 800 MB the first time",
   },
   {
     job: "container",
@@ -263,6 +268,21 @@ const READERS = [
     name: "suppressions-shrink",
     cmd: "node scripts/check-suppressions-shrink.mjs",
   },
+  // And for the charges on real repositories that nobody has judged yet.
+  {
+    name: "undecided-shrink",
+    cmd: "node scripts/check-undecided-shrink.ts",
+  },
+  // And for the facts about an agent that say no source yet.
+  {
+    name: "old-facts-shrink",
+    cmd: "node scripts/check-old-facts-shrink.ts",
+  },
+  // And for the test files that start a real agent without saying so in their name.
+  {
+    name: "older-agent-files-shrink",
+    cmd: "node scripts/check-older-agent-files-shrink.ts",
+  },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },
   // Vale (ai-tells) over README.md and docs/: a file's error count may only go down.
@@ -297,7 +317,7 @@ const WRITERS = [
  */
 const UNIT = {
   name: "unit",
-  cmd: "npx vitest run --coverage --project unit --project integration --project runners",
+  cmd: "npx vitest run --coverage --project unit --project real-agent --project integration --project runners",
 };
 
 /** `--skip-unit` drops stage 4 and says so on the last line of the run. */

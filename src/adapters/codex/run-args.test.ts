@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { tomlSettingsCodec } from "../../core/settings-codec.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 import { buildCodexArgs } from "./driver.js";
 import { codexEvalArgs } from "./eval.js";
 import { startCodexMock } from "./mock-model.js";
@@ -255,7 +255,7 @@ async function realRun(run: CodexRunOptions) {
   }
 }
 
-const realCodex = testWithBinary(codexRuntime.agentBinary);
+const realCodex = testOnAgent(codexRuntime);
 
 realCodex(
   "the real codex sends the model, the effort and an awkward setting as written",

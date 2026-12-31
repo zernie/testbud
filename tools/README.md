@@ -11,10 +11,13 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 - **`refresh-vendor.sh`** — re-fetch + re-pin the SHA-pinned vendored plugin
   snapshots under `test/dogfood/`. **Run when:** bumping a vendored plugin to a
   newer upstream commit.
-- **`dogfood-sweep.sh`** — run `testbud audit` across a pinned list of real OSS
-  Claude Code plugins and tally what the detectors find. **Run when:** before a
-  release or after a detector change, to prove no false-positive regression on
-  real plugins (breadth, vs the few SHA-pinned slices asserted in tests).
+- **`update-real-repos.ts`** — audit every repository of `test/real-repos/`, pin
+  what each audit read, add each new charge to `answers.json` as a question and
+  remove the answers whose charge is gone. **Run when:** `src/real-repos.test.ts`
+  or the `real-repos` job says a charge has no answer, or after a repository is
+  added to `repos.json`: `npm run real-repos:update`. It downloads about 800 MB
+  the first time, into `~/.cache/testbud-real-repos`. Answer the questions by
+  hand; their number may not grow. Live.
 
 ## Live — harness ground truth
 
@@ -56,10 +59,6 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
   configured ruff repo, and `compile` exiting 1 with a raw Node module-resolution
   stack.
 
-- **`fp-sweep.sh`** — launch-readiness "don't cry wolf" sweep: clone popular
-  plugins/marketplaces, run `testbud audit`, surface any high-precision rule flag
-  as a false-positive candidate to triage. **Run when:** pre-launch FP triage.
-
 ## README picture — after the audit's terminal output changes
 
 - **`render-audit-image.ts`** — redraw `testbud-audit-terminal.png`, the README's
@@ -99,8 +98,4 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 ## Not skills — on purpose
 
 A `tools/` script is deterministic automation; a skill is a model **procedure with
-judgment**, so these are not skills. The two _with_ real judgment on their output
-(`fp-sweep` triage, `dogfood-sweep` regression summary) are a roadmap candidate to
-wrap as `.claude/skills/` contributor skills at launch — the skill would _invoke_
-the script and reason about the result. `refresh-vendor` / `demo.sh` /
-`make-demo-gif.py` stay plain scripts (mechanical or interactive, no judgment).
+judgment**, so these are not skills.

@@ -38,14 +38,19 @@
  *    of a real built-in tool (`bash` → `Bash`). The names are the ones a hook sees (#1021).
  * 2. **invalid-regex** — the matcher does not COMPILE. A dead hook no other check
  *    catches, and its own finding rather than a silent skip.
- * 3. **mcp-form** — an MCP-ish matcher that can match NO MCP tool name at all:
- *    a literal the dialect does not read as one MCP tool (`mcp_memory_search`),
- *    or a pattern that matches none of the synthetic probes (`mcp_memory_*`).
+ * 3. **mcp-form** — an MCP-ish matcher the harness compares by equality, and
+ *    does not read as one MCP tool (`mcp_memory_search`). An MCP-ish PATTERN is
+ *    called dead only by what its language says (`./unmatchable-matcher.ts`).
+ *    **mcp-unlikely** — a pattern that matches none of the synthetic probes
+ *    (`mcp_memory_.*`). Some server may still have a name it matches, so it is
+ *    said as a likely slip and never as a dead hook (#1716).
  * 4. **mcp-narrow** — an MCP-ish pattern that DOES fire, but not on the server
  *    naming that occurs in the wild. `mcp__[^_]+__[^_]+` cannot cross the `_` in
  *    `Google_Calendar`; `mcp__\w+__\w+` cannot cross the `-` in the uuid form —
  *    and the SAME server appears both ways in different sessions. This is a real
- *    gap but it is NOT "never fires", and the message says so.
+ *    gap but it is NOT "never fires", and the message says so. Asked only where
+ *    the repository declares no server; where it does, those names are tried
+ *    instead, and one the pattern misses is **mcp-misses-declared**.
  * 5. **mcp-other-name** / **mcp-undeclared** — a matcher pinning a declared
  *    server by a name its tools do not carry, or one declared nowhere here
  *    (`./matcher-server.ts`).
@@ -91,20 +96,21 @@
 import * as Option from "effect/Option";
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
-import { mcpServersInToolNames } from "./mcp-run-names.js";
+import {
+  mcpServersInToolNames,
+  ownServersInToolNames,
+} from "./mcp-run-names.js";
 import { mcpServerFinding, type MatcherContext } from "./matcher-server.js";
 import {
   looksMcpIsh,
   mayNameOneTool,
   mcpProbes,
   nameIn,
-  pinnedServer,
-  realShapeProbes,
   recoverMcpServer,
-  simpleProbe,
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
+import { type McpNames, narrowMatcherFinding } from "./narrow-matcher.js";
 import { compileHere, isMalformed } from "./matcher-language.js";
 import { formOf, isWord, MATCH_ALL } from "./matcher-reach.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
@@ -126,7 +132,12 @@ export type HookMatcherKind =
   | "permission-syntax"
   | "no-tool-name"
   | "mcp-form"
+  /** No MCP tool name we tried matches; one we did not think of may. */
+  | "mcp-unlikely"
+  /** It reaches some MCP tools; whether it misses one the user has is not known. */
   | "mcp-narrow"
+  /** It pins no server, and misses one declared here; whether on purpose is not known. */
+  | "mcp-misses-declared"
   /** A declared server, by a name its tools do not carry. */
   | "mcp-other-name"
   /** The hook fires only for people who have the server. */
@@ -198,7 +209,11 @@ function isBareToolToken(token: string): boolean {
 // ---------------------------------------------------------------------------
 
 /** The matcher can match NO MCP tool name — the hook is dead. */
-function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
+function unreachableFinding(
+  matcher: string,
+  spelling: Spelling,
+  kind: "mcp-form" | "mcp-unlikely",
+): Untagged {
   const server = recoverMcpServer(matcher, spelling);
   const suggestion =
     server === null ? undefined : nameIn(spelling, server, ".*");
@@ -207,33 +222,16 @@ function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
     suggestion === undefined
       ? ` Use the form \`${form}\`, or a pattern that produces it.`
       : ` Did you mean "${suggestion}"?`;
+  const named = `MCP tools are named \`${form}\``;
+  const problem = {
+    "mcp-form": `matches no MCP tool name — ${named}, so this hook never fires.`,
+    "mcp-unlikely": `may match no MCP tool name — ${named}, and none that testbud tried matches.`,
+  }[kind];
   return {
     matcher,
-    kind: "mcp-form",
+    kind,
     ...(suggestion === undefined ? {} : { suggestion }),
-    message: `Hook matcher "${matcher}" matches no MCP tool name — MCP tools are named \`${form}\`, so this hook never fires.${hint}`,
-  };
-}
-
-/**
- * The matcher fires on some MCP tools but misses real-world server naming. The
- * message names the probes it actually misses — not the whole corpus — so the
- * finding is checkable rather than a vague "too narrow".
- */
-function narrowFinding(
-  matcher: string,
-  missed: readonly string[],
-  spelling: Spelling,
-): Untagged {
-  // The widest correct matcher: what a too-narrow one should become.
-  const wide = nameIn(spelling, ".*", ".*");
-  const seen = (server: string): string => nameIn(spelling, server, "…");
-  const names = missed.map((m) => `"${m}"`).join(" or ");
-  return {
-    matcher,
-    kind: "mcp-narrow",
-    suggestion: wide,
-    message: `Hook matcher "${matcher}" fires on some MCP tools but not on ${names} — real server segments contain "_" and "-" (the same server appears as \`${seen("Google_Calendar")}\` in one session and \`${seen("<uuid>")}\` in another), so this matcher silently skips them. Did you mean "${wide}"?`,
+    message: `Hook matcher "${matcher}" ${problem}${hint}`,
   };
 }
 
@@ -257,28 +255,11 @@ function invalidRegexFinding(matcher: string): Untagged {
 function mcpPatternFinding(
   matcher: string,
   re: RegExp,
-  spelling: Spelling,
+  names: McpNames,
 ): Untagged | null {
-  if (!mcpProbes(matcher, spelling).some((p) => re.test(p)))
-    return unreachableFinding(matcher, spelling);
-  return tooNarrow(matcher, re, spelling);
-}
-
-/**
- * The narrowness check applies only to a matcher meant to be GENERIC: one that
- * pins no literal server yet matches the simplest MCP name. A matcher scoped to
- * one server (or to specific tools) is narrow ON PURPOSE — never flag it.
- */
-function tooNarrow(
-  matcher: string,
-  re: RegExp,
-  spelling: Spelling,
-): Untagged | null {
-  const generic =
-    pinnedServer(matcher, spelling) === null && re.test(simpleProbe(spelling));
-  if (!generic) return null;
-  const missed = realShapeProbes(spelling).filter((p) => !re.test(p));
-  return missed.length === 0 ? null : narrowFinding(matcher, missed, spelling);
+  if (!mcpProbes(matcher, names.spelling).some((p) => re.test(p)))
+    return unreachableFinding(matcher, names.spelling, "mcp-unlikely");
+  return narrowMatcherFinding(matcher, re, names);
 }
 
 /** A literal bare token that is a close typo of a real built-in tool. */
@@ -343,12 +324,20 @@ function mcpFinding(
       (name) => name === "" || mayNameOneTool(name, spelling),
     )
       ? resolution()
-      : unreachableFinding(matcher, spelling);
-  return Option.match(compileHere(form.source), {
-    // The harness compiles it and this Node does not: nothing to try it with.
-    onNone: () => null,
-    onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? resolution(),
-  });
+      : unreachableFinding(matcher, spelling, "mcp-form");
+  return (
+    // Dead by what its language says; past this line a miss proves nothing.
+    unmatchableFinding(matcher, context.dialect) ??
+    Option.match(compileHere(form.source), {
+      // The harness compiles it and this Node does not: nothing to try it with.
+      onNone: () => null,
+      onSome: (re) =>
+        mcpPatternFinding(matcher, re, {
+          spelling,
+          declared: ownServersInToolNames(context.around, context.dialect),
+        }) ?? resolution(),
+    })
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -264,6 +264,16 @@ export interface HarnessDialect {
   readonly mainSessionAgentKeys?: readonly string[];
 
   /**
+   * The agent one settings object starts the session as, by name, or `null`
+   * when it names none. That agent runs as the MAIN session, where a tool the
+   * platform withholds from a subagent is available. Pure: the caller parses
+   * the file. Optional: absent ⇒ no setting is known to do it.
+   */
+  readonly experimental_sessionAgent?: (
+    settings: Readonly<Record<string, unknown>>,
+  ) => string | null;
+
+  /**
    * How this harness loads a skill's or subagent's `---` frontmatter block —
    * {@link FrontmatterLoadRules}. A FORMAT fact: whether a block js-yaml
    * rejects is dropped whole (`strict`) or read again with named leniencies

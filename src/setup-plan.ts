@@ -9,7 +9,10 @@
  * on a prompt. See docs/install.md.
  */
 
+import type { HarnessAdapter } from "./core/adapter.js";
 import type { Missing, SandboxAvailability } from "./core/confinement.js";
+import type { PluginInstall, PluginSource } from "./core/harness-install.js";
+import { projectHome } from "./core/layout-lists.js";
 import { extendedPresets } from "./core/presets.js";
 import type { InitPolicy } from "./core/rule.js";
 import {
@@ -527,41 +530,37 @@ export function sandboxInitStep(f: SandboxInitFacts): SandboxInitStep {
 }
 
 /**
- * How to install testbud's skills/hooks for ONE harness — the deterministic
- * decision behind the IO in cli.ts, so a CI test asserts WHICH commands an
- * install runs without a network call or a real `claude`/`codex` binary.
+ * How to install testbud's skills for ONE harness: the deterministic decision
+ * behind the IO in cli.ts, so a CI test asserts WHICH commands an install runs
+ * without a network call or a real agent binary.
  *
  * Since #751 nothing here installs testbud's hooks: `init` writes them into
  * each harness's own settings. What is left is the GLOBAL skills install for a
- * harness whose skills could not be linked into the repo (Codex's `skills`
- * CLI); a harness with no such install gets no commands.
+ * harness whose skills could not be linked into the repo; a harness with no
+ * such install has none.
  */
 export interface InstallPlan {
-  harness: string;
-  /** Shell commands to auto-run (empty = nothing runnable here). */
-  commands: string[];
-  /** One-line success message printed after the commands run. */
-  successMessage: string;
-  /** The equivalent commands a user runs by hand (printed on failure / no-CLI). */
-  manualSteps: string[];
-  /** Always-printed informational lines (where it installs, caveats). */
-  notes: string[];
+  readonly harness: string;
+  /** The skills install for this machine, or null when the harness has none. */
+  readonly global: PluginInstall | null;
   /**
-   * Link the package's shipped skills into the repo's skills home
-   * (`src/skill-links.ts`). True only where the vendor documents following a
-   * symlinked skill folder — a link the harness skips is a silent absence.
+   * The repo folder the package's shipped skills are linked into
+   * (`src/skill-links.ts`), or null when the harness is not known to follow a
+   * symlinked skill folder.
    */
-  linkSkills: boolean;
+  readonly skillsHome: string | null;
+}
+
+/** One harness to install for: the name `init` prints, and what its adapter says. */
+export interface InstallTarget {
+  readonly harness: string;
+  readonly adapter: Pick<HarnessAdapter, "install" | "layout"> | undefined;
 }
 
 /**
- * The SHIPPED consumer skills (the `skills/` dir, published via `plugin.json`) —
- * the ONLY ones a user's install should get. The cross-agent `skills` CLI would
- * otherwise clone the whole repo and install EVERY skill dir it finds, including
- * this repo's CONTRIBUTOR-only `.claude/skills/` (generate-logo, landing-site,
- * pr-to-lint-rule, …) — internal tooling users never asked for. So the Codex
- * install is scoped with `-s`. Kept in lockstep with `skills/` on disk by the
- * dogfood test in `src/adapters/claude-code/skills-dogfood.test.ts`.
+ * The skills `init` links into a repository: the plugin's `skills/` folder, by
+ * name. Held to the folder on disk by
+ * `src/adapters/claude-code/skills-dogfood.test.ts`.
  */
 export const SHIPPED_SKILLS = [
   "adopt-spec",
@@ -574,80 +573,34 @@ export const SHIPPED_SKILLS = [
 ] as const;
 
 /**
- * Per-harness install plan. The SKILLS are linked into the repo (`linkSkills`), so every clone and
- * container has them after its package install. The only GLOBAL install left is
- * Codex's `skills` CLI (~/.agents/skills/), which runs only when the links could
- * not be made (no `package.json` to install into).
- *
- * THE CODEX GLOBAL COMMAND. The cross-agent `skills` CLI with `-g -y` installs
- * to the global store ~/.agents/skills/ (NOT the repo, and NOT ~/.codex/ —
- * verified against the real CLI). It is scoped to the SHIPPED skills with `-s`
- * — without it the `skills` CLI installs EVERY SKILL.md in the repo, leaking
- * the contributor-only .claude/skills/ into the user's global store
- * (#dogfood-I2; confirmed — the CLI's `-l` list shows 17 skills for this repo,
- * incl. .claude/skills). The `-s` parser is SPACE-separated (it consumes
- * consecutive non-dash args), NOT comma-separated — a comma list is read as one
- * literal skill name, matches nothing, and the install exits 1 (verified against
- * the real `skills@1.5.20` arg parser).
+ * Per-harness install plan. The SKILLS are linked into the repo (`skillsHome`),
+ * so every clone and container has them after its package install. The global
+ * install runs only when the links could not be made (no `package.json` to
+ * install into).
  */
-export function planPluginInstall(harnesses: readonly string[]): InstallPlan[] {
-  return harnesses.map((harness) => ({
-    ...globalInstallFor(harness),
-    linkSkills: linksSkills(harness),
-  }));
-}
-
-/**
- * Whether the skills are linked into the repo: only where the vendor documents
- * following a symlinked skill folder (quoted in `./skill-links.ts`).
- */
-function linksSkills(harness: string): boolean {
-  // eslint-disable-next-line local/no-harness-names -- init's per-harness install plan is keyed by harness name, like the global install beside it
-  return harness === "claude" || harness === "codex";
-}
-
-/** The global install half of {@link planPluginInstall}, per harness. */
-function globalInstallFor(
-  harness: string,
-): Readonly<Omit<InstallPlan, "linkSkills">> {
-  if (harness === "codex") {
-    const skillScope = `-s ${SHIPPED_SKILLS.join(" ")}`;
-    return {
-      harness,
-      commands: [
-        `npx --yes skills add zernie/testbud -a codex ${skillScope} -g -y`,
-      ],
-      successMessage:
-        "✓ Installed the testbud skills into ~/.agents/skills/ (global, not vendored)",
-      manualSteps: [
-        `npx skills add zernie/testbud -a codex ${skillScope} -g -y`,
-      ],
-      notes: [
-        "Codex reads AGENTS.md directly; the skills install globally to ~/.agents/skills/ (not the repo).",
-      ],
-    };
-  }
-  return {
+export const planPluginInstall = (
+  targets: readonly InstallTarget[],
+  plugin: PluginSource,
+): InstallPlan[] =>
+  targets.map(({ harness, adapter }) => ({
     harness,
-    commands: [],
-    successMessage: "",
-    manualSteps: [],
-    notes: [],
-  };
-}
+    global: adapter?.install?.installPlugin?.(plugin) ?? null,
+    skillsHome:
+      adapter?.install?.followsSkillLinks === true
+        ? projectHome(adapter.layout, "skill")
+        : null,
+  }));
 
 /**
- * Run a plan's GLOBAL install, given whether the skills were linked into the
- * repo? Only when it has a command and the links could not be made: running it
- * anyway would list every skill twice (Codex: "If two skills share the same
- * `name`, Codex doesn't merge them; both can appear in skill selectors").
+ * The global install to run, given whether the skills were linked into the
+ * repo: none once they were, because the same skill would be listed twice
+ * (Codex: "If two skills share the same `name`, Codex doesn't merge them; both
+ * can appear in skill selectors").
  */
-export function shouldRunGlobalInstall(
-  plan: Readonly<Pick<InstallPlan, "commands">>,
+export const globalInstallToRun = (
+  plan: Readonly<Pick<InstallPlan, "global">>,
   skillsLinked: boolean,
-): boolean {
-  return plan.commands.length > 0 && !skillsLinked;
-}
+): PluginInstall | null => (skillsLinked ? null : plan.global);
 
 /**
  * The top-level `.testbudrc.json` keys that hold only a REMEMBERED ANSWER, never

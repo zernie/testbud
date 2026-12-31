@@ -162,6 +162,28 @@ describe("mcpServersFileOf: each server entry, parsed once", () => {
   });
 });
 
+describe("a note among the servers", () => {
+  const names = (json: string) =>
+    Object.keys(
+      serversIn(mcpServersFileOf(text(`{"mcpServers": ${json}}`), JSON_FILE)),
+    );
+
+  // Guards: a comment reported as a server that cannot start (#1651).
+  it("is no server: a comment, a schema link", () => {
+    assert.deepEqual(
+      names(
+        '{"_comment": "ours", "$schema": "u", "//": "x", "a": {"url": "u"}}',
+      ),
+      ["a"],
+    );
+  });
+
+  // Guards: a real entry lost for a name that looks like a note.
+  it("is a server when it holds one, and a plain name always is", () => {
+    assert.deepEqual(names('{"_a": {"url": "u"}, "b": "npx b"}'), ["_a", "b"]);
+  });
+});
+
 describe("serversIn", () => {
   it("is empty unless the file declares servers", () => {
     // Guards: only `servers` yields entries.

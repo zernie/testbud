@@ -114,6 +114,10 @@ const unitKey = ({ path, id, finding }: TrifectaUnit): string =>
 export const isTrifecta = (r: ScanReport, f: AnyFinding): boolean =>
   r.trifectaFindings.some((t) => unitKey(t) === aboutKey(f));
 
+/** The id of the rule that reports those units on this run. */
+export const trifectaRule = (r: ScanReport & Scored): string | undefined =>
+  r.findings.find((res) => res.findings.some((f) => isTrifecta(r, f)))?.rule;
+
 /**
  * The units the trifecta rule reports on this run, with what the scan knows of
  * each. A unit the config leaves out is not one of them, so no surface shows
@@ -125,6 +129,25 @@ export function reportedTrifecta(
   const said = new Set(r.findings.flatMap((res) => res.findings.map(aboutKey)));
   return r.trifectaFindings.filter((t) => said.has(unitKey(t)));
 }
+
+/** Those whose own file lets all three legs run with nobody asked. */
+export const unaskedTrifecta = (
+  r: ScanReport & Scored,
+): readonly TrifectaUnit[] =>
+  reportedTrifecta(r).filter((t) => t.finding.unasked);
+
+/**
+ * The skills that approve in advance a tool that reads private data, takes in
+ * outside content or sends data out, but not all three: `Bash(gh:*)` can still
+ * read a stranger's issue and post, so no report may call them safe.
+ */
+export const partlyApproved = (
+  r: ScanReport & Scored,
+): readonly TrifectaUnit[] =>
+  reportedTrifecta(r).filter(
+    ({ finding }) =>
+      !finding.unasked && finding.fix.kind === "drop-pre-approval",
+  );
 
 /** Whether a finding about this file, or this entry of it, costs points. */
 export const chargedAt = (

@@ -2,8 +2,8 @@
  * How Codex renders a skill into the listing it loads at session start.
  *
  * Read from the Codex source (`openai/codex`, main, fetched 2026-10-31) and
- * measured on codex-cli 0.153.0 against the mock model
- * (`skill-listing-delivery.test.ts` pins it):
+ * measured on codex-cli 0.180.0 against the mock model
+ * (`skill-listing-delivery.real-agent.test.ts` pins it):
  *
  *   - WHICH SKILLS ARE LISTED (`codex-rs/skills/src/parser.rs`,
  *     `parse_skill_frontmatter_metadata`). A SKILL.md with no frontmatter
@@ -14,8 +14,12 @@
  *     (`split_whitespace().join(" ")`), so a multi-line description is one
  *     line. A missing name falls back to the skill's directory name.
  *   - THE ENTRY (`codex-rs/ext/skills/src/render.rs`): one line,
- *     `- {name}: {description} ({locator_kind}: {locator})`, where a skill on
- *     disk prints `file`.
+ *     `- {name}: ({locator_kind}: {locator})`, where a skill on disk prints
+ *     `file`. NO DESCRIPTION since 0.176.0: the feature
+ *     `omit_skill_descriptions` is on by default from that release (it was off
+ *     in 0.175.0, `codex-rs/features/src/lib.rs` at each tag). A committed
+ *     `[features] omit_skill_descriptions = false` brings the description back,
+ *     between the colon and the locator.
  *   - THE CAP (`truncate_catalog_skill_description`): a description longer
  *     than 1,024 characters keeps its first 1,021 and gains `...`. Characters
  *     are Unicode scalar values, so an emoji is one character, not two.
@@ -33,9 +37,12 @@
  *     path; the size is reproducible from a commit, and each entry is off by
  *     the difference between that path and the one Codex printed.
  *
+ * Codex's own four skills are not taken off the budget: by name alone they are
+ * under 200 of its 8 000.
+ *
  * The listing as a whole has a budget, past which descriptions are shortened
  * and then skills omitted ("Exceeded skills context budget …"). Read from
- * `codex-rs/ext/skills/src/render.rs` and `extension.rs` at tag rust-v0.153.0
+ * `codex-rs/ext/skills/src/render.rs` and `extension.rs` at tag rust-v0.180.0
  * (`skill_metadata_budget`):
  *
  *   - a configured `max_context_tokens` wins, capped at 10 000 tokens;
@@ -60,6 +67,9 @@ import type {
   SkillListingBudget,
   SkillListingRules,
 } from "../../core/skill-listing.js";
+
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Longer descriptions are cut, in Unicode scalar values. */
 const DESCRIPTION_CAP = 1024;
@@ -86,7 +96,21 @@ function capped(description: string): string {
         TRUNCATION_SUFFIX;
 }
 
-const entry = (skill: ListedSkill): string | null => {
+/** The committed feature that leaves descriptions out, as `config.toml` spells it. */
+const OMIT_FEATURE = "omit_skill_descriptions";
+
+/** True when a session on these settings lists skills by name alone. */
+const omitsDescriptions = (
+  settings: Readonly<Record<string, unknown>>,
+): boolean => {
+  const features = settings["features"];
+  return !isRecord(features) || features[OMIT_FEATURE] !== false;
+};
+
+const entry = (
+  skill: ListedSkill,
+  settings: Readonly<Record<string, unknown>>,
+): string | null => {
   const fm = skill.frontmatter;
   // `{}` is a file with no block, `null` a block that is not valid YAML; both
   // are parse errors to Codex, and an empty description is one too.
@@ -96,7 +120,8 @@ const entry = (skill: ListedSkill): string | null => {
   if (description === "" || name === "" || Array.from(name).length > NAME_CAP) {
     return null;
   }
-  return `- ${name}: ${capped(description)} (file: ${skill.path})`;
+  const shown = omitsDescriptions(settings) ? "" : `${capped(description)} `;
+  return `- ${name}: ${shown}(file: ${skill.path})`;
 };
 
 /** `DEFAULT_SKILL_METADATA_CHAR_BUDGET`: the thread-start budget, no window passed. */
@@ -107,9 +132,6 @@ const MAX_CONFIGURED_TOKENS = 10_000;
 const BYTES_PER_TOKEN = 4;
 /** The committed setting, as `.codex/config.toml` spells it. */
 const TOKENS_SETTING = "skills.max_context_tokens";
-
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `[skills] max_context_tokens` when it is a positive integer (`NonZeroUsize`). */
 const configuredTokens = (
@@ -124,9 +146,13 @@ const listingLimit = (
   settings: Readonly<Record<string, unknown>>,
 ): ListingLimit => {
   const tokens = configuredTokens(settings);
+  const onExceed = omitsDescriptions(settings)
+    ? "omits-skills"
+    : "shortens-descriptions";
   return tokens === undefined
-    ? { limit: THREAD_START_BUDGET }
+    ? { limit: THREAD_START_BUDGET, onExceed }
     : {
+        onExceed,
         limit: Math.min(tokens, MAX_CONFIGURED_TOKENS) * BYTES_PER_TOKEN,
         setBy: TOKENS_SETTING,
       };
@@ -135,12 +161,16 @@ const listingLimit = (
 export const codexListingBudget: SkillListingBudget = {
   limit: listingLimit,
   capturedFrom:
-    "openai/codex rust-v0.153.0 codex-rs/ext/skills/src/render.rs skill_metadata_budget + extension.rs:234 (thread start passes no window → 8_000 chars; max_context_tokens capped at 10_000)",
+    "openai/codex rust-v0.180.0 codex-rs/ext/skills/src/render.rs skill_metadata_budget + extension.rs:246 (thread start passes no window → 8_000 chars; max_context_tokens capped at 10_000)",
 };
 
 export const codexSkillListing: SkillListingRules = {
   entry,
   budget: codexListingBudget,
+  namesOnly: (settings) =>
+    omitsDescriptions(settings)
+      ? `features.${OMIT_FEATURE} = false`
+      : undefined,
   capturedFrom:
-    "openai/codex codex-rs/skills/src/parser.rs + codex-rs/ext/skills/src/render.rs (main, fetched 2026-10-31); measured on codex-cli 0.153.0",
+    "openai/codex codex-rs/skills/src/parser.rs + codex-rs/ext/skills/src/render.rs (main, fetched 2026-10-31); measured on codex-cli 0.180.0",
 };

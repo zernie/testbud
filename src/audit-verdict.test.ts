@@ -21,12 +21,12 @@ import {
   CLEAN_REPORT,
   FINDINGS,
   reportWith,
-  SHOWN_TRIFECTA,
+  SESSION_TRIFECTA,
 } from "./score-fixtures.test-support.js";
 import { CONFIDENT_BREAKAGE_CAP, pluralizeLabel } from "./score-core.js";
 import { PRICES } from "./rules/prices.js";
 
-const LEAKS = PRICES["trifecta-unit"].label;
+const IGNORED = PRICES.fence.label;
 
 /** A clean, loaded report; override fields per test. */
 const makeReport = (over: Partial<HarnessScan> = {}): ScanReport =>
@@ -68,7 +68,7 @@ describe("computeVerdict", () => {
           field: "model",
           value: "sonnet-4",
           suggestion: "sonnet",
-          message: 'model "sonnet-4" is not a known alias — silent fallback',
+          message: 'model "sonnet-4" is not a known alias',
         },
       ],
     });
@@ -171,7 +171,7 @@ describe("computeVerdict", () => {
     // A trifecta that runs unasked is a −10 graded penalty with NO recommendation
     // (its rule offers no fix). Two units → 100 − 20 = 80 (B); nothing in the fix
     // list can reach A, so fixesToNextGrade is null and the verdict is issue-forward.
-    const report = reportWith([FINDINGS["trifecta-unit"](2)]);
+    const report = reportWith([FINDINGS["fence"](2)]);
     expect(auditScore(report).overall).toBe(80);
 
     const v = verdictFor(report);
@@ -179,7 +179,7 @@ describe("computeVerdict", () => {
     expect(v.pointsToNextGrade).toBe(10);
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
-    expect(v.sentence.startsWith(`B: 2 ${pluralizeLabel(2, LEAKS)}`)).toBe(
+    expect(v.sentence.startsWith(`B: 2 ${pluralizeLabel(2, IGNORED)}`)).toBe(
       true,
     );
     // Guards: "fixing everything testbud can fix" said with nothing on the fix
@@ -191,7 +191,7 @@ describe("computeVerdict", () => {
   it("with fixes on the list that fall short, says fixing them all is not enough", () => {
     // An undeclared MCP server: on the list, worth 0 points.
     const v = verdictFor(
-      reportWith([FINDINGS["trifecta-unit"](2), agentWith("mcpToolIssues")(1)]),
+      reportWith([FINDINGS["fence"](2), agentWith("mcpToolIssues")(1)]),
     );
     expect(v.fixesToNextGrade).toBeNull();
     // Guards: the two blocked shapes collapsing into one sentence again.
@@ -215,14 +215,14 @@ describe("computeVerdict", () => {
 describe("the verdict beside units that are shown and not charged", () => {
   it("counts the charged units only", () => {
     const v = verdictFor(
-      reportWith([SHOWN_TRIFECTA(6), FINDINGS["trifecta-unit"](2)]),
+      reportWith([SESSION_TRIFECTA(6), FINDINGS["fence"](2)]),
     );
     // Guards: the headline blaming the grade on units that cost no points.
-    expect(v.sentence).toContain(`2 ${pluralizeLabel(2, LEAKS)}`);
+    expect(v.sentence).toContain(`2 ${pluralizeLabel(2, IGNORED)}`);
   });
 
   it("says nothing about them on a clean A", () => {
-    const report = reportWith([SHOWN_TRIFECTA(6)]);
+    const report = reportWith([SESSION_TRIFECTA(6)]);
     const v = verdictFor(report);
     // Guards: a repository with the harness's defaults losing points for them.
     expect(auditScore(report).overall).toBe(100);
@@ -238,10 +238,10 @@ describe("the verdict beside units that are shown and not charged", () => {
  * sentence, so a headline never names a different count.
  */
 describe("the verdict's headline and detail", () => {
-  it("a blocking finding: its count and short label, the rest below", () => {
+  it("a blocking finding: its count and label, the rest below", () => {
     const report = reportWith([
-      SHOWN_TRIFECTA(1),
-      FINDINGS["trifecta-unit"](2),
+      SESSION_TRIFECTA(1),
+      FINDINGS["frontmatter-value"](4),
     ]);
     const v = verdictFor(report);
     const count = /^[A-F]: (\d+) /.exec(v.sentence)?.[1];
@@ -278,20 +278,16 @@ function ringHolding(score: ReturnType<typeof auditScore>, line: string) {
 }
 
 describe("the headline and the first item under it name one finding", () => {
-  it("the charged trifecta row opens the Safety ring, before the uncharged units", () => {
-    const report = reportWith([
-      SHOWN_TRIFECTA(6),
-      FINDINGS["trifecta-unit"](2),
-    ]);
+  it("the charged row opens its ring, before the free findings", () => {
+    const report = reportWith([SESSION_TRIFECTA(6), FINDINGS["fence"](2)]);
     const v = verdictFor(report);
-    const safety = auditScore(report).categories.find(
-      (c) => c.key === "Safety",
-    );
     // Guards: the ring opening on a line the verdict does not name, so the
     // report's first item and its headline disagree.
     expect(v.lead).not.toBeNull();
-    expect(safety?.findings[0]).toBe(v.lead);
-    expect(v.lead).toContain("2 skills");
+    expect(ringHolding(auditScore(report), v.lead ?? "")?.findings[0]).toBe(
+      v.lead,
+    );
+    expect(v.lead).toMatch(/^2 skill headers /);
   });
 
   const GOLDEN = join(import.meta.dirname, "../test/golden/scan");

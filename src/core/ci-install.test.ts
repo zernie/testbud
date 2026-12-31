@@ -10,6 +10,7 @@ import {
   type CiInstall,
   type CiManager,
 } from "./ci-install.js";
+import { COREPACK, installCommand } from "./download.js";
 import type { ManagerFacts } from "./package-install.js";
 
 function facts(over: Partial<ManagerFacts>): ManagerFacts {
@@ -82,7 +83,7 @@ describe("ciInstallYaml", () => {
         "run",
       ),
     ).toBe(
-      "  - run: npm install -g corepack && corepack enable\n  - run: pnpm i --x",
+      `  - run: ${installCommand([COREPACK])} && corepack enable\n  - run: pnpm i --x`,
     );
   });
 

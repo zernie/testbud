@@ -3,14 +3,14 @@
  * line that reads "nothing broken" must not cover what no check read (#1244).
  * The lines under the rings live here too: they say what was not checked.
  */
-import { unique } from "remeda";
+import { sumBy, unique } from "remeda";
 import { unitNoun } from "./audit-fix-brief.js";
 import type { FixSlot } from "./audit-fix-first.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
 import { uncountedIn, type GradedView } from "./core/apply-rules.js";
 import { pluralizeLabel } from "./score-core.js";
-import { reportedTrifecta } from "./score-report.js";
+import { isTrifecta, reportedTrifecta } from "./score-report.js";
 import { checkedCoverage } from "./checked-files.js";
 import { coverageLines } from "./coverage-lines.js";
 import {
@@ -22,14 +22,14 @@ import {
 
 /**
  * What an empty Fix first may claim. `unscored`: no grade, so no all-clear;
- * `dropped`: an alert above names a file whose frontmatter the agent ignores,
- * so no tick may stand under it;
+ * `said`: a line above names something likely wrong that costs nothing, or a
+ * file whose frontmatter the agent ignores, so no tick may stand under it;
  * `partial`: graded, but the instruction file's references, some hook lines, an
  * unknown hook event or whole files were not checked, or the config keeps a
  * finding out of the grade;
  * `full`: everything the audit reads was checked.
  */
-export type Coverage = "unscored" | "dropped" | "partial" | "full";
+export type Coverage = "unscored" | "said" | "partial" | "full";
 
 /** How much an all-clear may cover, from the grade and the instruction file. */
 export function coverageOf(
@@ -37,7 +37,7 @@ export function coverageOf(
   scan: GradedView<ScanReport>,
 ): Coverage {
   if (!graded) return "unscored";
-  if (dropsFrontmatter(scan)) return "dropped";
+  if (dropsFrontmatter(scan) || likelySlips(scan).length > 0) return "said";
   return unverifiedInstructions(scan).length > 0 ||
     uncheckedHooks(scan) !== null ||
     unknownEvents(scan).length > 0 ||
@@ -56,7 +56,7 @@ export function allClearLines(
   switch (coverage) {
     case "unscored":
       return [];
-    case "dropped":
+    case "said":
       return ["No other problem found in what was checked.", ""];
     case "partial":
       return [`${tick} Nothing broken found in what was checked.`, ""];
@@ -123,6 +123,39 @@ function sessionTrifectaLines(
       ];
 }
 
+/**
+ * What is likely wrong and costs nothing, by rule. A free finding is in no ring
+ * and no fix, so nothing else on the first screen says it. What can leak data has
+ * lines of its own.
+ */
+const likelySlips = (scan: GradedView<ScanReport>) =>
+  scan.findings
+    .map(({ rule, findings }) => ({
+      rule,
+      count: findings.filter(
+        (f) =>
+          f.price === undefined && f.advisory === true && !isTrifecta(scan, f),
+      ).length,
+    }))
+    .filter(({ count }) => count > 0);
+
+function likelySlipLines(
+  scan: GradedView<ScanReport>,
+  paint: Paint,
+): readonly string[] {
+  const slips = likelySlips(scan);
+  const total = sumBy(slips, ({ count }) => count);
+  return total === 0
+    ? []
+    : [
+        `ℹ ${String(total)} ${total === 1 ? "thing looks" : "things look"} wrong, no points taken`,
+        ...slips.map(({ rule, count }) =>
+          paint("muted", `  ${rule}: ${String(count)}`),
+        ),
+        paint("muted", "  which ones: run with --verbose"),
+      ];
+}
+
 /** What the repository's own config keeps out of the grade, rule by rule. */
 function leftOutLines(
   scan: GradedView<ScanReport>,
@@ -153,7 +186,8 @@ const countedLines = (rest: number, paint: Paint): readonly string[] =>
 /**
  * The lines under the rings: what the config leaves out of the grade, the hook
  * lines no ring speaks for, the hook events testbud does not know, the units
- * that are exposed only where the session lets them, then the severe alerts one
+ * that are exposed only where the session lets them, what looks wrong and costs
+ * nothing, then the severe alerts one
  * line each and the rest counted on one line naming `--verbose`.
  */
 export function underRingLines(
@@ -166,6 +200,7 @@ export function underRingLines(
     ...leftOutLines(scan, paint),
     ...hookLines(scan, paint),
     ...sessionTrifectaLines(scan, paint),
+    ...likelySlipLines(scan, paint),
     ...own.map((a) => a.line),
     ...skippedLines(scan),
     ...countedLines(alerts.length - own.length, paint),

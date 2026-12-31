@@ -1,11 +1,12 @@
 import { Star } from "lucide-react";
-import { pullUrl, shortDate, shortStars, type Fix } from "./fixes";
+import { issueUrl, pullUrl, shortDate, shortStars, type Fix } from "./fixes";
 
 const STATE = { merged: "Merged", open: "Open", closed: "Closed" } as const;
 
 /**
  * One fix, led by the project: its name, its stars, what the fix does, then where it stands.
- * The whole card opens the pull request. `showCheck` adds how the fix was checked (`/fixed/` only).
+ * The whole card opens the pull request, except the link to a public report. `showCheck` adds how
+ * the fix was checked (`/fixed/` only).
  */
 export function FixCard({
   fix,
@@ -57,6 +58,16 @@ export function FixCard({
           {fix.state === "open" ? "sent " : ""}
           {shortDate(fix.date)}
         </span>
+        {fix.reported?.issue !== undefined ? (
+          <a
+            href={issueUrl(fix, fix.reported.issue)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="relative z-10 underline underline-offset-4 hover:text-foreground"
+          >
+            The report
+          </a>
+        ) : null}
         {fix.foundWithTestbud ? (
           <span className="font-medium">Found with testbud</span>
         ) : null}

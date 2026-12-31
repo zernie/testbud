@@ -11,7 +11,7 @@
 import { sortBy, uniqueBy } from "remeda";
 
 import type { RuleResult, Scored } from "./core/apply-rules.js";
-import { classCostOf, type GradedRingKey, type Price } from "./core/price.js";
+import { classCost, type GradedRingKey, type Price } from "./core/price.js";
 import type { AnyFinding } from "./core/finding.js";
 
 export type { GradedRingKey };
@@ -181,17 +181,6 @@ const pricedAt = (
       .map((finding) => ({ rule, finding })),
   );
 
-/** The units the findings of one price are out of, over every rule that says. */
-const assessedFor = (
-  results: readonly RuleResult[],
-  found: readonly PricedFinding[],
-): number =>
-  sum(
-    results
-      .filter((r) => found.some((f) => f.rule === r.rule))
-      .map((r) => r.assessed ?? 0),
-  );
-
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
 /**
@@ -205,12 +194,11 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
  * finding was this). Untested surfaces are a hardening gap, not breakage.
  */
 export function reportDeductions(r: Scored): readonly Deduction[] {
-  const costOf = classCostOf(r.prices);
   return Object.entries(r.prices).flatMap(([id, price]) => {
     const found = pricedAt(r.findings, id);
     if (found.length === 0) return [];
     const count = mistakes(price, found);
-    const cost = costOf(id, count, assessedFor(r.findings, found));
+    const cost = classCost(price, count);
     return [{ ...price, id, found, count, cost }];
   });
 }

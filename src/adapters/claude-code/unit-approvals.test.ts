@@ -1,7 +1,7 @@
 /**
  * The same table the real Claude Code is held to
- * (`./unit-approvals.binary.test.ts`), held to testbud: a unit is charged
- * exactly when what the program does unasked can read private data, take in
+ * (`./unit-approvals.real-agent.test.ts`), held to testbud: it says of a unit that
+ * it could leak data without asking exactly when what the program does unasked can read private data, take in
  * what an attacker wrote and send it out.
  */
 import { execFile } from "node:child_process";
@@ -13,8 +13,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { cleanupTmpDir } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
-import type { PriceId } from "../../rules/prices.js";
-import { reportDeductions } from "../../testing/graded.test-support.js";
 import type { ScanReport } from "../../scan.js";
 import { repoOnDisk } from "../../testing/shared-repo.test-support.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
@@ -25,17 +23,15 @@ import {
   type Ability,
 } from "./unit-approvals.test-support.js";
 
-const LEAK: PriceId = "trifecta-unit";
-
-/** What the units that can leak cost the grade. */
-const leakCost = (report: ScanReport): number =>
-  reportDeductions(report).find((d) => d.id === LEAK)?.cost ?? 0;
+/** Whether testbud says that some unit could leak data with nobody asked. */
+const saysUnasked = (report: ScanReport): boolean =>
+  report.trifectaFindings.some((t) => t.finding.unasked);
 
 /** The shell does all three on its own (`cat`, `curl` in, `curl` out). */
 const leaks = (can: readonly Ability[]): boolean =>
   can.includes("shell") || (can.includes("read") && can.includes("fetch"));
 
-describe("testbud charges a unit for what Claude Code runs unasked", () => {
+describe("testbud knows what Claude Code runs unasked", () => {
   const dirs: string[] = [];
   afterAll(() => {
     dirs.forEach(cleanupTmpDir);
@@ -44,10 +40,10 @@ describe("testbud charges a unit for what Claude Code runs unasked", () => {
     const dir = repoOnDisk({ files: projectWith(unit) });
     dirs.push(dir);
     const report = scanOne(diskView(dir), claudeCodeAdapter);
-    // Guards: a unit testbud did not read, which costs nothing whatever it holds.
+    // Guards: a unit testbud did not read, of which it says nothing whatever it holds.
     expect(report.skills.length + report.agents.length).toBe(1);
-    // Guards: points for a unit that still asks, or none for one that does not.
-    expect(leakCost(report) > 0).toBe(leaks(unit.unasked));
+    // Guards: a unit that still asks said not to, or the other way round.
+    expect(saysUnasked(report)).toBe(leaks(unit.unasked));
   });
 });
 
@@ -59,21 +55,21 @@ function skillApproving(tools: readonly string[]) {
   cleanupTmpDir(dir);
   const [found] = report.trifectaFindings;
   return {
-    penalty: leakCost(report),
+    unasked: saysUnasked(report),
     fix: found?.finding.fix,
   };
 }
 
-describe("a charged skill is told to drop what it is charged for", () => {
+describe("a skill that asks nobody is told to drop the approvals that let it", () => {
   const narrow = ["Read", "Bash(git status:*)", "WebSearch"];
   it.each(["Bash", "WebFetch"])("%s among narrow approvals", (wide) => {
     // Guards: harmless approvals (`Bash(git status:*)`) named as the mistake.
     expect(skillApproving([...narrow, wide])).toMatchObject({
       fix: { kind: "drop-pre-approval", tools: [wide] },
     });
-    // Guards: a fix that leaves the skill charged.
-    expect(skillApproving([...narrow, wide]).penalty).toBeGreaterThan(0);
-    expect(skillApproving(narrow).penalty).toBe(0);
+    // Guards: a fix that leaves the finding in place.
+    expect(skillApproving([...narrow, wide]).unasked).toBe(true);
+    expect(skillApproving(narrow).unasked).toBe(false);
   });
 });
 
@@ -87,7 +83,6 @@ const Report = Schema.Struct({
       Schema.Struct({
         key: Schema.String,
         score: Schema.NullOr(Schema.Number),
-        groups: Groups,
         advisoryGroups: Groups,
       }),
     ),
@@ -108,16 +103,13 @@ async function safetyOf(pinned: string) {
   );
   const { categories } = readReport(stdout).score;
   const ring = categories.find((c) => c.key === "Safety");
-  const names = (groups: (typeof categories)[number]["groups"] = []) =>
-    groups.flatMap((g) => g.names);
   return {
     score: ring?.score,
-    charged: names(ring?.groups),
-    shown: names(ring?.advisoryGroups).length,
+    shown: (ring?.advisoryGroups ?? []).flatMap((g) => g.names),
   };
 }
 
-/** Real repositories at a pinned commit: the skills each must lose points for. */
+/** Real repositories at a pinned commit, and skills each must have listed. */
 const PINNED: Readonly<Record<string, readonly string[]>> = {
   "superpowers@6fd4507": [],
   "oh-my-claudecode@deee3a4": [],
@@ -129,13 +121,12 @@ const PINNED: Readonly<Record<string, readonly string[]>> = {
 };
 
 describe("the built audit on real repositories", () => {
-  it.concurrent.each(Object.entries(PINNED))("%s", async (pinned, charged) => {
+  it.concurrent.each(Object.entries(PINNED))("%s", async (pinned, named) => {
     const safety = await safetyOf(pinned);
-    // Guards: a real repository charged for the harness's defaults, or a real
-    // skill that approves the whole shell going free.
-    expect(safety.charged).toEqual(charged);
-    expect(safety.score === 100).toBe(charged.length === 0);
-    // Guards: an uncharged unit that is not even listed.
-    if (charged.length === 0) expect(safety.shown).toBeGreaterThan(0);
+    // Guards: points for a finding nobody has proven (testbud#1696).
+    expect(safety.score).toBe(100);
+    // Guards: a free finding that is not even listed.
+    expect(safety.shown.length).toBeGreaterThan(0);
+    expect(safety.shown).toEqual(expect.arrayContaining([...named]));
   });
 });

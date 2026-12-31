@@ -21,6 +21,7 @@ import {
   claudeCodeSideEffectingTools,
   claudeCodeUnboundedTools,
 } from "./dialect.js";
+import { claudeCodeInstall } from "./install.js";
 import { claudeCodeLayout } from "./layout.js";
 import {
   claudeCodeSkillFence,
@@ -55,6 +56,7 @@ const claudeCodePorts = {
   subagents: true,
   dialect: claudeCodeDialect,
   layout: claudeCodeLayout,
+  install: claudeCodeInstall,
   // A forked skill plus a companion agent — see ./skill-fence.ts.
   skillFence: claudeCodeSkillFence,
   runtime: claudeCodeRuntime,

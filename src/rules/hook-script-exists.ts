@@ -9,8 +9,9 @@
  * hook still runs. See docs/rules/hook-script-exists.md.
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
+import { ADVICE } from "../core/weight-by-kind.js";
 
-type Said = Finding<"missing-hook">;
+type Said = Finding<"missing" | "stale">;
 
 const isDependency = (path: string): boolean =>
   path.split("/").includes("node_modules");
@@ -42,7 +43,7 @@ function missing(scan: ScanInput, hook: ScanInput["hooks"][number]): Said {
     ...(rest.length === 0 ? {} : { related: rest.map((p) => ({ path: p })) }),
     subject: script,
     message: missingMessage(script),
-    price: "missing-hook",
+    weighedAs: "missing",
     fix: {
       surface: hook.script,
       cause: `hook script "${hook.script}" does not exist on disk`,
@@ -66,8 +67,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
         `${h.event} hook \`${h.command}\` wires ${h.ref} but is not the ` +
         "line `testbud compile` writes for it — its command or its failure policy " +
         "(`onFailure`): edited or stale. Recompile (`testbud compile`).",
-      // The hook still runs.
-      advisory: true,
+      weighedAs: "stale",
       harnesses: h.harnesses,
     }),
   ),
@@ -84,6 +84,7 @@ export const hookScriptExists = defineRule({
     "A file a compiled hook line needs (runtime, program, stamp) exists.",
   detector: "scanHookScripts over the hook inventory (status 'missing')",
   upstreamPrevention: "a compiled hook is self-contained (no external script)",
-  prices: ["missing-hook"],
+  // The hook of a stale line still runs.
+  weights: { missing: { price: "missing-hook" }, stale: ADVICE },
   findings,
 });

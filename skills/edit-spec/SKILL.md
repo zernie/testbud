@@ -161,7 +161,7 @@ npx testbud lint
 
 `lint` needs `harnesses` in `.testbudrc.json` (or `--harness=<name>`); if it is missing, it prints the line to add.
 
-If the testbud plugin is installed (`/plugin marketplace add zernie/testbud` then `/plugin install testbud@testbud`, or `npx testbud init`), the PostToolUse hook recompiles automatically after you save the spec.
+If testbud's hooks are set up (`npx testbud init` writes them for your agent), the spec is recompiled when you save it.
 
 ## Important
 

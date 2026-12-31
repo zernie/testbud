@@ -18,6 +18,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -37,7 +38,7 @@ const MANIFEST = join(REPO_ROOT, ".claude-plugin", "plugin.json");
 
 /** The command the manifest must run for `kind`. */
 const command = (kind: string): string =>
-  `bash \${CLAUDE_PLUGIN_ROOT}/hooks/run.sh claude-code ${kind}`;
+  `bash "\${CLAUDE_PLUGIN_ROOT}/hooks/run.sh" claude-code ${kind}`;
 
 /** Which entry kind answers each event the manifest wires. */
 const KIND_OF_EVENT: Readonly<Record<string, string>> = {
@@ -302,6 +303,41 @@ const edit = (event: string, file: string): object => ({
   hook_event_name: event,
   tool_name: "Edit",
   tool_input: { file_path: file },
+});
+
+/** What the manifest itself wires for `event`, not the text this file expects. */
+const wiredFor = (event: string): string =>
+  String(manifestCommands().get(event)?.[0]);
+
+describe("the plugin installed in a folder with a space in its name", () => {
+  test.each(Object.entries(KIND_OF_EVENT))(
+    "%s still runs %s",
+    (event, kind) => {
+      const dir = scratch();
+      stub(dir, { name: "node" });
+      const pkg = install(join(dir, "repo"));
+      const plugin = join(dir, "My Plugins", "testbud");
+      cpSync(join(REPO_ROOT, "hooks"), join(plugin, "hooks"), {
+        recursive: true,
+      });
+      const r = spawnSync("sh", ["-c", wiredFor(event)], {
+        cwd: join(dir, "repo"),
+        input: EVENT,
+        encoding: "utf-8",
+        env: {
+          ...process.env,
+          PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`,
+          CLAUDE_PLUGIN_ROOT: plugin,
+        },
+      });
+      // Guards: an unquoted path split at the space, so bash exited 127 and the
+      // hook never ran.
+      expect(r.status).toBe(0);
+      expect(logged(dir)).toBe(
+        `node ${pkg}/dist/hook-entry.js claude-code ${kind}\n${EVENT}`,
+      );
+    },
+  );
 });
 
 describe("each manifest command, run with this build installed", () => {

@@ -45,31 +45,33 @@
           },
           "skillListing": {
             "kind": "counted",
-            "total": 357,
+            "total": 182,
             "files": [
               {
                 "path": ".agents/skills/alpha/SKILL.md",
-                "size": 90
+                "size": 46
               },
               {
                 "path": ".agents/skills/beta/SKILL.md",
-                "size": 87
+                "size": 44
               },
               {
                 "path": ".agents/skills/delta/SKILL.md",
-                "size": 90
+                "size": 46
               },
               {
                 "path": ".agents/skills/gamma/SKILL.md",
-                "size": 90
+                "size": 46
               }
             ]
           },
-          "total": 411,
+          "total": 236,
           "skillListingLimit": {
             "kind": "limit",
-            "limit": 8000
-          }
+            "limit": 8000,
+            "onExceed": "omits-skills"
+          },
+          "skillNamesOnly": "features.omit_skill_descriptions = false"
         }
       }
     ],
@@ -424,7 +426,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 411,
+          "total": 236,
           "parts": [
             {
               "part": "instructions",
@@ -444,23 +446,23 @@
             {
               "part": "skill-listing",
               "kind": "counted",
-              "total": 357,
+              "total": 182,
               "files": [
                 {
                   "path": ".agents/skills/alpha/SKILL.md",
-                  "size": 90
+                  "size": 46
                 },
                 {
                   "path": ".agents/skills/beta/SKILL.md",
-                  "size": 87
+                  "size": 44
                 },
                 {
                   "path": ".agents/skills/delta/SKILL.md",
-                  "size": 90
+                  "size": 46
                 },
                 {
                   "path": ".agents/skills/gamma/SKILL.md",
-                  "size": 90
+                  "size": 46
                 }
               ]
             }

@@ -12,6 +12,7 @@ import {
   alwaysLoadedMeasurement,
   checkAlwaysLoadedLimits,
   checkCeiling,
+  describeCrowded,
   formatOverLimit,
 } from "./always-loaded-limits.js";
 import type { InstructionWeight } from "./instruction-weight.js";
@@ -134,6 +135,60 @@ describe("where a limit comes from", () => {
       }),
     );
     expect(formatOverLimit(c, "pkg")).toContain("`listingSetting`");
+  });
+});
+
+describe("the harness's own skills share the listing's limit", () => {
+  const listing = (builtIn: number, overrides = {}) =>
+    checkAlwaysLoadedLimits(
+      weight(1),
+      loaded(1, { kind: "none" }, counted("s", 30), {
+        kind: "limit",
+        limit: 50,
+        builtIn,
+        onExceed: "omits-skills",
+      }),
+      overrides,
+    );
+
+  it.each([
+    ["no room is lost at the limit exactly", 20, []],
+    ["crowded one past it", 21, [50]],
+    ["crowded when they take more than all of it", 70, [50]],
+  ])("%s, and never a finding", (_name, builtIn, crowded) => {
+    const check = listing(builtIn);
+    // Guards: a harness release that grows its own skills turns no repository red.
+    expect(check.over).toEqual([]);
+    expect(check.crowded.map((p) => p.limit)).toEqual(crowded);
+  });
+
+  it("the audit line says both sizes, the overflow and what it does", () => {
+    const text = listing(40)
+      .crowded.map((p) => describeCrowded(p, "chars"))
+      .join();
+    // Guards: testbud#1680, where the whole limit was shown as the repository's.
+    expect(text).toContain("30 chars and the harness's own 40 are 20 over");
+    expect(text).toContain(CONSEQUENCE["omits-skills"]);
+  });
+
+  it("a repository with no skill is not told its skills are cut", () => {
+    const none = checkAlwaysLoadedLimits(
+      weight(1),
+      loaded(
+        1,
+        { kind: "none" },
+        { kind: "none" },
+        { kind: "limit", limit: 50, builtIn: 70 },
+      ),
+    );
+    expect(none.crowded).toEqual([]);
+  });
+
+  it("a limit the reader set is used as written", () => {
+    const own = listing(40, { "skill-listing": 25 });
+    expect(own.over.map((p) => [p.limit, p.builtIn])).toEqual([
+      [25, undefined],
+    ]);
   });
 });
 

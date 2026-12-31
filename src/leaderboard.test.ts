@@ -12,7 +12,6 @@ import {
   formatLeaderboardMarkdown,
 } from "./leaderboard.js";
 import { RULE_SET } from "./rules/index.js";
-import { PRICES } from "./rules/prices.js";
 import { computeIntegrityScore } from "./score-core.js";
 import {
   auditScore,
@@ -242,32 +241,30 @@ test("the NEW non-advisory detectors are scored (not ranked A/100 while printing
   );
 });
 
-test("a lethal trifecta costs points only where it runs with nobody asked", () => {
-  const scored = (unasked: boolean) =>
-    scoreReport(
+test("a lethal trifecta costs no points, whoever is asked", () => {
+  for (const unasked of [true, false]) {
+    const scored = scoreReport(
       report({
         trifectaFindings: [
           {
             path: "agents/broad.md",
             kind: "subagent",
             name: "broad",
-            finding: { severity: "advisory", unasked },
+            finding: { severity: "advisory", cause: "unit", unasked },
           },
         ] as unknown as ScanReport["trifectaFindings"],
         commands: 1,
       }),
     );
-  assert.equal(scored(true).score, 100 - PRICES["trifecta-unit"].points);
-  // Guards: the deduction charged without a line saying what it is.
-  assert.equal(scored(true).issues.length, 1);
-  // Guards: the leaderboard charging what the audit only shows.
-  assert.equal(scored(false).score, 100);
-  assert.deepEqual(scored(false).issues, []);
+    // Guards: the leaderboard charging what the audit only shows.
+    assert.equal(scored.score, 100);
+    assert.deepEqual(scored.issues, []);
+  }
 });
 
-test("the audit overall == leaderboard health, even with a charged trifecta", () => {
+test("the audit overall == leaderboard health, beside a free trifecta too", () => {
   // The invariant: both surfaces read the SAME shared computeIntegrityScore over
-  // reportDeductions — Safety being a graded ring must not break that.
+  // reportDeductions, so a finding free in one is free in the other.
   const r = report({
     commands: 1, // a surface (so neither is the empty machine)
     agents: [
@@ -288,14 +285,14 @@ test("the audit overall == leaderboard health, even with a charged trifecta", ()
         path: "agents/exfil-bot.md",
         kind: "subagent",
         name: "exfil-bot",
-        finding: { severity: "advisory", unasked: true },
+        finding: { severity: "advisory", cause: "unit", unasked: true },
       },
     ] as unknown as ScanReport["trifectaFindings"],
     hooks: [{ command: "bash h.sh", script: "h.sh", status: "ok" }],
   });
   const health = computeIntegrityScore(reportDeductions(r)).score;
   const audit = auditScore(r);
-  assert.equal(health, 90); // 100 - 10
+  assert.equal(health, 100);
   assert.equal(audit.overall, health); // the two surfaces never disagree
 });
 

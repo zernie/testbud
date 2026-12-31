@@ -32,7 +32,7 @@ Always-loaded instructions: 24,665 chars (budget 40,000)
   = always loaded: 38,062 chars loaded at session start before any decision (instructions + output style + skill listing)
 ```
 
-The skill listing has its own limit. Past 6,000 characters Claude Code drops skill descriptions, and past 8,000 Codex shortens them and then leaves skills out. Only the repository's skills are counted, so a real session's listing is larger.
+The skill listing has its own limit. Claude Code gives all skills 6,000 characters and its own take 4,789 of them, so past about 1,200 it cuts every description to fit. Codex lists a skill by its name alone, and past 8,000 leaves skills out. Your user and plugin skills are not counted. [Details](../rules/context-creep.md#a-skill-listing-over-its-budget-is-a-behaviour-problem)
 
 ## How do I stop it growing?
 

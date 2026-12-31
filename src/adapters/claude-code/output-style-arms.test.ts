@@ -22,7 +22,7 @@ import {
   joinArm,
   type AbArm,
 } from "../../entries/eval.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 import { worldHost } from "../../host/world-host.io.js";
 import { outputStyleArmsWith } from "../../output-style-arms.js";
 import { claudeCodeAdapter } from "./adapter.js";
@@ -62,7 +62,7 @@ function writeFakeAgent(dir: string, record: string): string {
 
 // Guards: testbud#984 — where CI requires claude, a missing or broken claude
 // fails these tests by name instead of skipping them.
-const maybe = testWithBinary(claudeCodeRuntime.agentBinary);
+const maybe = testOnAgent(claudeCodeRuntime);
 
 /** What an arm or a request sets up: its harness's options and its project. */
 const setupOf = ({ harness, project }: AbArm) => ({

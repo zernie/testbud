@@ -6,16 +6,21 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
-import { applyRules, gradedView, type Scored } from "./apply-rules.js";
-import type { ClassCost, Price } from "./price.js";
+import {
+  applyRules,
+  findingsOf,
+  gradedView,
+  type Scored,
+} from "./apply-rules.js";
+import type { Price } from "./price.js";
 import {
   defineRule,
-  type AnyFinding,
   type RuleGroups,
   type RuleSet,
   type RuleSpec,
   type ScanInput,
 } from "./rule.js";
+import { ADVICE, pricesOf, UNSURE } from "./weight-by-kind.js";
 
 const price = (points: number): Price => ({
   ring: "Structure",
@@ -63,29 +68,29 @@ const listed = defineRule({
   ...fixture,
   id: "fixture-listed",
   group: "graded",
-  prices: "free",
+  weights: "free",
   legacy: { scanField: "items" },
 });
 const rowOnly = defineRule({
   ...fixture,
   id: "fixture-row",
   group: "graded",
-  prices: "free",
+  weights: "free",
 });
 const ungraded = defineRule({
   ...fixture,
   id: "fixture-ungraded",
   group: "shown",
-  prices: "free",
+  weights: "free",
   findings: (scan: ScanInput) => scan.skills.map(found),
 });
 const priced = defineRule({
   ...fixture,
   id: "fixture-priced",
   group: "graded",
-  prices: ["cheap"],
+  weights: { broken: { price: "cheap" }, fine: ADVICE },
   findings: (scan: ScanInput) =>
-    scan.skills.map((s) => ({ ...found(s), price: "cheap" as const })),
+    scan.skills.map((s) => ({ ...found(s), weighedAs: "broken" as const })),
   shown: (scan: ScanInput, firesAt: (path: string) => boolean) => ({
     skills: scan.skills.filter((s) => firesAt(s.path)),
   }),
@@ -220,7 +225,7 @@ describe("applyRules — the prices of a run", () => {
       ...fixture,
       id: "fixture-dear",
       group: "graded",
-      prices: ["dear"],
+      weights: { broken: { price: "dear" } },
     });
     const out = applyRules(setOf(dear, priced), switchOf(dear, priced), SCAN);
     // Guards: the order of rows of equal cost following the rule list.
@@ -228,36 +233,33 @@ describe("applyRules — the prices of a run", () => {
   });
 });
 
-describe("applyRules — a rule that says how many units it assessed", () => {
-  const share = defineRule({
-    ...fixture,
-    id: "fixture-share",
-    group: "graded",
-    prices: ["cheap", "dear"],
+describe("findingsOf — the one place a finding is weighed", () => {
+  const weights = { broken: { price: "cheap" }, guess: UNSURE, fine: ADVICE };
+  const reporting = (weighedAs: string) => ({
+    id: "fixture-weighed",
+    weights,
     findings: (scan: ScanInput) =>
-      scan.skills.map((s) => ({ ...found(s), price: "dear" as const })),
-    assess: (
-      all: readonly AnyFinding[],
-      scan: ScanInput,
-      costOf: ClassCost,
-    ) => ({
-      findings: all.slice(0, costOf("dear", 1, 1) / 10),
-      assessed: scan.skills.length,
-    }),
+      scan.skills.map((s) => ({ ...found(s), weighedAs })),
   });
 
-  it("is asked after the overrides, with the table's own cost", () => {
-    const out = applyRules(setOf(share), NOT_IN_LEGACY, {
-      ...TWO,
-      skills: [BETA, ALPHA],
-    });
-    // Guards: a silenced finding chosen as the one to charge.
-    expect(out.findings).toEqual([
-      expect.objectContaining({
-        assessed: 2,
-        findings: [expect.objectContaining({ path: ALPHA.path })],
-      }),
-    ]);
+  it.each(["broken", "guess", "fine"] as const)(
+    "puts on a %s finding what the table says, and drops the kind",
+    (kind) => {
+      expect(findingsOf(reporting(kind), SCAN)).toEqual([
+        { ...found(ALPHA), ...weights[kind] },
+      ]);
+    },
+  );
+
+  // Guards: a kind nobody weighed read as one that costs nothing.
+  it("ends the run on a kind the table does not hold", () => {
+    expect(() => findingsOf(reporting("new"), SCAN)).toThrow(/fixture-weighed/);
+  });
+
+  it("a rule's prices are those of its table, each once", () => {
+    const twice = { ...weights, too: weights.broken };
+    expect(pricesOf({ weights: twice })).toEqual(["cheap"]);
+    expect(pricesOf({ weights: "free" })).toEqual([]);
   });
 });
 
@@ -266,7 +268,7 @@ describe("applyRules — a lazy detector", () => {
     ...fixture,
     id: "fixture-lazy",
     group: "shown",
-    prices: "free",
+    weights: "free",
     findings: (scan: ScanInput) =>
       scan.deadReferences().map((d) => ({
         kind: "finding" as const,

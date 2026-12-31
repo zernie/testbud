@@ -524,6 +524,22 @@ test("startMock: a side-channel request never consumes a script entry", async ()
   }
 });
 
+test("startMock: a side-channel request that asks for a stream gets one", async () => {
+  const mock = await startMock(scriptModel([{ text: "A" }]));
+  try {
+    const side = await postSideChannel(mock.url, {
+      messages: [{ content: "classify" }],
+      stream: true,
+    });
+    const events = await side.text();
+    // Guards: a plain body to a client that waits for events, or the script's turn.
+    assert.match(events, /^event: message_start$/m);
+    assert.doesNotMatch(events, /"text":"A"/);
+  } finally {
+    mock.close();
+  }
+});
+
 test("isMainLoopRequest: keys on the tool declarations, not on prompt text", () => {
   // Structural, so a reworded system prompt cannot silently reclassify a turn.
   assert.equal(isMainLoopRequest({ tools: [{ name: "Bash" }] }), true);

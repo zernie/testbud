@@ -36,6 +36,6 @@ export const contextTruncation = defineRule({
   summary:
     "An instruction file the harness loads after launch (a folder's CLAUDE.md, a path-scoped or folder rule) fits the harness's per-file cut.",
   detector: "checkOnDemandFiles",
-  prices: "free",
+  weights: "free",
   options: onDemandLimitOptions,
 });

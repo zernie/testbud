@@ -25,7 +25,7 @@ import { codex } from "./harness.js";
 import { buildCodexArgs, codexTurnOf, parseCodexRun } from "./driver.js";
 import { codexRuntime } from "./runtime.js";
 import { harnessOn } from "../../testing/harnesses.test-support.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 
 test("buildCodexArgs: exec flags, mock flags after exec, prompt last", () => {
   const args = buildCodexArgs({
@@ -117,7 +117,7 @@ test("codexTurnOf: a turn that names a tool is a tool turn, any other is text", 
 
 // Guards: testbud#984 — where CI requires codex, a missing or broken codex
 // fails these tests by name instead of skipping them.
-const maybe = testWithBinary(codexRuntime.agentBinary);
+const maybe = testOnAgent(codexRuntime);
 
 maybe(
   "a scripted shell call runs on real codex and the run records it",

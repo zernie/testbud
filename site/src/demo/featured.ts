@@ -1,11 +1,11 @@
 /**
- * The featured example repos: real audit reports, baked at pinned trees. Read by
+ * The featured example repos: real audit reports, baked at pinned commits. Read by
  * the landing demo (the one-tap examples) and by the /report page (a featured
  * slug opens its baked report, so the page shows what the demo showed).
  */
 import type { AuditReport } from "@testbud/report-view";
-// Real audit reports, printed by the actual `testbud audit --json` at the trees
-// `DEMO_SOURCES` pins and baked by `site/scripts/bake-demos.ts` — the INSTANT
+// Real audit reports, printed by the actual `testbud audit --json` for the repositories
+// `DEMO_SOURCES` names, baked by `site/scripts/bake-demos.ts` — the INSTANT
 // one-tap examples. They render through the SAME @testbud/report-view component a
 // live typed run does, so a featured report and a repo you type are
 // indistinguishable in authority. A report is never edited by hand: the check

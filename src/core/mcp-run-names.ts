@@ -220,6 +220,21 @@ export function mcpServersInToolNames(
   ];
 }
 
+/**
+ * The names in the tools of the servers a hook's OWN session starts for certain:
+ * a plugin's hook with the plugin's, a project's with the project's. None for a
+ * dialect that does not say what a session calls a server.
+ */
+export function ownServersInToolNames(
+  { declared, by }: McpServersAround,
+  { experimental_mcpRunNames: names }: McpRunNamesDialect,
+): readonly string[] {
+  if (names === undefined) return [];
+  return sessionsOf(declared, names)[by].map((s) =>
+    names.inToolName(s.runName),
+  );
+}
+
 /** What is wrong with a dialect's names, one line each. Read by the conformance kit. */
 export function mcpRunNameProblems(
   names: McpRunNames | undefined,

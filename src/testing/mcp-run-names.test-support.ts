@@ -22,10 +22,14 @@ import {
 } from "../core/mcp-run-names.js";
 import { layDown } from "./mcp-repositories.test-support.js";
 
-/** A server with one tool, `ping`, which writes down whose hook called it. */
-const SERVER = `
+/**
+ * A server with one tool, `ping`, which writes down whose hook called it. Its
+ * arguments: the log, its name there, a name nobody reads, and what to write
+ * for a call that does not say whose it is; without the last it writes nothing.
+ */
+export const PING_SERVER = `
 const say = (id, result) => console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
-const [log, who] = process.argv.slice(2);
+const [log, who, , unnamed] = process.argv.slice(2);
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
@@ -34,7 +38,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (method === "tools/list")
     return say(id, { tools: [{ name: "ping", description: "Answers.", inputSchema: { type: "object", properties: { from: { type: "string" } } } }] });
   if (method !== "tools/call") return say(id, {});
-  const from = params.arguments?.from;
+  const from = params.arguments?.from ?? unnamed;
   if (from) require("node:fs").appendFileSync(log, "server " + from + " -> " + who + "\\n");
   say(id, { content: [{ type: "text", text: "pong" }] });
 });
@@ -45,7 +49,7 @@ const SCRIPT = "server.cjs";
 
 /** The folder one probe writes in, and what it put there. */
 export function mcpProbe(at: string) {
-  layDown(at, { [LOG]: "", [SCRIPT]: SERVER });
+  layDown(at, { [LOG]: "", [SCRIPT]: PING_SERVER });
   const log = join(at, LOG);
   return {
     /**

@@ -24,9 +24,10 @@
  */
 import type { z } from "zod";
 import type { NonEmpty } from "./harness-evidence.js";
-import type { ClassCost, PriceTable } from "./price.js";
+import type { PriceTable } from "./price.js";
 import type { AnyFinding, Finding } from "./finding.js";
 import type { ScanInput } from "./scan-input.js";
+import type { Weights } from "./weight-by-kind.js";
 
 export type {
   AnyFinding,
@@ -142,33 +143,20 @@ export interface RuleSpec {
    */
   readonly options?: z.ZodType;
   /**
-   * What the rule's findings may cost: the keys of the price table it may put
-   * on one, or `"free"`. Required, so a rule never costs nothing by accident.
-   * A rule whose group is not graded is always free (`src/rules/index.ts`
-   * holds both, and that every key exists, by type).
+   * What each kind of the rule's findings weighs, or `"free"`. Required, so a
+   * rule never costs nothing by accident. A rule whose group is not graded is
+   * always free (`src/rules/index.ts` holds both, and that every price exists,
+   * by type).
    */
-  readonly prices: "free" | NonEmpty<string>;
+  readonly weights: Weights<string>;
   /**
    * A migrated rule's findings, read off the scan (`ScanInput`) and phrased
    * the way every surface prints them. `applyRules` calls it for a rule that is
-   * on; `lint` counts what it returns at each finding's own severity. A price
-   * on a finding is what the grade charges: nothing else can cost a point.
+   * on; `lint` counts what it returns at each finding's own severity. A
+   * finding names its kind (`weighedAs`), and only the table of
+   * {@link weights} says what that costs.
    */
-  readonly findings?: (scan: ScanInput) => readonly AnyFinding[];
-  /**
-   * For a price that depends on how much was looked at (`Price.total`): the
-   * findings to charge, of those the rule fires on, and how many units they
-   * are out of. Runs after `overrides`, so what is off is never counted;
-   * `costOf` is what the table charges, for a rule that picks the worst case.
-   */
-  readonly assess?: (
-    found: readonly AnyFinding[],
-    scan: ScanInput,
-    costOf: ClassCost,
-  ) => {
-    readonly findings: readonly AnyFinding[];
-    readonly assessed: number;
-  };
+  readonly findings?: (scan: ScanInput) => readonly Finding<string>[];
   /** The one line for all its findings that are {@link Finding.inherited}. */
   readonly inherited?: (found: NonEmpty<AnyFinding>) => string;
   /**
@@ -227,19 +215,20 @@ export interface RuleGroupSpec {
 /** A group record, as the root hands it in. */
 export type RuleGroups = Readonly<Record<string, RuleGroupSpec>>;
 
-/** The prices a rule declares; `never` for a free one. */
-type DeclaredPrice<S extends RuleSpec> =
-  S["prices"] extends readonly (infer P)[] ? P & string : never;
+/** The kinds a rule's table weighs; `never` for a free rule. */
+type DeclaredKind<W> = W extends string ? never : keyof W & string;
 
-/** What a rule may return: findings with no price it did not declare. */
+/** What a rule may return: findings of the kinds it weighs, with no weight. */
 interface DeclaredFindings<S extends RuleSpec> {
-  readonly findings?: (scan: ScanInput) => readonly Finding<DeclaredPrice<S>>[];
+  readonly findings?: (
+    scan: ScanInput,
+  ) => readonly Finding<DeclaredKind<S["weights"]>>[];
 }
 
 /**
  * Declare a rule, keeping its literal types (the id, the options schema) so the
- * set's precise config type can be derived from it. A finding with a price the
- * rule does not declare does not compile.
+ * set's precise config type can be derived from it. A finding of a kind the rule
+ * does not weigh, or with a weight written on it, does not compile.
  */
 export function defineRule<const S extends RuleSpec>(
   spec: S & DeclaredFindings<S>,

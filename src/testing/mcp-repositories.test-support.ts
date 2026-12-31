@@ -1,7 +1,7 @@
 /**
  * Repositories that declare MCP servers, and which file each session starts
  * each server from. One table per harness, held three times: to testbud's
- * reading (a unit test), to the real program (a `.binary.test.ts`) and to the
+ * reading (a unit test), to the real program (a `.real-agent.test.ts`) and to the
  * grade the built command gives (a `mcp-audit.test.ts`).
  */
 import { assertFreshBuild } from "../host/build-record.io.js";

@@ -98,11 +98,34 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
-Changed on 2026-12-29: `loading-nightly` runs every `*.binary.test.ts` by a name filter, not a hand-kept list. Four older files (`intercept`, `run-report`, `served-model`, `started-with`) join it. The 18 files take 46 s on a dev container (Linux) with claude 2.1.358 and codex 0.180.0, against a limit of 5 minutes for the job. No push waits for it.
+Changed on 2026-12-31: every test that starts a real agent is in a `*.real-agent.test.ts`, a vitest project of its own, and `loading-nightly` is now `real-agent-nightly`. It builds the CLI first (about 30 s), because several of its tests run it, and sets up the sandbox, and runs that project (80 s on a dev container) and then the 14 older files whole (38 s). The pull request jobs run the same tests as before, so a push costs the same.
 
-Added on 2026-12-29: `agent-fields`, `manifest-folder` and `mcp-run-names` (`.binary.test.ts`, Claude Code) and `agent-files`, `manifest-folder` and `mcp-run-names` (Codex), 4 to 9 s together on a dev container (Linux), and the two `audit-charges.test.ts`, 4 s. They run in the unit shards, the binary ones in `loading-nightly` too.
+Changed on 2026-12-31: `loading-nightly` selects by the tag `testWithBinary` puts on every test it gates, not by file name. It runs 396 tests in 48 files instead of the 28 files named `*.real-agent.test.ts`. That takes 162 s on a dev container (Linux) with `claude` and `codex` installed, against 65 s, and the limit goes from 5 to 8 minutes. A push costs the same.
 
-Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (34 starts of the real `claude`) and `src/adapters/codex/mcp-loading.binary.test.ts` (`codex mcp list` in fourteen repositories), 29 s together on a dev container (Linux), in the same two places as the next one.
+Added on 2026-12-31: `src/agent-facts.real-agent.test.ts`, one session of the real `claude` and one of the real `codex` for each of two probes, 2 s on a dev container (Linux). It runs in the unit shards and in `loading-nightly`.
+
+Changed on 2026-12-31: `skill-listing-delivery` (Claude Code and Codex) and Codex's `model-request` are now `*.real-agent.test.ts`, so `loading-nightly` asks the newest agents too. The three take 7 s on a dev container (Linux). All 28 files take 65 s there with `claude` and `codex` installed. They already ran in the Linux and macOS unit jobs, so a push costs the same.
+
+Added on 2026-12-30: `src/planted-problems.real-agent.test.ts`, which starts the real `claude` and `codex` on every mistake that costs points and on the same repository without it, 9 to 17 s on a dev container (Linux), and `src/adapters/claude-code/session-agent.real-agent.test.ts`. Both run in the unit shards and in `loading-nightly`.
+
+Added on 2026-12-30: `src/adapters/claude-code/trifecta-advice.real-agent.test.ts`, eight sessions of the real `claude` on a scripted model, 5 s on a dev container (Linux). It runs in the same places.
+
+Added on 2026-12-30: two steps in `loading-nightly`. `scripts/check-skill-pin.ts` is one `npm view` and one Node start, under 3 s on a dev container (Linux). `scripts/check-download-age.ts` asks npm twice about each of three packages, 2 s in all on the same container. No push waits for it.
+
+Changed on 2026-12-29: `loading-nightly` runs every `*.real-agent.test.ts` by a name filter, not a hand-kept list. Four older files (`intercept`, `run-report`, `served-model`, `started-with`) join it. The 18 files take 46 s on a dev container (Linux) with claude 2.1.358 and codex 0.180.0, against a limit of 5 minutes for the job. No push waits for it.
+
+Added on 2026-12-30 for [#1126](https://github.com/zernie/testbud/issues/1126): the `real-repos` job, which runs `audit` on the 104 whole repositories of `test/real-repos/repos.json` and holds every charge to its checked answer. It is a new job because it needs a download and a cache no other job has. It is not a required check, and `check` does not wait for it. Measured on a dev container only (Linux, 4 cores, two vitest workers, one run each):
+
+| `npm run test:real-repos` | build | download | audits | in all |
+| ------------------------- | ----: | -------: | -----: | -----: |
+| nothing downloaded yet    |  15 s |     21 s |   28 s |   64 s |
+| everything in the folder  |  10 s |      0 s |   27 s |   37 s |
+
+The download is about 810 MB over the network and 2.1 GB on disk, 0.9 GB once compressed. Not measured, because only a runner can: the job's own time, and whether restoring the cache is faster than the 21 s download. The offline half, `src/real-repos.test.ts` over the stored slices, takes 6 s; the tests of the download and of the answers take 1 s, and `hook-matchers.real-agent.test.ts` and three more rows of `unit-approvals.real-agent.test.ts` 3 s. They run in the unit shards.
+
+Added on 2026-12-29: `agent-fields`, `manifest-folder` and `mcp-run-names` (`.real-agent.test.ts`, Claude Code) and `agent-files`, `manifest-folder` and `mcp-run-names` (Codex), 4 to 9 s together on a dev container (Linux), and the two `audit-charges.test.ts`, 4 s. They run in the unit shards, the binary ones in `loading-nightly` too.
+
+Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.real-agent.test.ts` (34 starts of the real `claude`) and `src/adapters/codex/mcp-loading.real-agent.test.ts` (`codex mcp list` in fourteen repositories), 29 s together on a dev container (Linux), in the same two places as the next one.
 
 Added on 2026-12-29: `src/planted-problems.test.ts`, one planted problem for each charged row and agent, 114 cases, 36 of them through `testbud audit` in-process, 6 s on a dev container (Linux). It runs in the unit shards.
 
@@ -114,13 +137,13 @@ Added on 2026-12-28: `src/audit-syscalls.test.ts`, three traced Node starts, 2.5
 
 Added on 2026-12-28: `src/adapters/claude-code/mcp-audit.test.ts` and `src/adapters/codex/mcp-audit.test.ts`, 33 runs of the built `testbud audit`, 5 s together on a dev container (Linux). They run in the unit shards.
 
-Added on 2026-12-28: `src/adapters/claude-code/surface-loading.binary.test.ts`, seven starts of the real `claude`, 4 s on a dev container (Linux), in the same two places as the next one.
+Added on 2026-12-28: `src/adapters/claude-code/surface-loading.real-agent.test.ts`, seven starts of the real `claude`, 4 s on a dev container (Linux), in the same two places as the next one.
 
-Added on 2026-12-29: `src/adapters/claude-code/hook-block.binary.test.ts`, which runs nine blocking hooks in the real `claude` and takes 6 to 10 s on a dev container (Linux). It runs in the unit shards and in `loading-nightly`.
+Added on 2026-12-29: `src/adapters/claude-code/hook-block.real-agent.test.ts`, which runs nine blocking hooks in the real `claude` and takes 6 to 10 s on a dev container (Linux). It runs in the unit shards and in `loading-nightly`.
 
-Added on 2026-12-27: `src/adapters/claude-code/hook-loading.binary.test.ts`, which starts the real `claude` nine times to see which hook files run and takes 4.4 s on a dev container (Linux). It runs beside the test below, in the unit shards and in `loading-nightly`.
+Added on 2026-12-27: `src/adapters/claude-code/hook-loading.real-agent.test.ts`, which starts the real `claude` nine times to see which hook files run and takes 4.4 s on a dev container (Linux). It runs beside the test below, in the unit shards and in `loading-nightly`.
 
-Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
+Added on 2026-12-26: `src/loading-oracle.real-agent.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
 
 ## The per-file budget
 

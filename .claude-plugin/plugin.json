@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/run.sh claude-code pre-edit"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" claude-code pre-edit"
           }
         ]
       }
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/run.sh claude-code post-edit"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" claude-code post-edit"
           }
         ]
       }
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/run.sh claude-code session-start"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" claude-code session-start"
           }
         ]
       }

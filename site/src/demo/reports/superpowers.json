@@ -60,7 +60,7 @@
         "advisoryGroups": [
           {
             "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-            "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": ["systematic-debugging", "test-driven-development"]
           }
@@ -122,7 +122,7 @@
           "kind": "finding",
           "path": "skills/systematic-debugging/SKILL.md",
           "subject": "systematic-debugging",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -130,12 +130,11 @@
           "kind": "finding",
           "path": "skills/test-driven-development/SKILL.md",
           "subject": "test-driven-development",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         }
-      ],
-      "assessed": 2
+      ]
     }
   ],
   "contextCost": [

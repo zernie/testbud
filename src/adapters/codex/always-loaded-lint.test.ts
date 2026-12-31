@@ -110,11 +110,15 @@ async function lint(
 
 const SKILLS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"];
 
+/** Codex lists a skill by name alone unless the project asks for more. */
+const WITH_DESCRIPTIONS = "[features]\nomit_skill_descriptions = false\n";
+
 /**
  * Eight skills of `- sN: <1,000 d> (file: .agents/skills/sN/SKILL.md)` —
  * 6 + 1,000 + 35 = 1,041 bytes each, 8,328 in all: over the 8,000 budget.
  */
 function overTheListingBudget(): void {
+  put(".codex/config.toml", WITH_DESCRIPTIONS);
   SKILLS.forEach((name) => {
     put(
       `.agents/skills/${name}/SKILL.md`,
@@ -152,7 +156,7 @@ describe("the skill listing over Codex's thread-start budget (8,000)", () => {
     expect(r.out).toContain(
       "skill listing 8,328 bytes, 328 over the 8,000 limit",
     );
-    expect(r.out).toContain("drops skill descriptions");
+    expect(r.out).toContain("cuts every skill's description");
     expect(r.out).toContain(UPDATE_BASELINE_COMMAND);
   });
 
@@ -208,7 +212,10 @@ describe("what moves the Codex listing limit", () => {
       ".agents/skills/a/SKILL.md",
       `---\nname: a\ndescription: ${"d".repeat(40)}\n---\n`,
     );
-    put(".codex/config.toml", "[skills]\nmax_context_tokens = 10\n");
+    put(
+      ".codex/config.toml",
+      `[skills]\nmax_context_tokens = 10\n${WITH_DESCRIPTIONS}`,
+    );
     const r = await lint();
     expect(r.out).toContain("the 40 limit");
     expect(r.out).toContain("skills.max_context_tokens");

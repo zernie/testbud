@@ -108,6 +108,8 @@ export interface AlwaysLoadedContext {
   readonly total: number;
   /** The listing's budget on this commit, read from the committed settings. */
   readonly skillListingLimit: SkillListingLimit;
+  /** The setting that would send descriptions, when only names are listed. */
+  readonly skillNamesOnly?: string;
 }
 
 /** The instructions' weight, as `weighInstructions` measured it. */
@@ -137,7 +139,7 @@ export interface LoadedPartInput {
 
 // TODO(#1561): the layout says how several settings files combine.
 /** The first committed settings file there is, parsed; `{}` when none parses. */
-function committedSettings(
+export function committedSettings(
   layout: PluginLayout,
   files: Readonly<Record<string, string>>,
 ): Readonly<Record<string, unknown>> {
@@ -277,6 +279,17 @@ export function skillListingLimit(
 export const partTotal = (part: LoadedPart): number =>
   part.kind === "counted" ? part.total : 0;
 
+/** Set when skills are listed and the harness lists them by name alone. */
+function namesOnlyPart(
+  { skillListing }: AlwaysLoadedInput["dialect"],
+  { kind }: LoadedPart,
+  settings: Readonly<Record<string, unknown>>,
+): Pick<AlwaysLoadedContext, "skillNamesOnly"> {
+  const setting =
+    kind === "counted" ? skillListing?.namesOnly?.(settings) : undefined;
+  return setting === undefined ? {} : { skillNamesOnly: setting };
+}
+
 /**
  * Weigh the always-loaded context: the instructions' committed total (already
  * measured by the instruction weight) plus the selected output style and the
@@ -303,5 +316,6 @@ export function weighAlwaysLoaded(
     skillListing,
     total: instructions + partTotal(outputStyle) + partTotal(skillListing),
     skillListingLimit: skillListingLimit(input.dialect, settings),
+    ...namesOnlyPart(input.dialect, skillListing, settings),
   };
 }

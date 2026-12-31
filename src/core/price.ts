@@ -2,8 +2,8 @@
  * THE PRICE PORT: what one class of finding costs the grade. Core declares the
  * shape; the one table is outer-layer data (`src/rules/prices.ts`) that the
  * composition roots hand in with the rules, so core and the scorers never name
- * a price. A rule says which prices its findings may carry (`RuleSpec.prices`),
- * and a finding carries one or none; nothing else can cost a point.
+ * a price. A rule says what each kind of its findings weighs (`RuleSpec.weights`),
+ * and a finding carries one price or none; nothing else can cost a point.
  */
 
 /** The four rings the grade is the sum of. */
@@ -13,29 +13,26 @@ export type GradedRingKey =
   | "Structure"
   | "Safety";
 
-/** Why the price is believed: what was checked, or the issue that will check it. */
+/**
+ * Why the price is believed. There is no "not measured yet": a finding nobody
+ * has shown to be true costs nothing (`UNSURE` in `./weight-by-kind.ts`), so a
+ * price without evidence does not compile.
+ */
 export type PriceEvidence =
-  /** The finding is true by construction; `because` says what was read or run. */
+  /** The agent's own program was run on the mistake; `because` says what it did. */
   | { readonly known: "fact"; readonly because: string }
   /** A measured share of true findings on a labelled sample. */
   | {
       readonly known: "rate";
       readonly precision: number;
       readonly sample: string;
-    }
-  /** Nobody has measured it yet. */
-  | { readonly known: "todo"; readonly issue: `testbud#${number}` };
+    };
 
 /** What one class of finding costs, and the words a report says for it. */
 export interface Price {
   readonly ring: GradedRingKey;
   /** The points one mistake costs. */
   readonly points: number;
-  /**
-   * The whole class's cost where it is not linear: a function of how many
-   * findings there are and how many units the rule assessed, never of the scan.
-   */
-  readonly total?: (found: number, assessed: number) => number;
   /**
    * The finding means a surface is definitively DEAD (it will silently not
    * run, not resolve, or not register), so the headline stays below healthy
@@ -52,9 +49,6 @@ export interface Price {
   readonly repeats: "each" | "per-mistake";
   /** The row's words after its count; `(s)` agrees with the count. */
   readonly label: string;
-  /** A shorter `label` for a one-line headline; `explain` then says the rest. */
-  readonly short?: string;
-  readonly explain?: string;
   /** The few words the first screen's ring row says after the count. */
   readonly row: { readonly one: string; readonly many: string };
   /**
@@ -78,19 +72,6 @@ export type PriceTable = Readonly<Record<string, Price>>;
  */
 export const CLASS_MAX = 30;
 
-/** What `found` mistakes of one price cost, out of `assessed` units. */
-export type ClassCost = (
-  price: string,
-  found: number,
-  assessed: number,
-) => number;
-
-/** {@link ClassCost} of a table. THE one cost: the grade and the rules read it. */
-export const classCostOf =
-  (prices: PriceTable): ClassCost =>
-  (id, found, assessed) => {
-    if (found === 0 || !(id in prices)) return 0;
-    const price = prices[id];
-    const all = price.total?.(found, assessed) ?? found * price.points;
-    return Math.min(all, CLASS_MAX);
-  };
+/** What `found` mistakes of one price cost. */
+export const classCost = (price: Price, found: number): number =>
+  Math.min(found * price.points, CLASS_MAX);

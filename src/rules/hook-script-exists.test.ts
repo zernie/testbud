@@ -5,11 +5,13 @@
 import { describe, expect, it } from "vitest";
 
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { hookScriptExists } from "./hook-script-exists.js";
 
 const READS = ["reads-it"] as const;
 const gone = (configs: readonly string[], script = "/x/gate.mjs") =>
-  hookScriptExists.findings(
+  findingsOf(
+    hookScriptExists,
     ruleInput({
       hooks: [
         { script, status: "missing", harnesses: READS },
@@ -48,7 +50,8 @@ describe("hook-script-exists", () => {
   });
 
   it("a hand-edited compiled line is reported and free: the hook still runs", () => {
-    const [f] = hookScriptExists.findings(
+    const [f] = findingsOf(
+      hookScriptExists,
       ruleInput({
         staleHooks: [
           {

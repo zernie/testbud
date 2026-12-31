@@ -268,8 +268,11 @@ What a person writes and what a script writes live in two files:
   fails the build. Never edit `status.json` by hand.
 - **Updates are automatic.** `pages.yml` runs the script before every deploy and once a day. If GitHub
   cannot be read, the page keeps the last committed statuses and the date they were read.
-- **Order:** merged, then open, then closed; inside a group by stars, then the newest first.
-- **The home page shows merged fixes only**, at most four; `/fixed/` lists all of them.
+- **A problem you reported and the project fixed itself:** set `reported`, with `pull` the project's own
+  pull request and `issue` the public report. For a private report leave `issue` out, and add the row
+  only after the project agreed to be listed. It never shows on the home page.
+- **Order:** merged, then reported, then open, then closed; inside a group by stars, then the newest first.
+- **The home page shows only fixes we sent that were merged**, at most four; `/fixed/` lists all of them.
 - **Wording:** say what the fix does, never that a project is broken. "Found with testbud" only where a
   saved `audit` run shows that exact problem. A fix for a security hole or a guard that does not
   block is added after it is merged, never while it is open.

@@ -17,9 +17,7 @@
  *                                  `curl`/`wget` to anywhere).
  *
  * Meta's "Rule of Two": allow at most two of the three legs in one unit. A unit
- * holding all three is the hard finding. NO other tool checks the tool-SET for
- * this — every competitor lints a single tool's effect, never the dangerous
- * COMBINATION.
+ * holding all three is the hard finding.
  *
  * `Bash` is special: it satisfies BOTH leg A (read a secret) AND leg C (curl it
  * out). So `Bash` + any leg-B tool (e.g. `WebFetch`) is already all three legs.
@@ -48,10 +46,10 @@
  */
 import type { HarnessDialect } from "./dialect.js";
 import { readMcpTool } from "./mcp-tool.js";
+import { fixLine } from "./finding-groups.js";
 import type { ForkReading } from "./skill-fence.js";
 import {
   describeFix,
-  fixLine,
   type TrifectaFix,
   type TrifectaLeg,
   type TrifectaLegs,
@@ -110,19 +108,19 @@ export type TrifectaCause = "session" | "fence" | "unit";
  * A lethal-trifecta finding — emitted ONLY when all three legs are non-empty (or,
  * for the inherits-all case, when the contract inherits all tools). The `legs`
  * field names the specific tools that supplied each leg, so the report can show
- * exactly which capabilities to drop to break the trifecta.
+ * which tools make the finding true.
  */
 export interface TrifectaFinding {
   readonly severity: TrifectaSeverity;
   /** The tools that supplied each leg (advisory inherits-all carries the wildcard). */
   readonly legs: TrifectaLegs;
-  /** The edit that closes it, decided by the detector ({@link TrifectaFix}). */
+  /** Why it holds all three, decided by the detector ({@link TrifectaFix}). */
   readonly fix: TrifectaFix;
   /** What is wrong, as a person reads it (`describeFix`). */
   readonly problem: string;
-  /** The one edit that fixes it (`describeFix`). */
-  readonly edit: string;
-  /** `problem → edit` on one line, for a surface that prints one line. */
+  /** The one safe edit (`describeFix`), or null: no edit takes a tool away. */
+  readonly edit: string | null;
+  /** `problem → edit`, or the problem alone, on one line, for a surface that prints one line. */
   readonly message: string;
   /**
    * SKILLS ONLY — the fence state behind the finding ({@link SkillFenceState}).
@@ -133,9 +131,9 @@ export interface TrifectaFinding {
   /** Whether the unit's own file or the session it inherits supplies the legs ({@link TrifectaCause}). */
   readonly cause: TrifectaCause;
   /**
-   * The unit's own file lets all three legs run with nobody asked. THE one
-   * thing that costs points ({@link unaskedSenders}): every other finding is true
-   * but adds nothing to what the session already allows, so it is only shown.
+   * The unit's own file lets all three legs run with nobody asked. Every
+   * other finding adds nothing to what the session already allows
+   * ({@link unaskedSenders}). Neither costs points: `src/rules/lethal-trifecta.ts`.
    */
   readonly unasked: boolean;
 }
@@ -288,8 +286,8 @@ const EFFECT_FREE = new Set([
  *
  * The honest consequence, stated rather than hidden: narrowing `Bash` to a script of
  * your own (`node ./ledger.mjs`) no longer drops a leg, because nothing here has read
- * that script. The remedy that still works is to drop a leg the checker can SEE — fence
- * the tool off, or narrow to a command whose effects are enumerable.
+ * that script. A leg goes only where the checker can SEE it: the tool is not held, or
+ * the grant names a command whose effects are enumerable.
  *
  *   Bash            no restriction at all
  *   Bash(*)         Bash(:*)        the wildcard forms
@@ -468,7 +466,7 @@ export interface TrifectaContext {
  * A READ-ONLY tool (`Read`, `Grep`, `Glob`: the dialect's built-ins outside
  * `sideEffectingTools`) adds nothing: the harness runs it without a prompt
  * anyway, so pre-approving it changes nothing, and counting `Read` but not
- * `Grep` let swapping one for the other move the charge. A dialect that lists no
+ * `Grep` let swapping one for the other change the finding. A dialect that lists no
  * side-effecting tools keeps every leg tool.
  */
 export function preApprovedLegTools(
@@ -491,7 +489,7 @@ export function preApprovedLegTools(
 }
 
 // ---------------------------------------------------------------------------
-// The remedy sentence — split by CAUSE, because one sentence for every unit is a
+// The finding's sentence — split by CAUSE, because one sentence for every unit is a
 // finding nobody can act on
 //
 // 🔴 MEASURED. After `allowed-tools:` stopped being read as a bound, a real
@@ -516,7 +514,9 @@ export function preApprovedLegTools(
 // reputation for being fake. The middle case is the worst of the three: the
 // author already did it, and the unchanged message tells them nothing.
 //
-// Text only. Which units are found, and how they are graded, is untouched.
+// 🔴 AND NONE OF THE THREE IS NOW GIVEN AN EDIT (#1686): what a unit's steps run
+// is not read, so "remove Bash" broke the units that use it. The split survives as
+// three FACTS (`./trifecta-fix.ts`). Which units are found is untouched.
 // ---------------------------------------------------------------------------
 
 /**
@@ -538,10 +538,10 @@ function opaqueShellGrants(tools: readonly string[]): string[] {
 }
 
 /**
- * The remedy for a `"hard"` (explicit-contract) trifecta, chosen by WHY this
+ * The cause of a `"hard"` (explicit-contract) trifecta: WHY this
  * unit still holds all three legs. See the block above for the measurement.
  */
-function hardTrifectaRemedy(
+function hardTrifectaCause(
   tools: readonly string[],
   dialect: HarnessDialect,
 ): TrifectaFix {
@@ -555,12 +555,12 @@ function hardTrifectaRemedy(
     return { kind: "narrowed-still-counts", grants: opaque, shell };
 
   // (a) An UNRESTRICTED shell grant — the shell supplies two of the three legs on
-  // its own, so it is the single highest-value tool to remove.
+  // its own, which is the fact worth saying.
   //
   // 🔴 The test is "does the shell actually supply a leg", NOT "is a shell named".
   // `Bash(echo ready:*)` is named and bounded: it contributes nothing, the trifecta
-  // is carried entirely by the other tools, and telling that author to remove Bash
-  // would send them to undo the one narrowing that worked. Caught by running the
+  // is carried entirely by the other tools, and naming Bash as the cause
+  // would send that author to undo the one narrowing that worked. Caught by running the
   // branch over a real contract rather than reasoning about it.
   const unboundedShell = tools.some(
     (t) => LEG_BASH_DUAL.has(baseTool(t)) && bashGrantIsUnbounded(t),
@@ -568,8 +568,8 @@ function hardTrifectaRemedy(
   if (shell !== "the shell" && unboundedShell)
     return { kind: "remove-shell", shell };
 
-  // (c) NO shell involved: the three legs are carried by named tools, so the only
-  // remedy is removing one of them — there is no grant to narrow here at all.
+  // (c) NO shell involved: the three legs are carried by named tools — there is no
+  // grant to narrow here at all.
   return { kind: "remove-a-tool" };
 }
 
@@ -665,7 +665,7 @@ export function lethalTrifectaIssues(
         severity: "hard",
         legs,
         cause: "unit",
-        fix: hardTrifectaRemedy(tools, dialect),
+        fix: hardTrifectaCause(tools, dialect),
       },
       ctx.contractUnreadable ? " (invalid YAML)" : "",
     );
@@ -768,8 +768,8 @@ const FENCE_SUPPLIERS: Record<TrifectaLeg, readonly string[]> = {
 };
 
 /**
- * The suppliers of a leg that THIS harness actually ships, so the remedy names
- * tools the author can really deny. `FENCE_SUPPLIERS` carries every dialect's
+ * The suppliers of a leg that THIS harness actually ships, so a finding's legs name
+ * tools the author really has. `FENCE_SUPPLIERS` carries every dialect's
  * shell name (`Bash` and Codex's `shell`); telling a Claude Code author to deny
  * `shell` would be cry-wolf, and would make the leg unclosable in practice.
  *
@@ -802,24 +802,6 @@ export function skillFenceLegs(
     untrusted: remaining("untrusted"),
     exfil: remaining("exfil"),
   };
-}
-
-/**
- * The open leg that takes the fewest further denies to close, with those
- * denies: the one concrete edit a finding names. Ties go to the first leg in
- * reading order after `private`, since untrusted intake is usually the cheapest
- * leg to give up. Why a leg closes only when every supplier is denied lives in
- * docs/rules/lethal-trifecta.md, not in the finding.
- */
-function cheapestLeg(legs: TrifectaLegs): {
-  readonly leg: TrifectaLeg;
-  readonly deny: readonly string[];
-} {
-  const order: readonly TrifectaLeg[] = ["untrusted", "exfil", "private"];
-  const leg = order.reduce((best, l) =>
-    legs[l].length < legs[best].length ? l : best,
-  );
-  return { leg, deny: legs[leg] };
 }
 
 /**
@@ -857,10 +839,10 @@ function deniedNames(disallowed: readonly string[]): ReadonlySet<string> {
  * shell brings all three legs.
  *
  * Only the approvals that send data out are returned: dropping them ends the
- * charge, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
+ * leak, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
  *
  * What the harness asks about is held to the real Claude Code by
- * `src/adapters/claude-code/unit-approvals.binary.test.ts`. A subagent never
+ * `src/adapters/claude-code/unit-approvals.real-agent.test.ts`. A subagent never
  * counts: its `tools:` only takes tools away, so each call still asks.
  *
  * An MCP tool never counts here: what its server reaches is guessed from a name.
@@ -918,7 +900,7 @@ function unfencedFinding(
     cause: ctx.contractUnreadable ? "fence" : "session",
     fix: ctx.contractUnreadable
       ? { kind: "fix-yaml", field: "disallowed-tools" }
-      : { kind: "add-fence", ...cheapestLeg(legs) },
+      : { kind: "add-fence" },
   });
 }
 
@@ -944,7 +926,7 @@ function ineffectiveFenceFinding(
 ): TrifectaFinding {
   const surviving = survivingApprovals(declared, dialect, ctx);
   // What runs unasked is the finding, so it is what the text names: the fence
-  // beside it closes nothing, but dropping the approval is what ends the charge.
+  // beside it closes nothing, but dropping the approval is what makes it ask again.
   const approval = approvalPart(surviving);
   if (approval.unasked) {
     return finding({
@@ -963,7 +945,6 @@ function ineffectiveFenceFinding(
       kind: "extend-fence",
       declared,
       ignored: declared.filter((raw) => restriction(raw) !== null),
-      ...cheapestLeg(legs),
     },
   });
 }

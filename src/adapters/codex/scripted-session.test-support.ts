@@ -5,7 +5,6 @@
  * which `startCodexMock` does not write. A plugin is installed from a
  * marketplace, as a person does it.
  */
-import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,6 +13,7 @@ import { join } from "node:path";
 import { tomlSettingsCodec } from "../../core/settings-codec.js";
 import { experimental_renderResponsesStream } from "../../entries/harness/kit.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
+import { runToEnd } from "../../testing/run-to-end.test-support.js";
 import { codexMockArgs, codexMockEnv, codexRuntime } from "./runtime.js";
 
 type Files = Readonly<Record<string, string>>;
@@ -95,34 +95,14 @@ async function startModel(calls: readonly string[]) {
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** One run of `codex` to its end; both of its streams. */
-function codex(
+async function codex(
   args: readonly string[],
   cwd: string,
   env: Env,
 ): Promise<string> {
-  return new Promise((done, fail) => {
-    // testbud:free-tier — the only model it is given is a scripted one of ours.
-    const child = spawn(codexRuntime.agentBinary, args, {
-      cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 60_000,
-      killSignal: "SIGKILL",
-    });
-    const out: string[] = [];
-    child.stdout.on("data", (d: Buffer) => out.push(d.toString()));
-    child.stderr.on("data", (d: Buffer) => out.push(d.toString()));
-    child.on("error", fail);
-    child.on("close", (code) => {
-      if (code === 0) done(out.join(""));
-      else
-        fail(
-          new Error(
-            `codex ${args.slice(0, 3).join(" ")} exited ${String(code)}: ${out.join("")}`,
-          ),
-        );
-    });
-  });
+  const binary = codexRuntime.agentBinary;
+  const { stdout, stderr } = await runToEnd({ binary, args, cwd, env });
+  return `${stdout}${stderr}`;
 }
 
 /** Installs `plugin` out of a marketplace made for it. */
@@ -156,11 +136,21 @@ export interface Ended {
   readonly printed: string;
 }
 
-/** The mock's arguments with plugins on: `codexMockArgs` turns them off. */
-const mockArgs = (url: string): readonly string[] => [
+/**
+ * With plugins on, Codex downloads its catalog into the home and does not wait
+ * for that to end, so a test that then removed the home failed with ENOTEMPTY.
+ * It opens this file first and gives up when it cannot: a directory here means
+ * the download never starts (`startup_sync.rs`, 0.153.0 and 0.180.0).
+ */
+const CATALOG_LOCK = ".codex/.tmp/plugins.sync.lock";
+
+/** The mock's arguments. Plugins, which `codexMockArgs` turns off, are on only for a session that has one. */
+const mockArgs = (
+  { plugin }: ScriptedSession,
+  url: string,
+): readonly string[] => [
   ...codexMockArgs(url),
-  "-c",
-  "features.plugins=true",
+  ...(plugin === undefined ? [] : ["-c", "features.plugins=true"]),
 ];
 
 /** Runs the session to its end. Throws when it does not end well. */
@@ -179,6 +169,7 @@ export async function runSession(session: ScriptedSession): Promise<Ended> {
     CODEX_HOME: join(home, ".codex"),
     ...codexMockEnv(),
   };
+  mkdirSync(join(home, CATALOG_LOCK), { recursive: true });
   mkdirSync(cwd, { recursive: true });
   await install(session, env);
   const model = await startModel(calls);
@@ -192,7 +183,7 @@ export async function runSession(session: ScriptedSession): Promise<Ended> {
         "--dangerously-bypass-approvals-and-sandbox",
         "-m",
         "gpt-5-codex",
-        ...mockArgs(model.url),
+        ...mockArgs(session, model.url),
         "hi",
       ],
       cwd,

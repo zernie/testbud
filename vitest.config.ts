@@ -4,7 +4,11 @@ import { defineConfig, configDefaults } from "vitest/config";
 // capability level is legible and routed to its own project. Tiers live HERE, not
 // in the exports map — the package splits its imports on COST (`testbud` free /
 // `testbud/eval` paid), never on tier:
-//   - `unit`        — `src/**/*.test.ts` MINUS the suffixed tiers: pure, no caps.
+//   - `unit`        — `src/**/*.test.ts` MINUS the suffixed tiers: pure, no caps. A real agent
+//                     is out of reach: its name is a program that refuses (test/no-agents.ts).
+//   - `real-agent`  — `src/**/*.real-agent.test.ts`: asks the real `claude`, `codex`, `copilot`
+//                     and `cursor-agent`, with a scripted model or none. Skips loudly without them.
+//                     A pull request runs it on pinned versions, the nightly run on the newest.
 //   - `integration` — `src/**/*.integration.test.ts`: needs bwrap, no network.
 //   - `e2e`         — `src/**/*.e2e.test.ts`: needs real egress / model / network
 //                     (each test gates itself + skips honestly where unavailable).
@@ -33,6 +37,8 @@ export default defineConfig({
         test: {
           ...sourceTier.test,
           name: "unit",
+          globalSetup: [...sourceTier.test.globalSetup, "./test/no-agents.ts"],
+          setupFiles: ["./test/no-agents.setup.ts"],
           // `scripts/` is in scope on purpose: `check-doc-imports.mjs` is a CI gate, and a gate
           // with no test is the shape this repo has shipped dead three times. Its test lives
           // beside it (colocation), so the glob has to reach outside `src/`.
@@ -55,6 +61,9 @@ export default defineConfig({
             ...configDefaults.exclude,
             "src/**/*.integration.test.ts",
             "src/**/*.e2e.test.ts",
+            "src/**/*.real-agent.test.ts",
+            // It downloads: vitest.real-repos.config.ts runs it.
+            "src/**/*.whole.test.ts",
           ],
         },
       },
@@ -64,6 +73,14 @@ export default defineConfig({
           ...sourceTier.test,
           name: "integration",
           include: ["src/**/*.integration.test.ts"],
+        },
+      },
+      {
+        ...sourceTier,
+        test: {
+          ...sourceTier.test,
+          name: "real-agent",
+          include: ["src/**/*.real-agent.test.ts"],
         },
       },
       {

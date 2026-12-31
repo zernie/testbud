@@ -14,6 +14,7 @@
  */
 import type { HarnessDialect } from "./dialect.js";
 import type { PluginLayout } from "./layout.js";
+import type { HarnessInstall } from "./harness-install.js";
 import type { SkillFencePort } from "./skill-fence.js";
 import type { HarnessRuntime } from "./runtime.js";
 import type { HookProtocol } from "./hook-protocol.js";
@@ -109,6 +110,11 @@ export interface AdapterBase {
    * `access` to it rather than write the skill weaker than it promises.
    */
   readonly skillFence?: SkillFencePort;
+  /**
+   * What `testbud init` installs for this harness: the agent's own npm package
+   * for CI, and testbud's skills. Absent means `init` installs neither.
+   */
+  readonly install?: HarnessInstall;
   /** See {@link AdapterCapabilities.subagents}. */
   readonly subagents: boolean;
   /**

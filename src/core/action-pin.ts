@@ -68,6 +68,13 @@ export function actionUses(pin: ActionPin): string {
   }
 }
 
+/**
+ * The git tag of the running release, so `init` never installs skills newer
+ * than itself, or null for a build from a checkout, which has no tag.
+ */
+export const releaseTag = (pin: ActionPin): string | null =>
+  pin.kind === "unreleased" ? null : `v${pin.version}`;
+
 /** Where the lint job's testbud comes from. */
 export type LintCli =
   /** The repo declares testbud: install it, and the Action runs that copy. */

@@ -66,6 +66,14 @@ export interface SkillListingRules {
    * the adapter does not model one — a different fact from "no limit".
    */
   readonly budget?: SkillListingBudget;
+  /**
+   * The committed setting that would send descriptions, when a session on
+   * these settings lists skills by name alone; `undefined` when descriptions
+   * are sent. Absent on a harness that always sends them.
+   */
+  readonly namesOnly?: (
+    settings: Readonly<Record<string, unknown>>,
+  ) => string | undefined;
 }
 
 /**
@@ -78,7 +86,26 @@ export interface ListingLimit {
   readonly limit: number;
   /** The committed setting that moved it off the default, when one did. */
   readonly setBy?: string;
+  /**
+   * How much of `limit` the harness's own built-in skills take, so the
+   * repository's skills share the rest. Absent when the adapter did not
+   * measure it, which is not the same as zero.
+   */
+  readonly builtIn?: number;
+  /** What the harness does past the limit; `drops-descriptions` when unsaid. */
+  readonly onExceed?: ListingOverflow;
 }
+
+/**
+ * What a harness does to a listing over its limit: leaves some descriptions
+ * out whole, cuts every description, or leaves whole skills out.
+ *
+ * @public
+ */
+export type ListingOverflow =
+  | "drops-descriptions"
+  | "shortens-descriptions"
+  | "omits-skills";
 
 /**
  * How a harness sizes its whole skill listing.

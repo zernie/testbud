@@ -31,6 +31,8 @@ import {
   renameSync,
   type Dirent,
 } from "node:fs";
+import { installCommand } from "./core/download.js";
+import type { PluginInstall } from "./core/harness-install.js";
 import { injectableEventsOf } from "./core/event-capability.js";
 import { eventRoot, runtimeRoot as rootOfHookRun } from "./runtime-root.js";
 import {
@@ -60,7 +62,11 @@ import {
   join,
 } from "node:path";
 import { homedir } from "node:os";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import {
+  spawn,
+  spawnSync,
+  type ChildProcessWithoutNullStreams,
+} from "node:child_process";
 import { isCI } from "ci-info";
 import { globSync } from "glob";
 import { excludeSet, excludedBy, type ExcludeSet } from "./exclude.js";
@@ -143,7 +149,7 @@ import {
   shouldPrompt,
   resolvePlan,
   planPluginInstall,
-  shouldRunGlobalInstall,
+  globalInstallToRun,
   SHIPPED_SKILLS,
   mergeProjectConfig,
   dryRunReport,
@@ -299,6 +305,7 @@ import {
   actionUses,
   lintStepsYaml,
   RELEASE_FILE,
+  releaseTag,
   type ActionPin,
   type LintCli,
 } from "./core/action-pin.js";
@@ -385,7 +392,7 @@ import {
 import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { ConfigFile } from "./core/layout-files.js";
-import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
+import { foldersOf, settingsTarget } from "./core/layout-lists.js";
 import { manifestNameIn } from "./hook-blocks.js";
 import type {
   ChosenHarnesses,
@@ -901,9 +908,6 @@ import {
 } from "./lint-findings.js";
 import type { DocRefReport } from "./core/doc-refs.js";
 import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
-import { createRequire } from "node:module";
-// ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
-const require = createRequire(import.meta.url);
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -5520,15 +5524,20 @@ function specReferencedElsewhere(
 // Setup wizard
 // ---------------------------------------------------------------------------
 
-/** The npm package(s) that provide each harness's CLI binary — the deterministic
- * harness tier spawns the real agent CLI against a mock model (no API key). A repo
- * targeting both harnesses installs both. */
-function harnessTestBinaries(harnesses: string[]): string {
-  const pkgs: string[] = [];
-  if (harnesses.includes("claude")) pkgs.push("@anthropic-ai/claude-code");
-  if (harnesses.includes("codex")) pkgs.push("@openai/codex");
-  // Fall back to Claude Code if the set is somehow empty (back-compatible default).
-  return (pkgs.length > 0 ? pkgs : ["@anthropic-ai/claude-code"]).join(" ");
+/**
+ * The workflow step that installs each harness's agent, or none when no
+ * adapter declares one: the deterministic harness tier spawns the real agent
+ * against a mock model (no API key).
+ */
+function installAgentsYaml(harnesses: readonly string[]): string {
+  const agents = harnesses.flatMap(
+    (name) => getAdapter(name)?.install?.cli ?? [],
+  );
+  return hasAtLeast(agents, 1)
+    ? `
+      # The mock tier needs the agent itself, no API key. Raise the version to the one you use.
+      - run: ${installCommand(agents)}`
+    : "";
 }
 
 /** What the workflow is written from, besides the plan. */
@@ -5604,8 +5613,7 @@ function testbudWorkflow(
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
-${install}
-      - run: npm i -g ${harnessTestBinaries(harnesses)} # mock tier needs the binary, no API key
+${install}${installAgentsYaml(harnesses)}
       - run: npx testbud test
 
   eval-check:
@@ -6269,70 +6277,54 @@ async function setupPillar1(
   return { specTargets: targets, written, adopted };
 }
 
-type InstallOutcome = "ok" | "failed" | "no-cli";
-
-/** Run a plan's auto-install commands; classify the result. */
-function runInstall(
-  plan: ReturnType<typeof planPluginInstall>[number],
-  exec: typeof import("node:child_process").execSync,
-): InstallOutcome {
-  if (plan.commands.length === 0) return "no-cli";
-  try {
-    for (const cmd of plan.commands) {
-      exec(cmd, { stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
-    }
-    return "ok";
-  } catch {
-    return "failed";
+/** Run a global install's commands: null when all ran, else the last line one printed. */
+function runInstall(install: PluginInstall): string | null {
+  for (const cmd of install.commands) {
+    const { status, stderr } = spawnSync(cmd, {
+      shell: true,
+      encoding: "utf-8",
+      timeout: 120000,
+    });
+    if (status !== 0) return stderr.trim().split("\n").at(-1) ?? "";
   }
+  return null;
 }
 
 /**
- * Report a plan's outcome. On anything but success, be LOUD — when an AGENT runs
- * `init` (no human at the TTY), a quiet "Install testbud:" hint followed by
- * `/plugin` slash commands is a trap: the agent can't run a TUI slash command,
- * so the plugin silently never installs. Surface the failure as a warning AND
- * lead with the shell-runnable CLI form (which an agent CAN run), keeping the
- * slash commands clearly labelled as the in-TUI alternative for a human.
+ * Report a global install. A failure is LOUD and names the commands: an AGENT
+ * running `init` can run them itself.
  */
 function reportInstall(
-  plan: ReturnType<typeof planPluginInstall>[number],
-  outcome: InstallOutcome,
+  harness: string,
+  install: PluginInstall,
+  failure: string | null,
 ): void {
-  if (outcome === "ok") {
-    console.log(plan.successMessage);
-    for (const note of plan.notes) console.log(`  ${note}`);
+  if (failure === null) {
+    console.log(install.successMessage);
     return;
   }
   console.log(
-    outcome === "failed"
-      ? `⚠ testbud plugin auto-install for ${plan.harness} FAILED — the plugin (hooks + skills) is NOT installed.`
-      : `⚠ testbud plugin for ${plan.harness} was NOT installed (the ${plan.harness} CLI isn't on PATH here).`,
+    `⚠ The testbud skills for ${harness} are NOT installed: ${failure}`,
   );
-  if (plan.commands.length > 0) {
-    console.log("  Finish from a shell (an agent can run these):");
-    for (const cmd of plan.commands) console.log(`    ${cmd}`);
-  }
-  if (plan.manualSteps.length > 0) {
-    console.log("  Or inside the Claude Code TUI (a human, not an agent):");
-    for (const step of plan.manualSteps) console.log(`    ${step}`);
-  }
-  for (const note of plan.notes) console.log(`  ${note}`);
+  console.log("  Run these to finish:");
+  install.commands.forEach((cmd) => {
+    console.log(`    ${cmd}`);
+  });
 }
 
 /**
  * Link testbud's shipped skills for the chosen harness(es), and run a global
  * skills install only where the links could not be made
- * (`shouldRunGlobalInstall`). The hooks are not here: `wireInitHooks` writes
+ * (`globalInstallToRun`). The hooks are not here: `wireInitHooks` writes
  * them into each harness's settings. The decisions are pure and unit-tested;
  * this is the thin IO.
  *
  * Returns the links it created or relinked, for the commit hint.
  */
 function installPlugins(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((plan) => {
+  return installPlans(harnesses).flatMap((plan) => {
     console.log("");
-    const home = plan.linkSkills ? harnessSkillsHome(plan.harness) : null;
+    const home = plan.skillsHome;
     const outcome =
       home === null ? null : linkTestbudSkills(home, process.cwd());
     if (outcome !== null)
@@ -6349,21 +6341,27 @@ function globalInstallStep(
   plan: Readonly<ReturnType<typeof planPluginInstall>[number]>,
   linked: boolean,
 ): void {
-  const { execSync: exec } =
-    require("node:child_process") as typeof import("node:child_process");
-  if (shouldRunGlobalInstall(plan, linked))
-    reportInstall(plan, runInstall(plan, exec));
-  else if (plan.commands.length > 0)
+  const install = globalInstallToRun(plan, linked);
+  if (install !== null)
+    reportInstall(plan.harness, install, runInstall(install));
+  else if (plan.global !== null)
     console.log(
       `  No global ${plan.harness} skills install — the linked skills replace it, in every clone.`,
     );
 }
 
-/** Where the harness `init` calls `name` keeps a repo's skills, or null. */
-function harnessSkillsHome(name: string): string | null {
-  const adapter = getAdapter(name);
-  return adapter === undefined ? null : projectHome(adapter.layout, "skill");
-}
+/** What `init` installs for each harness, from this testbud's own release. */
+const installPlans = (
+  harnesses: readonly string[],
+): ReturnType<typeof planPluginInstall> =>
+  planPluginInstall(
+    harnesses.map((harness) => ({ harness, adapter: getAdapter(harness) })),
+    {
+      repository: "zernie/testbud",
+      tag: releaseTag(ownActionPin()),
+      folders: [".claude-plugin", "skills", "hooks"],
+    },
+  );
 
 /** The repo-relative paths of the links this run created or rewrote — the ones git sees change. */
 function changedLinks(outcome: SkillLinkOutcome): readonly string[] {
@@ -7695,8 +7693,8 @@ function skillHomesToLink(
   harnesses: readonly string[],
   willDeclare: boolean,
 ): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((p) => {
-    const home = p.linkSkills ? harnessSkillsHome(p.harness) : null;
+  return installPlans(harnesses).flatMap((p) => {
+    const home = p.skillsHome;
     return home !== null &&
       skillLinksWouldChange(home, process.cwd(), willDeclare)
       ? [home]
@@ -7830,8 +7828,8 @@ function baselineOutcome(
  * Returns the links created or rewritten.
  */
 function linkSkillsOnly(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((plan) => {
-    const home = plan.linkSkills ? harnessSkillsHome(plan.harness) : null;
+  return installPlans(harnesses).flatMap((plan) => {
+    const home = plan.skillsHome;
     if (home === null) return [];
     const outcome = linkTestbudSkills(home, process.cwd());
     console.log("");
@@ -7988,12 +7986,14 @@ function readProjectConfig(
  * harness whose skills are not linked into the repo.
  */
 function fullInstallLines(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses)
-    .filter((plan) => shouldRunGlobalInstall(plan, plan.linkSkills))
-    .map(
-      (plan) =>
-        `install the ${plan.harness} skills for this machine (${plan.commands.join(" && ")})`,
-    );
+  return installPlans(harnesses).flatMap((plan) => {
+    const install = globalInstallToRun(plan, plan.skillsHome !== null);
+    return install === null
+      ? []
+      : [
+          `install the ${plan.harness} skills for this machine (${install.commands.join(" && ")})`,
+        ];
+  });
 }
 
 /** Canonical, de-duplicated harness names — the keys `harnesses` gets. */

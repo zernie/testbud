@@ -67,6 +67,6 @@ export const instructionCommandResolves = defineRule({
   summary:
     "A command an instruction file, skill or subagent tells the agent to run names a package script, make target or project that exists.",
   detector: "deadCommands",
-  prices: "free",
+  weights: "free",
   findings,
 });

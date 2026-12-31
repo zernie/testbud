@@ -41,6 +41,7 @@ import {
   instructionsOnly,
   reportWith,
   scoringSweep,
+  UNASKED_TRIFECTA,
   unknownFolders,
 } from "./score-fixtures.test-support.js";
 import { auditScore, headline } from "./testing/graded.test-support.js";
@@ -53,8 +54,6 @@ import {
 
 /** The printed names, read from the one table rather than spelled again. */
 const INTEGRITY = printedLabelOf("Truthfulness");
-const SAFETY = printedLabelOf("Safety");
-import { CLASS_MAX } from "./core/price.js";
 import { PRICES } from "./rules/prices.js";
 import type { StampReading } from "./core/compiled-stamp.js";
 
@@ -160,7 +159,7 @@ describe("auditScore", () => {
           {
             name: "a",
             hasDescription: false,
-            leftOut: { lacks: "description" },
+            leftOut: { lacks: "no-description" },
             fenceIssue: null,
             allowedTools: [],
             userInvoked: false,
@@ -538,20 +537,23 @@ describe("auditScore", () => {
     expect(s.overall).toBe(100);
   });
 
-  it("a trifecta that runs unasked costs its price in Safety and in the overall", () => {
-    const s = auditScore(harness(1, 1));
-    expect(cat(s, "Safety")?.score).toBe(100 - PRICES["trifecta-unit"].points);
-    expect(cat(s, "Safety")?.findings.length).toBeGreaterThan(0);
-    // Guards: Safety charged on its ring and left out of the headline.
-    expect(s.overall).toBe(100 - PRICES["trifecta-unit"].points);
-    expect(s.grade).toBe("A");
-  });
-
-  it("three of three that run unasked are a C, not an F: a ding, not a catastrophe", () => {
-    const s = auditScore(harness(3, 3));
-    expect(cat(s, "Safety")?.score).toBe(100 - CLASS_MAX);
-    expect(s.grade).toBe("C");
-  });
+  it.each([1, 35])(
+    "%i skills that run a trifecta unasked cost nothing and are all listed",
+    (n) => {
+      const s = auditScore(harness(n, n));
+      const ring = cat(s, "Safety");
+      // Guards: points for a finding nobody has proven (testbud#1696).
+      expect(ring?.score).toBe(100);
+      expect(s.overall).toBe(100);
+      // Guards: a free finding that is not said, or not by name.
+      expect(ring?.advisoryFindings).toEqual([
+        expect.stringMatching(
+          new RegExp(`^${String(n)} skills? could .* without asking you`),
+        ),
+      ]);
+      expect(ring?.advisoryGroups?.flatMap((g) => g.names)).toHaveLength(n);
+    },
+  );
 
   it.each(["hard", "advisory"] as const)(
     "a %s trifecta that runs only where the session lets it costs nothing and is still listed",
@@ -627,26 +629,6 @@ describe("auditScore", () => {
     })) as unknown as ScanReport["trifectaFindings"];
     return makeReport({ skills, trifectaFindings });
   }
-
-  it("the penalty is monotone: dropping exposed units never lowers Safety", () => {
-    const scores = [35, 30, 20, 17, 5, 1, 0].map(
-      (exposed) => auditScore(harness(35, exposed)).overall,
-    );
-    for (let i = 1; i < scores.length; i++) {
-      expect(scores[i] ?? 0).toBeGreaterThanOrEqual(scores[i - 1] ?? 0);
-    }
-    // Guards: a flat weight per unit, where 35 and 17 of 35 both hit the clamp
-    // and halving the exposure shows as no change at all.
-    expect(scores[0] ?? 0).toBeLessThan(scores[3] ?? 0);
-    expect(scores.at(-1)).toBe(100); // nothing exposed → clean
-  });
-
-  it("a large harness never saturates to 0 on the trifecta alone", () => {
-    for (const n of [35, 200])
-      expect(cat(auditScore(harness(n, n)), "Safety")?.score).toBe(
-        100 - CLASS_MAX,
-      );
-  });
 
   it("Safety is n/a when there's no tool-bearing surface (no agents, no model-invocable skills)", () => {
     // A user-invoked skill carries no model-driven trifecta risk → not assessable.
@@ -860,6 +842,7 @@ describe("ineffective-fence collapse", () => {
     name,
     finding: {
       severity: "advisory" as const,
+      cause: "fence" as const,
       unasked: false,
       fence: "ineffective" as const,
       problem: "`disallowed-tools: WebFetch` closes no leg",
@@ -998,7 +981,7 @@ describe("graded rings add up to the headline", () => {
   const hero = reportWith([
     FINDINGS["dead-tool"](1),
     FINDINGS["skill-left-out"](1),
-    FINDINGS["trifecta-unit"](1),
+    UNASKED_TRIFECTA(1),
   ]);
 
   it.each([...scoringSweep(), { name: "hero shape", report: hero }])(
@@ -1184,10 +1167,9 @@ describe("the grade line", () => {
     const r = reportWith([
       FINDINGS["dead-tool"](1),
       FINDINGS["skill-left-out"](1),
-      FINDINGS["trifecta-unit"](1),
     ]);
     // Guards: the grade line explains its arithmetic in every state the score can be in.
-    expect(gradeLine(r)).toBe(`  = 100 − 18 ${INTEGRITY} − 10 ${SAFETY}`);
+    expect(gradeLine(r)).toBe(`  = 100 − 18 ${INTEGRITY}`);
   });
 
   it("says when the cap bound, and where the dead surface is", () => {

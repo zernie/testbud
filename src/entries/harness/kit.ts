@@ -52,6 +52,9 @@ export type {
   TestingPorts,
   ShellHookPorts,
 } from "../../core/adapter.js";
+// What `init` installs for the harness (`HarnessAdapter.install`).
+export type * from "../../core/harness-install.js";
+export type { Download, ExactVersion } from "../../core/download.js";
 // What the adapter's fields and ports produce and receive.
 export type {
   HarnessVocabulary,
@@ -192,6 +195,7 @@ export type { ForkOpenReason } from "../../core/trifecta-fix.js";
 export type {
   ListedSkill,
   ListingLimit,
+  ListingOverflow,
   SkillListingBudget,
   SkillListingRules,
 } from "../../core/skill-listing.js";

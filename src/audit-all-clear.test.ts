@@ -4,7 +4,7 @@
  * a Fix-first slot, because the gap may be testbud's and there is no edit to
  * offer. A name near a real event keeps its slot: there the edit is known.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -21,6 +21,7 @@ import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import type { ScanReport } from "./scan.js";
 import { graded } from "./testing/graded.test-support.js";
+import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 
 const echo = [{ hooks: [{ type: "command", command: "echo hi" }] }];
 
@@ -98,5 +99,29 @@ sharedSuite("a finding the config keeps out of the grade", (adapter) => {
   it("says nothing of a rule that is off and would find nothing", () => {
     expect(underRings(leftOut(0))).toBe(underRings(clean));
     expect(wiringResolved(leftOut(0))).toBe(wiringResolved(clean));
+  });
+});
+
+describe("a finding that is likely right and costs nothing", () => {
+  const guessed = (matcher: string) => ({
+    event: "PreToolUse",
+    matcher,
+    kind: "mcp-unlikely",
+    message: matcher,
+    at: { path: "hooks.json", line: { kind: "line", line: 1 } },
+  });
+  const r = graded(
+    reportWith([{ hookMatcherFindings: [guessed("a"), guessed("b")] }]),
+  );
+
+  // Guards: "Nothing broken found" over a hook that looks dead, named nowhere.
+  it("is counted by its rule under the rings, and takes back the tick", () => {
+    expect(underRings(r)).toMatch(/2 things look wrong, no points taken/);
+    expect(coverageOf(true, r)).toBe("said");
+  });
+
+  it("is not said of one that costs points, which has its own fix", () => {
+    const dead = graded(reportWith([FINDINGS["dead-matcher"](1)]));
+    expect(underRings(dead)).not.toContain("looks wrong");
   });
 });

@@ -49,7 +49,9 @@
           "total": 49,
           "skillListingLimit": {
             "kind": "limit",
-            "limit": 6000
+            "limit": 6000,
+            "builtIn": 4789,
+            "onExceed": "shortens-descriptions"
           }
         }
       }
@@ -126,18 +128,12 @@
           "fence": "none",
           "cause": "session",
           "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
+            "kind": "add-fence"
           },
           "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
         },
         "harnesses": [
           "claude-code"
@@ -170,18 +166,12 @@
           "fence": "none",
           "cause": "session",
           "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
+            "kind": "add-fence"
           },
           "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
         },
         "harnesses": [
           "claude-code"
@@ -324,18 +314,12 @@
           "fence": "none",
           "cause": "session",
           "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
+            "kind": "add-fence"
           },
           "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
         },
         "harnesses": [
           "claude-code"
@@ -374,18 +358,12 @@
           "fence": "none",
           "cause": "session",
           "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
+            "kind": "add-fence"
           },
           "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
         },
         "harnesses": [
           "claude-code"
@@ -475,7 +453,7 @@
           "advisoryGroups": [
             {
               "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-              "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+              "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
               "harnesses": [
                 "claude-code"
               ],
@@ -544,7 +522,7 @@
             "kind": "finding",
             "path": "skills/s/SKILL.md",
             "subject": "s",
-            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
             "harnesses": [
               "claude-code"
@@ -554,14 +532,13 @@
             "kind": "finding",
             "path": "skills/t/SKILL.md",
             "subject": "t",
-            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
             "harnesses": [
               "claude-code"
             ]
           }
-        ],
-        "assessed": 4
+        ]
       }
     ],
     "contextCost": [

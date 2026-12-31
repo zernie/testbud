@@ -26,7 +26,6 @@ import {
   type Measurement,
   type MeasuredPart,
 } from "./baseline-store.js";
-import { ALWAYS_LOADED_MEASURE } from "./always-loaded-limits.js";
 
 /** The file this baseline had before the rule was renamed. */
 export const PRE_RENAME_BASELINE_FILE = ".testbud/instruction-weight.json";
@@ -116,7 +115,8 @@ const sameMeasure = (old: Readonly<LegacyEntry>): boolean =>
  * recorded; for a bundle this run did not measure it is `undefined`, and
  * those parts stay unrecorded, exactly as the old file left them. A
  * measurement version other than the one earlier releases wrote becomes
- * measure 0, which the store reads as "re-record".
+ * measure 0. The numbers keep the version that took them, so where testbud has
+ * since changed what counts, the store asks for a re-record.
  */
 export function convertLegacyEntry(
   legacy: Readonly<LegacyFile>,
@@ -134,7 +134,7 @@ export function convertLegacyEntry(
   return toEntry(
     {
       unit: old.unit,
-      measure: sameMeasure(old) ? ALWAYS_LOADED_MEASURE : 0,
+      measure: sameMeasure(old) ? LEGACY_MEASURE : 0,
       parts,
       value: 0,
     },

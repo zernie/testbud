@@ -69,6 +69,7 @@
  *                identifier word, so a fence can leave it to the string half).
  *   literals     name → other strings that spell it (a harness's config
  *                directory, its environment variables). See `containsLiteral`.
+ *   aliases      name → other names for it, matched as the whole string.
  *
  * Old sites are grandfathered in `eslint-suppressions.json`, which ESLint 10
  * refuses to let grow; a new spelling is an error.
@@ -146,6 +147,12 @@ const SCHEMA = [
         type: "object",
         additionalProperties: { type: "array", items: { type: "string" } },
       },
+      // name → other names for it that are ordinary words elsewhere
+      // (`"claude"`), so only a string equal to one counts.
+      aliases: {
+        type: "object",
+        additionalProperties: { type: "array", items: { type: "string" } },
+      },
       // Calls whose object argument is KEYED by implementation name, and only
       // by it: `suite(title, { "<harness>": body })` (testbud#991). Such a key
       // is checked by the TYPE against the registry, so it cannot go stale the
@@ -204,9 +211,12 @@ export function foreignNamesRule({ description, messages }) {
       const opts = context.options[0] ?? {};
       const names = opts.names;
       const cellCallees = opts.cellKeysOf ?? [];
-      const literals = Object.entries(opts.literals ?? {}).flatMap(
-        ([name, texts]) => texts.map((text) => ({ name, text })),
-      );
+      const pairs = (record) =>
+        Object.entries(record ?? {}).flatMap(([name, texts]) =>
+          texts.map((text) => ({ name, text })),
+        );
+      const literals = pairs(opts.literals);
+      const aliases = pairs(opts.aliases);
 
       /** squashed spelling → the canonical name, for identifier matching. */
       const squashed = new Map(
@@ -230,7 +240,9 @@ export function foreignNamesRule({ description, messages }) {
           report(node, "hardcoded", { name, where });
           return;
         }
-        const hit = literals.find((l) => containsLiteral(text, l.text));
+        const hit =
+          aliases.find((a) => a.text === text) ??
+          literals.find((l) => containsLiteral(text, l.text));
         if (hit !== undefined) report(node, "literal", { ...hit, where });
       };
 

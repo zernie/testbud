@@ -8,7 +8,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/setup.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/setup.sh\""
           }
         ]
       }
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\""
           }
         ]
       }

@@ -79,6 +79,14 @@ describe("local/no-rule-ids — where an id may be spelled", () => {
     expect(await fired(path, OWN_ID)).toEqual([]);
   });
 
+  it("allowed as a key of the table of proofs, and nowhere beside it", async () => {
+    const table = 'eachChargedKind({ "hook-events": {} });\n';
+    expect(await fired("src/planted.test.ts", table)).toEqual([]);
+    expect(
+      await fired("src/planted.test.ts", 'other({ "hook-events": {} });\n'),
+    ).toContain("local/no-rule-ids: hook-events");
+  });
+
   it("an identifier named after a rule is refused in a contract file", async () => {
     expect(
       await fired("src/scan.ts", "export const skillResourceResolvesN = 1;\n"),

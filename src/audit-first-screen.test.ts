@@ -8,7 +8,7 @@
  * fixes it picks is `audit-fix-first.test.ts`; their words are
  * `audit-fix-brief.test.ts`.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -24,9 +24,16 @@ import { auditAlertList, type AuditAlert, type ScanReport } from "./scan.js";
 import {
   FINDINGS,
   reportWith,
-  SHOWN_TRIFECTA,
+  SESSION_TRIFECTA,
+  PARTLY_APPROVED,
+  UNASKED_TRIFECTA,
 } from "./score-fixtures.test-support.js";
-import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
+import {
+  PRINTED_COVERAGE,
+  PRINTED_RINGS,
+  printedLabelOf,
+} from "./score-core.js";
+import * as row from "./audit-ring-row.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { projectHome } from "./core/layout-lists.js";
@@ -154,8 +161,8 @@ it("alerts: a severe one keeps its line, the rest are one counted pointer", () =
 
 it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out", () => {
   const r = reportWith([
-    FINDINGS["trifecta-unit"](2),
-    SHOWN_TRIFECTA(1),
+    UNASKED_TRIFECTA(2),
+    SESSION_TRIFECTA(1),
     FINDINGS["dead-tool"](1),
   ]);
   const out = screenOf(r);
@@ -169,16 +176,38 @@ it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out
       );
   // Guards: "units" instead of the kind the finding is about.
   for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
-  expect(out).toContain("2 skills can leak secrets");
   // Guards: the Safety row counting the skill that leaks only where the
   // session lets it.
-  expect(out).toContain("⚠ 2 skills can leak data without asking");
+  expect(out).toContain("⚠ 2 skills could leak data without asking");
   // Guards: a zero count in the inventory line.
   expect(out).not.toMatch(/\b0 (agents|commands)\b/);
 });
 
+describe("the Safety row beside free findings", () => {
+  const safetyRow = (r: ScanReport): string | undefined =>
+    screenOf(r)
+      .split("\n")
+      .find((l) => l.trimStart().startsWith(printedLabelOf("Safety")));
+
+  it("says a leak needs your yes only when no skill approves a tool in advance", () => {
+    expect(safetyRow(reportWith([SESSION_TRIFECTA(2)]))).toContain(
+      row.SAFETY_NOTHING_UNASKED,
+    );
+  });
+
+  it.each([
+    ["all three legs", UNASKED_TRIFECTA(1)],
+    ["some of them, as `Bash(gh:*)` does", PARTLY_APPROVED(1)],
+  ])("does not call a skill safe that approves %s", (_, found) => {
+    const said = safetyRow(reportWith([found, SESSION_TRIFECTA(2)]));
+    // Guards: "nothing here can leak data without asking" over a skill that may.
+    expect(said).toMatch(/1 skill .* without asking/);
+    expect(said).not.toContain("✓");
+  });
+});
+
 it("the grade's arithmetic is in --verbose, not on the first screen", () => {
-  const r = reportWith([FINDINGS["trifecta-unit"](2)]);
+  const r = reportWith([FINDINGS["fence"](2)]);
   const derivation = gradeDerivation(auditScore(r));
   expect(derivation).not.toBeNull();
   // Guards: the derivation line back on the first screen.
@@ -189,7 +218,7 @@ it("the grade's arithmetic is in --verbose, not on the first screen", () => {
 
 it("the footer counts the fixes left out and names where they are", () => {
   const r = reportWith([
-    FINDINGS["trifecta-unit"](1),
+    FINDINGS["fence"](1),
     FINDINGS["dead-tool"](1),
     FINDINGS["disallowed-typo"](1),
     FINDINGS["missing-hook"](1),

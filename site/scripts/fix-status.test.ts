@@ -93,6 +93,18 @@ describe("byState", () => {
     expect(groups.closed.map((f) => f.pull)).toEqual([3]);
   });
 
+  // Guards: a project's own fix shown among zernie's pull requests, here and on the landing page.
+  it("keeps a reported fix out of the groups of sent ones", async () => {
+    const got = await read({ 1: MERGED, 2: MERGED });
+    if (got.kind === "failed") throw new Error(got.failures.join());
+    const groups = byState(
+      [entry(1), { ...entry(2), reported: { issue: 9 } }],
+      got.status,
+    );
+    expect(groups.merged.map((f) => f.pull)).toEqual([1]);
+    expect(groups.reported.map((f) => f.pull)).toEqual([2]);
+  });
+
   // Guards: a new entry deployed with no status, so with nothing to show for it.
   it("refuses a fix that has no status", () => {
     const none = { readAt: "2026-12-27", pulls: {}, stars: {} };

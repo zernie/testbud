@@ -291,6 +291,27 @@ const WITH_LITERALS = [
 /** What the Claude Code adapter's own files are held to: everyone else. */
 const INSIDE_CLAUDE_CODE = [{ names: ["codex", "opencode"], literals: {} }];
 
+const WITH_ALIASES = [{ names: NAMES, aliases: { "claude-code": ["claude"] } }];
+
+tester.run("no-harness-names (aliases)", rule as never, {
+  valid: [
+    {
+      name: "an alias inside a longer string is an ordinary word",
+      code: 'const file = "CLAUDE.md"; const who = "ask claude";',
+      options: WITH_ALIASES,
+    },
+  ],
+  invalid: [
+    {
+      // Guards: `init` compared its short name in generic code, unseen.
+      name: "a comparison with the short name",
+      code: 'const links = harness === "claude";',
+      options: WITH_ALIASES,
+      errors: [{ messageId: "literal" }],
+    },
+  ],
+});
+
 tester.run("no-harness-names (literals)", rule as never, {
   valid: [
     {

@@ -90,7 +90,12 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AdapterCapabilities`: what an adapter can do: `harnessTesting`, `shellHooks`, `subagents`.
 - `DetectSignal`: what `detect` returns: how strongly a repo looks like this harness.
 - `InstallReader`: what `advisories` receives: the repo files this adapter claims, plus the facts it needs from `package.json`.
-- `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `subagents`, `detect`, `claims`, `advisories`.
+- `HarnessInstall`: what `testbud init` installs for your harness (`HarnessAdapter.install`, optional): `cli`, the npm package of the agent that a CI workflow installs. `followsSkillLinks`, whether the vendor documents that a symlinked skill folder is followed. `installPlugin`, the harness's own commands that install testbud's plugin for the machine. [Walkthrough](../authoring-an-adapter.md#optional-what-init-installs).
+- `PluginSource`: what `installPlugin` receives: testbud's repository, the tag of the release that runs, and the folders the plugin needs.
+- `PluginInstall`: what `installPlugin` returns: the commands, and the line printed when they worked.
+- `Download`: one npm package at one exact version.
+- `ExactVersion`: the type of that version. `latest` and `^2.1.0` do not type-check.
+- `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `install`, `subagents`, `detect`, `claims`, `advisories`.
 - `TestingPorts`: the integration-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
 - `HarnessTestCaps`: the `harnessTest` record: what one integration-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.
@@ -248,6 +253,7 @@ For a harness whose skills, agents or commands are not one markdown file each, s
 - `SkillListingBudget`: how a harness sizes that whole listing.
 - `ListedSkill`: one skill as the harness would list it.
 - `ListingLimit`: the listing's budget for one commit and what set it.
+- `ListingOverflow`: what the harness does to a listing over it.
 
 ### Pure skills
 
@@ -459,13 +465,13 @@ context** — the instructions plus what else the harness loads at session start
 before any decision — measured by `weighAlwaysLoaded` in
 `core/always-loaded.ts`, in the dialect's `instructionBudget.unit`:
 
-| Member               | Port                        | Signature                                                           | Claude Code                                                                                                                    | Codex                                                                                                  |
-| -------------------- | --------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `skillListing`       | `HarnessDialect`            | `{ entry(skill, settings): string \| null; capturedFrom; budget? }` | `- dir: description - when_to_use` as Claude Code 2.1.187 renders it, cut at 1,536 chars with `…` (`skillListingMaxDescChars`) | `- name: description (file: path)`, description cut at 1,024 with `...`; unparseable skills not listed |
-| `selected(settings)` | `PluginLayout.outputStyles` | `→ { kind: "unset" \| "default" } \| { kind: "named"; name }`       | reads `outputStyle`                                                                                                            | — (Codex has no output styles)                                                                         |
+| Member               | Port                        | Signature                                                                       | Claude Code                                                                                                                    | Codex                                                                                                                                                 |
+| -------------------- | --------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `skillListing`       | `HarnessDialect`            | `{ entry(skill, settings): string \| null; capturedFrom; budget?; namesOnly? }` | `- dir: description - when_to_use` as Claude Code 2.1.358 renders it, cut at 1,536 chars with `…` (`skillListingMaxDescChars`) | `- name: (file: path)`, with the description (cut at 1,024 with `...`) when `features.omit_skill_descriptions = false`; unparseable skills not listed |
+| `selected(settings)` | `PluginLayout.outputStyles` | `→ { kind: "unset" \| "default" } \| { kind: "named"; name }`                   | reads `outputStyle`                                                                                                            | — (Codex has no output styles)                                                                                                                        |
 
 The types are exported from `testbud/harness/kit` as `SkillListingRules`,
-`ListedSkill`, `SkillListingBudget`, `ListingLimit` and `StyleSelection`. `entry` receives one `ListedSkill` read by
+`ListedSkill`, `SkillListingBudget`, `ListingLimit`, `ListingOverflow` and `StyleSelection`. `entry` receives one `ListedSkill` read by
 the core (`path`, `dirName`, parsed
 `frontmatter` or `null` when its YAML does not parse, `body`) and the
 COMMITTED settings object; it returns the line exactly as the harness renders
@@ -474,13 +480,18 @@ settings object; the core resolves the name against the style files in the
 session's own style folder, in exact case.
 
 `budget` is optional: the size of the whole listing past which the harness
-drops descriptions. `budget.limit(settings)` gets the same COMMITTED settings
-and returns `{ limit, setBy? }` in the dialect's unit — `setBy` names the
-committed setting that moved it off the default. Claude Code returns 6,000
+drops descriptions, cuts them, or leaves skills out. `budget.limit(settings)` gets the same COMMITTED settings
+and returns `{ limit, setBy?, builtIn?, onExceed? }` in the dialect's unit.
+`setBy` names the committed setting that moved it off the default; `builtIn` is
+what the harness's own skills take of it, so `audit` can say the list is cut
+while the repository's part is still under the limit (`lint` checks `limit` alone);
+`onExceed` is what happens past it (`drops-descriptions` when unsaid). Claude Code returns 6,000
 characters (`skillListingBudgetFraction` moves it); Codex returns 8,000
 (`[skills] max_context_tokens` replaces it). The
 [`context-creep`](../rules/context-creep.md) rule checks the listing against it.
-Without `budget` the listing has no limit of its own, and no number is
+`namesOnly(settings)` is for a harness that can list a skill without its
+description: it returns the setting that would send descriptions, or
+`undefined` when they are sent. Without `budget` the listing has no limit of its own, and no number is
 invented for it.
 
 Which `SKILL.md` files reach `entry` is a layout fact, `PluginLayout.skillDiscovery`

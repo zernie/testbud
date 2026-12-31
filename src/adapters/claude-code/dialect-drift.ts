@@ -53,11 +53,11 @@ import { execSync } from "node:child_process";
  * real-`claude` harness/eval tests stay reproducible. Bump this together with
  * `ACKNOWLEDGED_TOOL_INPUT_TYPES` (the gated test cross-checks them).
  */
-export const VALIDATED_CC_VERSION = "2.1.187";
+export const VALIDATED_CC_VERSION = "2.1.358";
 
 /**
  * The `<X>Input` interface names we've ACKNOWLEDGED from `sdk-tools.d.ts` (Claude
- * Code 2.1.187). The drift test fails when the installed set differs — a loud nudge
+ * Code 2.1.358). The drift test fails when the installed set differs — a loud nudge
  * to re-check `claudeCodeDialect` (and update this set) when CC adds/removes a tool.
  * NOT a redistribution of their file: a list of bare identifiers (facts), authored here.
  *
@@ -68,6 +68,8 @@ export const VALIDATED_CC_VERSION = "2.1.187";
  * and removed Config. These are HOST/platform tools, NOT subagent-grantable, so
  * `claudeCodeDialect.builtinAgentTools` (the `tools:` frontmatter catalog) is
  * intentionally unchanged — they're acknowledged here as facts, nothing more.
+ * 2.1.358 added OfferChromeSetup, ProposeGoal, ProposeSkills, ReadNotifications,
+ * RefreshMcpTools and ReportFindings, and removed REPL and TaskOutput.
  */
 export const ACKNOWLEDGED_TOOL_INPUT_TYPES: readonly string[] = [
   "Agent",
@@ -90,18 +92,22 @@ export const ACKNOWLEDGED_TOOL_INPUT_TYPES: readonly string[] = [
   "Mcp",
   "Monitor",
   "NotebookEdit",
+  "OfferChromeSetup",
   "Projects",
+  "ProposeGoal",
+  "ProposeSkills",
   "PushNotification",
-  "REPL",
   "ReadMcpResource",
   "ReadMcpResourceDir",
+  "ReadNotifications",
+  "RefreshMcpTools",
   "RemoteTrigger",
+  "ReportFindings",
   "ScheduleWakeup",
   "ShowOnboardingRolePicker",
   "TaskCreate",
   "TaskGet",
   "TaskList",
-  "TaskOutput",
   "TaskStop",
   "TaskUpdate",
   "TodoWrite",

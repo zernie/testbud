@@ -6,13 +6,13 @@
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
-const findings = (scan: ScanInput): readonly Finding<"hook-event">[] =>
+const findings = (scan: ScanInput): readonly Finding<"unknown-event">[] =>
   scan.hookEventIssues.map((h) => ({
     kind: "finding",
     path: h.configFile,
     subject: h.event,
     message: h.message,
-    price: "hook-event",
+    weighedAs: "unknown-event",
     fix: {
       surface: h.event,
       cause: h.message,
@@ -34,6 +34,6 @@ export const hookEvents = defineRule({
   summary: "A hook's event name is one the harness defines (it can fire).",
   detector: "verifyHookEvents / scoredIssues",
   upstreamPrevention: "compiled hook on: is dialect-validated at compile",
-  prices: ["hook-event"],
+  weights: { "unknown-event": { price: "hook-event" } },
   findings,
 });

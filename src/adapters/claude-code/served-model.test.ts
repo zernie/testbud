@@ -3,7 +3,7 @@
  * run is the distinct ids of its main-agent assistant turns, with the init
  * line's model as what it asked for. A subagent's turns and a turn Claude
  * Code wrote itself are not the run's model. What the real binary prints
- * for these lines is pinned in `./served-model.binary.test.ts`.
+ * for these lines is pinned in `./served-model.real-agent.test.ts`.
  */
 import { expect, test } from "vitest";
 

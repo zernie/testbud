@@ -29,20 +29,24 @@ same limits; the detector is `checkAlwaysLoadedLimits` in
 Each number is the one the harness itself publishes or acts on. testbud does
 not invent thresholds.
 
-| part                                                  | Claude Code                                                               | Codex                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **instructions** (the selected output style included) | 40,000 characters: the floor of the CLI's large-file warning              | 32,768 bytes: `project_doc_max_bytes`, past which Codex **silently truncates**        |
-| **skill listing**                                     | 6,000 characters: the listing budget, past which descriptions are dropped | 8,000 at thread start, past which descriptions are shortened and then skills left out |
-| **output style**                                      | no limit of its own; counted with the instructions                        | not supported                                                                         |
+| part                                                  | Claude Code                                                                                             | Codex                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **instructions** (the selected output style included) | 40,000 characters: the floor of the CLI's large-file warning                                            | 32,768 bytes: `project_doc_max_bytes`, past which Codex **silently truncates** |
+| **skill listing**                                     | 6,000 characters, past which every description is cut to fit. Claude Code's own skills take 4,789 of it | 8,000 at thread start, past which skills are left out                          |
+| **output style**                                      | no limit of its own; counted with the instructions                                                      | not supported                                                                  |
 
 Where the numbers come from:
 
-- **Claude Code skill listing.** In the pinned release (2.1.187) the budget is
+- **Claude Code skill listing.** In the pinned release (2.1.358) the budget is
   `floor(context window × characters per token × skillListingBudgetFraction)`.
   The window is 200,000 tokens unless the model has a 1M window. The fraction
   defaults to 0.01. Characters per token is **4** for a fixed set of older
   models and **3** for every other model. testbud uses the floor:
-  200,000 × 3 × 0.01 = **6,000**.
+  200,000 × 3 × 0.01 = **6,000**. Claude Code's own skills come out of the same
+  budget: 4,789 characters on 2.1.358, up from 2,929 on 2.1.187. So
+  descriptions start to be cut once yours pass about **1,200**. `audit` says so.
+  `lint` does not, because that number moves with Claude Code's releases and
+  your repository should not fail over one. A model with a 1M window has 30,000 in all.
 - **Claude Code instructions.** The CLI warns per file at 5% of the window in
   characters, never below 40,000 (read from the large-file warning in the
   Claude Code 2.1.296 binary). testbud uses that floor, and holds the sum of the
@@ -51,7 +55,8 @@ Where the numbers come from:
 - **Codex skill listing.** At thread start Codex sizes the listing in
   characters with no model window, so the budget is the fixed 8,000. testbud
   measures Codex in bytes, which is never fewer than characters, so a
-  non-ASCII listing is reported over slightly early, never late.
+  non-ASCII listing is reported over slightly early, never late. Codex's own
+  skills take under 200 of it and are not subtracted.
 
 ### Committed settings that move a limit
 
@@ -103,8 +108,8 @@ Two more things load at session start before any decision:
   repository root loads (Claude Code: one folder per skill; Codex: the folder
   walked up to six directories deep, `.`-folders skipped), rendered the way the harness renders it, with its
   per-entry cap (Claude Code `- dir: description - when_to_use`, the text cut
-  to 1,536 characters or `skillListingMaxDescChars`; Codex `- name: description (file: path)`, the
-  description cut to 1,024, and a skill Codex cannot parse — no frontmatter,
+  to 1,536 characters or `skillListingMaxDescChars`; Codex `- name: (file: path)`, or with the
+  description, cut to 1,024, when the project turns them on, and a skill Codex cannot parse — no frontmatter,
   no description — not listed). A skill folder that is a symlink counts like
   a real one — that is how `testbud init` installs skills. A link back to a
   folder that contains it (a cycle) is not followed.
@@ -127,20 +132,46 @@ and plugin skills. Codex has no output styles.
 
 ## A skill listing over its budget is a behaviour problem
 
-Past the listing budget the harness does not just cost more. It **drops skill
-descriptions** at session start, so some skills lose the text the model picks
-them by, and may never trigger. `testbud audit` says so in its always-loaded
-block:
+Past the listing budget the harness does not just cost more. Claude Code **cuts
+every skill's description** at session start until the list fits, so all your
+skills lose text the model picks them by, and may never trigger. `testbud
+audit` says so in its always-loaded block:
 
 ```
-  limits (chars): instructions 10 of 40,000 · skill-listing 7,530 of 6,000
-  ⚠ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: the
-    harness drops skill descriptions past it
+  limits (chars): instructions 10 of 40,000 · skill-listing 7,530 of 6,000 (the harness's own skills take 4,789 of it)
+  ⚠ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit (the
+    harness's own skills take 4,789 of it): the harness cuts every skill's
+    description to fit
 ```
 
-The count covers the repository's skills only. In a real session the
-harness's own bundled skills and your user and plugin skills share the same
-budget, so the real listing is larger.
+Under the limit but not beside the harness's own skills, the line is a note:
+
+```
+  ℹ always-loaded skill listing 2,236 chars and the harness's own 4,789 are 1,025
+    over the 6,000 limit: the harness cuts every skill's description to fit
+```
+
+**To make room:** shorten the descriptions, hide a skill you only run by its
+command (`disable-model-invocation: true`), or raise
+`skillListingBudgetFraction`.
+
+Your user and plugin skills share the same budget and are not counted, because
+they differ per machine. With any installed, the real room is smaller.
+
+### Codex lists a skill by its name alone
+
+Since 0.176.0 Codex leaves descriptions out of the list, whatever its size: the
+model picks a skill by its name. `audit` says so under the listing. To send
+descriptions again, commit this:
+
+```toml
+# .codex/config.toml
+[features]
+omit_skill_descriptions = false
+```
+
+Otherwise put what the skill does into its name. An older Codex still sends
+descriptions, and testbud describes the newest one.
 
 ## What it reports
 
@@ -159,8 +190,9 @@ budget, so the real listing is larger.
 | an old `.testbud/context-creep.json` exists                                              | finding naming the file and the command that migrates it ([below](#migrating-from-testbudcontext-creepjson)) |
 
 ```
-✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: the
-  harness drops skill descriptions past it
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit (the
+  harness's own skills take 4,789 of it): the harness cuts every skill's
+  description to fit
   Grew 7,578 → 7,598 chars (+20) over the recorded baseline. Changed:
   CLAUDE.md (instructions) +20.
   instructions 68 (+20) · skill-listing 7,530
@@ -179,7 +211,7 @@ up. This is the rule PHPStan, Psalm, ESLint's unpruned suppressions and
 `betterer ci` apply to a stale baseline entry.
 
 ```
-✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: …
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit …
   The size went down: 7,578 → 7,540 chars (-38), below the recorded baseline,
   which still allows the old size. That headroom can be regrown without a
   finding. Record the new, lower number with `testbud lint --update-baseline`.
@@ -250,7 +282,7 @@ then by harness:
         "claude-code": {
           "direction": "shrink-only",
           "unit": "chars",
-          "measure": 1,
+          "measure": 2,
           "value": 7578,
           "parts": {
             "instructions": { "value": 48, "files": { "CLAUDE.md": 48 } },
@@ -301,8 +333,8 @@ git add -A .testbud   # the new file, and the old one's deletion
 ```
 
 The command **keeps the recorded numbers**: it converts each old entry instead
-of re-measuring, so growth that landed since the old file was recorded still
-fails. **Every bundle the old file recorded carries over**, including the ones
+of re-measuring, so growth that landed since the old file was recorded is not
+accepted unseen. **Every bundle the old file recorded carries over**, including the ones
 the run did not scan: `testbud lint plugins/alpha --update-baseline` converts
 the root's entry too, as recorded. The only entries left behind are bundles
 the run measured and found under their limits, or found gone. An entry already
@@ -311,7 +343,8 @@ exist the newer name wins a bundle they both record. Parts a version-1 file
 never recorded (the output style and the skill listing) are taken at today's
 size for a scanned bundle, since they were never gated, and stay unrecorded
 for one the run did not scan. The old file is deleted only after the new file
-is written. Run `--update-baseline` once more to accept the current size.
+is written. The old numbers were counted the old way, so the next `lint`
+asks for a re-record: run `--update-baseline` once more to accept today's size.
 `init` does not migrate on its own; it prints the same command.
 
 ## Configuration
@@ -401,18 +434,10 @@ one character per listed skill.
 ### Claude Code is modelled on one release
 
 The Claude Code entry is rendered the way the release testbud is validated
-against renders it: **2.1.187**, the version testbud's own CI runs. Newer
-releases render more text per entry:
-
-| Newer releases (measured on 2.1.316)                  | Per entry                     |
-| ----------------------------------------------------- | ----------------------------- |
-| escape `<` and `>` as `&lt;` and `&gt;`               | +3 characters per bracket     |
-| add a frontmatter `name` that differs from the folder | `- dir (name):`, +3 plus name |
-| replace control characters with spaces                | same length                   |
-
-**Effect on the number:** on a newer Claude Code, the skill listing is
-under-counted by those characters. A description with no `<`, `>` and no
-differing `name` is counted exactly.
+against renders it: **2.1.358**, the version testbud's own CI runs. A nightly
+test asks the newest release the same. An older release may print less: 2.1.187
+keeps `<` and `>` as written and leaves out a `name` that differs from the
+folder.
 
 ## See also
 

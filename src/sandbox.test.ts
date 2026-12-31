@@ -25,7 +25,7 @@ import type { HarnessTestSpec } from "./core/harness-test-spec.js";
 // eslint-disable-next-line local/harness-scope -- TODO(#1014) confined runs are refused for every runtime but the default one (src/harness-test.ts, the runtimeName check)
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import {
-  testWithBinary,
+  testOnAgent,
   type BinaryTest,
 } from "./testing/binaries.test-support.js";
 import {
@@ -97,7 +97,7 @@ function srtUsableHere(): boolean {
 // sandbox that cannot confine is TESTBUD_EXPECT_SANDBOX's to catch
 // (src/host/srt.io.test.ts).
 const confinedTest: BinaryTest = srtUsableHere()
-  ? testWithBinary(defaultHarnessTestAdapter.runtime.agentBinary)
+  ? testOnAgent(defaultHarnessTestAdapter.runtime)
   : test.skip;
 
 /**

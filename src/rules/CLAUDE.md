@@ -1,4 +1,4 @@
-<!-- testbud:sha256:20777a9c42d87ae1 compiled from src/rules/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:0c94f2e9cd2f3a36 compiled from src/rules/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -14,4 +14,4 @@ Working in `src/rules/`? This is the RULE layer — testbud' product lint rules 
 
 ### Adding A Rule
 
-**Guidance only** — Adding a rule changes three places and no generic file: the module `<id>.ts` (with `<id>.test.ts` beside it), one entry in `RULES` in `index.ts`, and `docs/rules/<id>.md` plus its row in `docs/rules/README.md`. Group membership is the rule's `group` field; presets, `init`'s writes and the audit blocks derive from it. A rule that costs points either shares a price or adds a row to `prices.ts` with its `evidence` (`fact`, `rate` or `todo` with an issue; never invented), a new price needs its plant in `src/testing/planted-problems.test-support.ts`, and every priced KIND needs its proof on the agents' own programs in `src/planted-problems.binary.test.ts`, or nothing compiles; a kind you cannot prove is `UNSURE`: `src/priced-rule-switch.test.ts` then holds that the finding names its file, costs its points once, and costs nothing when the rule is off or overridden.
+**Guidance only** — Adding a rule changes three places and no generic file: the module `<id>.ts` (with `<id>.test.ts` beside it), one entry in `RULES` in `index.ts`, and `docs/rules/<id>.md` plus its row in `docs/rules/README.md`. Group membership is the rule's `group` field; presets, `init`'s writes and the audit blocks derive from it. A rule that costs points either shares a price or adds a row to `prices.ts` with its `evidence` (`fact`, `rate` or `todo` with an issue; never invented), a new price needs its plant in `src/testing/planted-problems.test-support.ts`, and every priced KIND needs its proof on the agents' own programs in `src/planted-problems.real-agent.test.ts`, or nothing compiles; a kind you cannot prove is `UNSURE`: `src/priced-rule-switch.test.ts` then holds that the finding names its file, costs its points once, and costs nothing when the rule is off or overridden.

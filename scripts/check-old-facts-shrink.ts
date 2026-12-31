@@ -30,7 +30,7 @@ if (git("ls-tree", "--name-only", base, FILE) === "") {
   );
   if (added.length > 0) {
     console.error(
-      `✗ old-facts-shrink: a new fact needs evidence, not a place on the old list: ${added.join(", ")}. How: docs/contributing/rules.md, model-the-harness-not-the-disk`,
+      `✗ old-facts-shrink: a new fact needs evidence, not a place on the old list: ${added.join(", ")}. How: docs/contributing/real-agent-tests.md`,
     );
     process.exitCode = 1;
   } else console.log("✓ old-facts-shrink: no fact joined the old list");

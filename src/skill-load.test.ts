@@ -1,7 +1,7 @@
 /**
  * What `audit` charges for a skill with no header or no description, through
  * the real command, under each harness (testbud#1600). What each program does
- * with these files is held by `skill-load.binary.test.ts`.
+ * with these files is held by `skill-load.real-agent.test.ts`.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";

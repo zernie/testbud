@@ -1,8 +1,8 @@
 /**
  * What `audit` charges for the MCP server a hook names (#1649), and for what a
  * plugin keeps in its manifest folder (#1604). What the program does with each is
- * measured beside this file, in `mcp-run-names.binary.test.ts` and
- * `manifest-folder.binary.test.ts`.
+ * measured beside this file, in `mcp-run-names.real-agent.test.ts` and
+ * `manifest-folder.real-agent.test.ts`.
  */
 import { join } from "node:path";
 

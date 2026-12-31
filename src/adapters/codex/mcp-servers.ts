@@ -1,6 +1,6 @@
 /**
  * Where Codex finds MCP servers (0.153.0 and 0.180.0, held by
- * `./mcp-loading.binary.test.ts`). In the repository: `config.toml` alone. In
+ * `./mcp-loading.real-agent.test.ts`). In the repository: `config.toml` alone. In
  * an installed plugin: the one place its manifest's `mcpServers` names, the
  * servers themselves or a `./` path of a file with them, and otherwise the
  * plugin's `.mcp.json`. A list there is ignored.

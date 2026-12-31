@@ -1,6 +1,7 @@
 /**
- * The one gate for a test that needs a real harness binary (`claude`, `codex`)
- * on PATH (testbud#984).
+ * The one gate for a test that needs a program on PATH (testbud#984):
+ * {@link testOnAgent} for a real agent (`claude`, `codex`), {@link testWithBinary}
+ * for any other program.
  *
  * A hand-rolled `available() ? test : test.skip` turns a missing or broken
  * binary into a skip, so a CI job whose install step half-worked stays green
@@ -17,20 +18,31 @@
  * against the adapter registry.
  */
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { filter, map, pipe, unique } from "remeda";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 import type { TestFunction, TestOptions } from "vitest";
+
+import type { AgentProgram } from "./agent-programs.test-support.js";
+import {
+  agentAccess,
+  GRANDFATHERED,
+  olderFiles,
+  REAL_AGENT_SUFFIX,
+  STUBS_ENV,
+} from "./real-agent-files.test-support.js";
 
 /** The comma list of binaries a run requires, e.g. `claude,codex`. */
 export const REQUIRE_BINARIES_ENV = "TESTBUD_REQUIRE_BINARIES";
 
 /**
- * The vitest tag every gated test carries, so the nightly run on the newest
- * agents (platform.yml, `loading-nightly`) selects them by what they do: a new
- * real-agent test is in it whatever its file is called.
+ * The vitest tag of every {@link testOnAgent} test. The nightly run finds the
+ * ones of the grandfathered files by it; a `*.real-agent.test.ts` file runs there
+ * whole, by its name.
  */
-export const REAL_BINARY_TAG = "real-binary";
+export const REAL_AGENT_TAG = "real-agent";
 
 /** The binaries {@link REQUIRE_BINARIES_ENV} names, trimmed, empties dropped. */
 export function requiredBinaries(
@@ -125,9 +137,37 @@ export interface BinaryTest {
  * `--version`; otherwise it fails when {@link REQUIRE_BINARIES_ENV} names the
  * binary, and skips with `[skipped: <why>]` in its name when it does not.
  */
-export function testWithBinary(
+export const testWithBinary = (
   bin: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+): BinaryTest => {
+  const stubs = process.env[STUBS_ENV];
+  if (stubs !== undefined && existsSync(join(stubs, bin)))
+    throw new Error(`${bin} is an agent: gate the test with testOnAgent`);
+  return gated(bin, env, []);
+};
+
+/** Refuses, while the file is read, a file whose name does not say it starts an agent. */
+export function assertMayStartAgent(file: string, agent: string): void {
+  if (agentAccess(file, olderFiles()) !== "none") return;
+  throw new Error(
+    `${file}: a test that starts the real ${agent} goes in a file called <name>${REAL_AGENT_SUFFIX}, so its name says it and the nightly run finds it. ${GRANDFATHERED} lists older files and takes no new one.`,
+  );
+}
+
+/**
+ * vitest's `test` for a test that starts an agent's real program: gated as
+ * {@link testWithBinary} gates, and refused in a file whose name does not say so.
+ */
+export function testOnAgent({ agentBinary }: AgentProgram): BinaryTest {
+  assertMayStartAgent(expect.getState().testPath ?? "", agentBinary);
+  return gated(agentBinary, process.env, [REAL_AGENT_TAG]);
+}
+
+function gated(
+  bin: string,
+  env: Readonly<Record<string, string | undefined>>,
+  tags: readonly string[],
 ): BinaryTest {
   const gate = decideBinaryGate(bin, probeBinary(bin), requiredBinaries(env));
   return (
@@ -136,10 +176,7 @@ export function testWithBinary(
     third?: TestFunction | number,
   ): void => {
     const { options, fn } = callShape(second, third);
-    register(gate, name, {
-      options: { ...options, tags: [REAL_BINARY_TAG] },
-      fn,
-    });
+    register(gate, name, { options: { ...options, tags: [...tags] }, fn });
   };
 }
 

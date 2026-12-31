@@ -1,6 +1,6 @@
 /**
  * What a subagent returned, over transcripts shaped as Claude Code 2.1.357
- * writes them. That the binary writes these shapes: `./run-report.binary.test.ts`.
+ * writes them. That the binary writes these shapes: `./run-report.real-agent.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 

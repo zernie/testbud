@@ -51,7 +51,7 @@
  *
  *   npx tsx examples/harness/injectable-events-delivery.harness.ts
  *
- * Same shape and same reason as src/subagent-delivery.test.ts and
+ * Same shape and same reason as src/subagent-delivery.real-agent.test.ts and
  * src/hook-matcher-delivery.test.ts. Needs the `claude` CLI + a built dist/.
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";

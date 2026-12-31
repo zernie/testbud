@@ -18,7 +18,7 @@ import {
   startCodexMock,
 } from "./mock-model.js";
 import { codexMockArgs, codexMockEnv, codexRuntime } from "./runtime.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 
 const EVENT_ORDER = [
   "response.created",
@@ -234,7 +234,7 @@ test("startCodexMock: a request past the end of the script is an error, never a 
 
 // Guards: testbud#984 — where CI requires codex, a missing or broken codex
 // fails these tests by name instead of skipping them.
-const maybe = testWithBinary(codexRuntime.agentBinary);
+const maybe = testOnAgent(codexRuntime);
 
 maybe(
   "real codex completes a turn against the mock",

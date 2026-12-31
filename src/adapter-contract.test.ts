@@ -27,7 +27,7 @@ import { DEFAULT_INSTRUCTION_TARGETS } from "./core/dialect.js";
 // eslint-disable-next-line local/harness-scope -- opencode is a prototype outside the registry; the contract holds it by name
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
 import {
-  testWithBinary,
+  testOnAgent,
   type BinaryTest,
 } from "./testing/binaries.test-support.js";
 import {
@@ -169,7 +169,7 @@ function probeCapability(
 ): void {
   const drives = probeDrivesBinary(adapter, key);
   const binary = adapter.runtime.agentBinary;
-  const probeTest: BinaryTest = drives ? testWithBinary(binary) : it;
+  const probeTest: BinaryTest = drives ? testOnAgent(adapter.runtime) : it;
   probeTest(
     `${adapter.name}: ${key} holds as declared (${probeMode(drives, binary)})`,
     async () => {

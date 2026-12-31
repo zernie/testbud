@@ -2,7 +2,7 @@
  * How Claude Code renders a skill into the listing it loads at session start.
  *
  * MODELLED ON THE PINNED VERSION, `VALIDATED_CC_VERSION` in `dialect-drift.ts`
- * (2.1.358): the one CI installs, so `skill-listing-delivery.binary.test.ts` proves
+ * (2.1.358): the one CI installs, so `skill-listing-delivery.real-agent.test.ts` proves
  * these rules against the binary on every run, and against the newest release
  * every night. Read from https://code.claude.com/docs/en/skills (fetched
  * 2026-10-31) and measured against the mock model:
@@ -145,7 +145,7 @@ const DEFAULT_FRACTION = 0.01;
 /**
  * What Claude Code's own skills take of the budget: 9 skills on 2.1.358, each
  * entry plus its newline, in a run without a terminal. It moves with a release
- * (2,929 on 2.1.187), so `skill-listing-delivery.binary.test.ts` measures it again.
+ * (2,929 on 2.1.187), so `skill-listing-delivery.real-agent.test.ts` measures it again.
  */
 export const BUILT_IN_SIZE = 4789;
 /** The setting that moves the fraction, as the settings schema names it. */

@@ -36,8 +36,8 @@ on:
   # They test a world that changes without us (an image, a package, a kernel policy), so a night
   # finds what no diff does. The rows our own code can break run on pull requests
   # (`sandbox-on-change`). A scheduled run reports to the default branch, never to a PR's checks.
-  # `loading-nightly` watches another such world: the newest agents.
-  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly`, `loading-nightly` and
+  # `real-agent-nightly` watches another such world: the newest agents.
+  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly`, `real-agent-nightly` and
   # `nightly-issue` run on it: every other job's `if:` names pull_request or workflow_dispatch.
   schedule:
     - cron: "17 21 * * *"
@@ -96,7 +96,7 @@ jobs:
   # macOS cells (#791): the deterministic tiers on the OS most contributors use. No model, no API
   # key. Two parallel jobs, so neither waits for the other's install.
   #
-  # WHAT RUNS: the `unit` vitest project and the harness tier (`testbud test`). NOT the `runners`
+  # WHAT RUNS: the `unit` and `real-agent` vitest projects and the harness tier (`testbud test`). NOT the `runners`
   # project (it checks vitest/jest/node:test matcher wiring, which does not depend on the OS), the
   # integration or e2e projects (Linux CI covers them), or evals (they need a real model).
   #
@@ -171,7 +171,7 @@ jobs:
         env:
           TESTBUD_EXPECT_SANDBOX: "1"
           TESTBUD_REQUIRE_BINARIES: "claude,codex"
-        run: npx vitest run --project unit --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
+        run: npx vitest run --project unit --project real-agent --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -464,16 +464,18 @@ jobs:
       - name: Sandbox scenario ${{ matrix.scenario }}
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
 
-  # What testbud says an agent does, asked of the NEWEST agents: every test that
-  # starts one. A pull request runs the same tests on the pinned versions, so an agent that changes what it
+  # What testbud says an agent does, asked of the NEWEST agents: every test that starts one, which
+  # is every `src/**/*.real-agent.test.ts` plus the older files on test/real-agent/grandfathered.json.
+  # A pull request runs the same tests on the pinned versions, so an agent that changes what it
   # does is seen here first, and no pull request turns red over somebody else's release.
   # No key and no model call: a test points the agents at an address nothing listens on, or at
   # a server it starts itself. Copilot and Cursor run here only: testbud has no adapter for them, so
   # a pull request can break what it says of them only by editing that, which plain tests hold.
-  loading-nightly:
+  # What to do when it is red: docs/contributing/real-agent-tests.md
+  real-agent-nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    # On a dev container the 396 tests take 162 s with `claude` and `codex` installed;
+    # On a dev container the tests take 162 s with `claude` and `codex` installed;
     # `sandbox-nightly` does the same install and more in 108 to 206 s.
     timeout-minutes: 8
     env:
@@ -486,6 +488,8 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
+      # Several of these tests run the built CLI, and refuse without it.
+      - run: npm run build
       - name: Install the newest agents
         run: |
           npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest @github/copilot@latest
@@ -500,9 +504,12 @@ jobs:
           bash /tmp/install-cursor.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/cursor-agent" --version
-      # By the tag `testWithBinary` puts on every test it gates, so a new one is in it whatever
-      # its file is called.
-      - run: npx vitest run --project unit --tags-filter=real-binary
+      - name: Every *.real-agent.test.ts
+        run: npx vitest run --project real-agent
+      # The older files hold both kinds of test; the tag is on the ones that start an agent.
+      - name: The older files on test/real-agent/grandfathered.json
+        if: ${{ !cancelled() }}
+        run: npx vitest run --project unit --tags-filter=real-agent
       # The skills name an exact testbud version, which no release can move: red once it is a
       # major version behind npm. Not on a pull request, which did not make it old.
       - name: The version the skills download is not a major behind
@@ -521,7 +528,7 @@ jobs:
   # It sets one label and knows only the run, so the failed cells, `P1` and the green note are
   # the `gh` steps around it. Its v1 tag gets no more updates; the SHA is v1.4.0.
   nightly-issue:
-    needs: [sandbox-nightly, loading-nightly]
+    needs: [sandbox-nightly, real-agent-nightly]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     # A few API calls, no checkout.
@@ -533,7 +540,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       LABEL: nightly-sandbox-red
-      RED: ${{ needs.sandbox-nightly.result != 'success' || needs.loading-nightly.result != 'success' }}
+      RED: ${{ needs.sandbox-nightly.result != 'success' || needs.real-agent-nightly.result != 'success' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: List the failed jobs
@@ -543,7 +550,7 @@ jobs:
           {
             echo 'rows<<END_OF_ROWS'
             gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select((.name | startswith("sandbox-nightly") or . == "loading-nightly") and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
+              --jq '.jobs[] | select((.name | startswith("sandbox-nightly") or . == "real-agent-nightly") and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
             echo 'END_OF_ROWS'
           } >> "$GITHUB_OUTPUT"
       # Also when the list above failed: an issue with only the run's link beats none.

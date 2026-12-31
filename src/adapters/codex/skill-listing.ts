@@ -3,7 +3,7 @@
  *
  * Read from the Codex source (`openai/codex`, main, fetched 2026-10-31) and
  * measured on codex-cli 0.180.0 against the mock model
- * (`skill-listing-delivery.binary.test.ts` pins it):
+ * (`skill-listing-delivery.real-agent.test.ts` pins it):
  *
  *   - WHICH SKILLS ARE LISTED (`codex-rs/skills/src/parser.rs`,
  *     `parse_skill_frontmatter_metadata`). A SKILL.md with no frontmatter

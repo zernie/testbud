@@ -344,8 +344,7 @@ number_). So we don't. Concretely:
 own accuracy** — drive real `codex exec --json` over skills with known
 ground-truth firing, and compare `codexSkillFired` against it. That result decides:
 promote to supported, keep experimental, or drop Codex to deterministic-only. It's
-gated on having `codex` on `PATH` + Codex quota (**pin codex 0.139.0** — 0.141
-regressed the keyless mock; real eval turns need auth + egress).
+gated on having `codex` on `PATH` + Codex quota (the tests run on Codex 0.180.0 and on the newest release every night. Real eval turns need auth and egress).
 
 (Matches the [`docs/harnesses.md`](harnesses.md) matrix footnote ².)
 

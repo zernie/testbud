@@ -7,7 +7,7 @@
  *
  * `evidence` is required and says how we know the finding is true. Each `fact`
  * here is run again, on the mistake and on the same repository without it, by
- * `../planted-problems.binary.test.ts`, which does not compile until a new price
+ * `../planted-problems.real-agent.test.ts`, which does not compile until a new price
  * has its proof for every agent. A finding nobody can prove gets no price: its
  * rule weighs it `UNSURE`.
  *

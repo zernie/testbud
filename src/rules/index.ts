@@ -464,7 +464,7 @@ type Shipped = (typeof RULES)[number];
 
 /**
  * Every kind of finding that may cost points, by rule: what
- * `../planted-problems.binary.test.ts` must prove on the agents' own programs.
+ * `../planted-problems.real-agent.test.ts` must prove on the agents' own programs.
  */
 export type ChargedKinds = {
   readonly [R in Shipped as [ChargedKind<R["weights"]>] extends [never]

@@ -56,7 +56,7 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
     },
     // doc: the one event with `hookSpecificOutput.permissionDecision`, and the
     // one that can `ask`. The top-level `decision` blocks with "block" and is
-    // dropped with "deny" (hook-block.binary.test.ts).
+    // dropped with "deny" (hook-block.real-agent.test.ts).
     // MEASURED 2026-09-16: additionalContext also lands here — the reason this
     // table exists at all, since `injectableEvents` had said otherwise on an
     // assumption nobody had run.

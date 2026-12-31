@@ -1,7 +1,7 @@
 /**
  * What a Codex trace says the model received (`./model-request.ts`): the
  * mapping of one request body. The real `codex` is asked in
- * `model-request.binary.test.ts`.
+ * `model-request.real-agent.test.ts`.
  */
 import { describe, expect, test } from "vitest";
 

@@ -3,7 +3,7 @@
  * options keep `purity: "pure"`, the spec-host marker on the public entry, the
  * entry's type bound to the schema compile parses with, and the pair
  * `compileSkill` writes through this port. Delivery (does the harness honour
- * the pair?) is measured in ./skill-fence-delivery.test.ts.
+ * the pair?) is measured in ./skill-fence-delivery.real-agent.test.ts.
  */
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";

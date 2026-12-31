@@ -1,7 +1,7 @@
 /**
  * What each answer in `src/testing/hook-answers.test-support.ts` did on Claude
  * Code, copied from runs of the real program with a scripted model, not from
- * the reader it tests. `hook-answers.binary.test.ts` runs them again.
+ * the reader it tests. `hook-answers.real-agent.test.ts` runs them again.
  *
  * The marks are of 2.1.358; {@link CLAUDE_CODE_OLDER} holds the rows 2.1.187
  * answers otherwise.

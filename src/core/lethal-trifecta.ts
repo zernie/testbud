@@ -842,7 +842,7 @@ function deniedNames(disallowed: readonly string[]): ReadonlySet<string> {
  * leak, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
  *
  * What the harness asks about is held to the real Claude Code by
- * `src/adapters/claude-code/unit-approvals.binary.test.ts`. A subagent never
+ * `src/adapters/claude-code/unit-approvals.real-agent.test.ts`. A subagent never
  * counts: its `tools:` only takes tools away, so each call still asks.
  *
  * An MCP tool never counts here: what its server reaches is guessed from a name.

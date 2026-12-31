@@ -1,7 +1,7 @@
 /**
  * Test support: what only Claude Code can be asked about a planted mistake. Its
  * subagents, its skills' approvals and its header lines have no counterpart in
- * the other agents' audits. `../../planted-problems.binary.test.ts` is the table.
+ * the other agents' audits. `../../planted-problems.real-agent.test.ts` is the table.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

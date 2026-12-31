@@ -1,7 +1,7 @@
 /**
  * Test support: what a proof that a price is true is made of, and the questions
  * every agent can be asked. A question that only one agent can answer is in
- * that agent's own folder. `../planted-problems.binary.test.ts` is the table.
+ * that agent's own folder. `../planted-problems.real-agent.test.ts` is the table.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";

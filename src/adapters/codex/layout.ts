@@ -93,7 +93,7 @@ export const codexLayoutStated = {
       { dir: ".agents/skills", scope: "project" },
       // Not in the vendor's pages. Codex (0.153.0 and 0.180.0) lists the
       // skills in it as it lists the ones above, grouped ones too
-      // (../../loading-oracle.binary.test.ts).
+      // (../../loading-oracle.real-agent.test.ts).
       { dir: ".codex/skills", scope: "project" },
     ],
     // No `agent`: Codex `[agents]` is a TOML concurrency table, not a folder.

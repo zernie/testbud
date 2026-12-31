@@ -369,10 +369,11 @@ const NO_ASYNC_SPAWN = ["node:child_process", "child_process"].map((name) => ({
 /**
  * A test that probes a binary itself (`<bin> --version`, `claudeAvailable()`)
  * hand-rolls the skip testbud#984 removed: in CI a missing or broken binary
- * became a silent skip. The one gate is `testWithBinary`.
+ * became a silent skip. The gates are `testOnAgent` for an
+ * agent and `testWithBinary` for any other program.
  */
 const BINARY_GATE_MESSAGE =
-  "Gate a real-binary test with testWithBinary(bin) from src/testing/binaries.test-support.ts (probeBinary(bin) gives the version): where CI sets TESTBUD_REQUIRE_BINARIES, a missing or broken binary must fail the test, not skip it (testbud#984).";
+  "Gate a test of a real agent with testOnAgent(runtime), in <name>.real-agent.test.ts, and of any other program with testWithBinary(bin), both from src/testing/binaries.test-support.ts (probeBinary(bin) gives the version): where CI sets TESTBUD_REQUIRE_BINARIES, a missing or broken binary must fail the test, not skip it (testbud#984).";
 const BINARY_PROBE_SELECTORS = [
   ...["callee.name", "callee.property.name"].flatMap((callee) => [
     {

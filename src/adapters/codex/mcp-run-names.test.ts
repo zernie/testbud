@@ -1,7 +1,7 @@
 /**
  * What the dialect says of a hook on a plugin's MCP server (#1649): it keeps the
  * name the plugin declares, so no short name is a dead one. The names are held
- * to the program by `mcp-run-names.binary.test.ts`.
+ * to the program by `mcp-run-names.real-agent.test.ts`.
  */
 import { expect, it } from "vitest";
 

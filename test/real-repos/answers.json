@@ -1,11 +1,11 @@
 {
   "undecided": 0,
   "answers": [
-    {"repo":"MadAppGang/claude-code","slice":"madappgang-frontend@6097ad4","rule":"subagent-tool-contract","path":"agents/tester.md","subject":"tester","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.binary.test.ts"}},
-    {"repo":"MadAppGang/claude-code","plugin":"plugins/nanobanana","rule":"subagent-tool-contract","path":"agents/style-manager.md","subject":"style-manager","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.binary.test.ts"}},
-    {"repo":"Yeachan-Heo/oh-my-claudecode","rule":"hook-matcher","path":"hooks/hooks.json","subject":"SessionStart","agents":["claude-code"],"count":2,"answer":{"is":"right","by":"program","test":"src/adapters/claude-code/hook-matchers.binary.test.ts"}},
-    {"repo":"ben-manes/caffeine","rule":"subagent-tool-contract","path":".claude/agents/auditor.md","subject":"auditor","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.binary.test.ts"}},
-    {"repo":"davila7/claude-code-templates","rule":"plugin-dir-layout","path":".claude-plugin/skills","subject":"skills/","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/adapters/claude-code/manifest-folder.binary.test.ts"}},
-    {"repo":"trypostit/trypost","rule":"skill-frontmatter","path":".agents/skills/upgrade-laravel-v13/SKILL.md","subject":"upgrade-laravel-v13","agents":["codex"],"count":1,"answer":{"is":"right","by":"program","test":"src/skill-load.binary.test.ts"}}
+    {"repo":"MadAppGang/claude-code","slice":"madappgang-frontend@6097ad4","rule":"subagent-tool-contract","path":"agents/tester.md","subject":"tester","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.real-agent.test.ts"}},
+    {"repo":"MadAppGang/claude-code","plugin":"plugins/nanobanana","rule":"subagent-tool-contract","path":"agents/style-manager.md","subject":"style-manager","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.real-agent.test.ts"}},
+    {"repo":"Yeachan-Heo/oh-my-claudecode","rule":"hook-matcher","path":"hooks/hooks.json","subject":"SessionStart","agents":["claude-code"],"count":2,"answer":{"is":"right","by":"program","test":"src/adapters/claude-code/hook-matchers.real-agent.test.ts"}},
+    {"repo":"ben-manes/caffeine","rule":"subagent-tool-contract","path":".claude/agents/auditor.md","subject":"auditor","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/planted-problems.real-agent.test.ts"}},
+    {"repo":"davila7/claude-code-templates","rule":"plugin-dir-layout","path":".claude-plugin/skills","subject":"skills/","agents":["claude-code"],"count":1,"answer":{"is":"right","by":"program","test":"src/adapters/claude-code/manifest-folder.real-agent.test.ts"}},
+    {"repo":"trypostit/trypost","rule":"skill-frontmatter","path":".agents/skills/upgrade-laravel-v13/SKILL.md","subject":"upgrade-laravel-v13","agents":["codex"],"count":1,"answer":{"is":"right","by":"program","test":"src/skill-load.real-agent.test.ts"}}
   ]
 }

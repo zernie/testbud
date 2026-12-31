@@ -1,6 +1,6 @@
 /**
  * The same table the real Claude Code is held to
- * (`./unit-approvals.binary.test.ts`), held to testbud: it says of a unit that
+ * (`./unit-approvals.real-agent.test.ts`), held to testbud: it says of a unit that
  * it could leak data without asking exactly when what the program does unasked can read private data, take in
  * what an attacker wrote and send it out.
  */

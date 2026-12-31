@@ -535,7 +535,7 @@ import {
 } from "./testing/harnesses.test-support.js";
 import { runHarnessTest } from "./entries/index.js";
 import { check, assertChecks } from "./check.js";
-import { testWithBinary } from "./testing/binaries.test-support.js";
+import { testOnAgent } from "./testing/binaries.test-support.js";
 
 // Pure: the shared claude argv (no model, no claude). Covers the stream flags,
 // the one-`--plugin-dir`-per-extension branch and the default-tools branch.
@@ -893,7 +893,7 @@ test("noSuchToolMessage: names the tool and the turn, suggests a typo, and only 
 // name comes back bare; a tool that exists but is not offered in this context
 // comes back with a sentence after the name: a `permissions.deny` rule, or a
 // skill's fenced subagent without the tool. Those refusals are results a test
-// asserts on (src/adapters/claude-code/skill-fence-delivery.test.ts does), so
+// asserts on (src/adapters/claude-code/skill-fence-delivery.real-agent.test.ts does), so
 // only the bare name is a typo, and any other wording stays silent.
 test("noSuchToolMessage: only the bare name is a typo; a refusal with a reason is left to the test", () => {
   const answered = (text: string) => ({
@@ -2118,7 +2118,7 @@ const onBinary =
   (adapter: TestableAdapter): void => {
     // Guards: testbud#984 — where CI requires the binary, a missing or broken
     // one fails these tests by name instead of skipping them.
-    testWithBinary(adapter.runtime.agentBinary)(title, () => run(adapter));
+    testOnAgent(adapter.runtime)(title, () => run(adapter));
   };
 
 // Not yet on Codex: its runtime declares no `confinedRun`, so it is never

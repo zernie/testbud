@@ -1,7 +1,7 @@
 /**
  * Skill files that lack a header or a description, and files that only look so:
  * what testbud says of each, held to the real program by
- * `../skill-load.binary.test.ts`.
+ * `../skill-load.real-agent.test.ts`.
  */
 import type { SkillLack } from "../core/skill-load.js";
 

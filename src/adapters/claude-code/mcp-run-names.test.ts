@@ -1,6 +1,6 @@
 /**
  * What the dialect says of a hook on a plugin's MCP server (#1648, #1649). The
- * names are held to the program by `mcp-run-names.binary.test.ts`.
+ * names are held to the program by `mcp-run-names.real-agent.test.ts`.
  */
 import { expect, it } from "vitest";
 

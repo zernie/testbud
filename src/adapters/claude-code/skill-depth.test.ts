@@ -1,7 +1,7 @@
 /**
  * Which skills are reported as sitting where Claude Code never loads them,
  * through a whole scan. That Claude Code really leaves them is held by
- * `../../loading-oracle.binary.test.ts`.
+ * `../../loading-oracle.real-agent.test.ts`.
  */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

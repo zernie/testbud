@@ -6,7 +6,7 @@
  * false charge.
  *
  * What each form opens is held to the real Claude Code by
- * `src/adapters/claude-code/unit-approvals.binary.test.ts`.
+ * `src/adapters/claude-code/unit-approvals.real-agent.test.ts`.
  */
 
 /** The restriction inside `Tool(...)`, or null when the grant is unrestricted. */

@@ -4,7 +4,7 @@
  * secret (Meta's Rule of Two).
  *
  * FREE until its findings are proven: shown, and no points. That the agent runs
- * the tools without asking is a fact (`unit-approvals.binary.test.ts`); that text a
+ * the tools without asking is a fact (`unit-approvals.real-agent.test.ts`); that text a
  * stranger wrote reaches the unit is assumed of every unit with a shell, and no
  * header says it. Of 42 findings checked by hand 20 were worth fixing (48%).
  * TODO(#1696): give it a price once what it charges is right at least 90% of the time.

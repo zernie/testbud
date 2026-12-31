@@ -4,22 +4,25 @@
  * and the CI contract that the required list covers every harness the registry
  * can drive.
  */
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { filter, flatMap, pipe } from "remeda";
 import { expect, test } from "vitest";
 
 import { ADAPTERS } from "../adapter-registry.js";
 import {
-  REAL_BINARY_TAG,
+  assertMayStartAgent,
   REQUIRE_BINARIES_ENV,
   decideBinaryGate,
   probeBinary,
   requiredBinaries,
+  testOnAgent,
   testWithBinary,
 } from "./binaries.test-support.js";
+import { agentPrograms } from "./agent-programs.test-support.js";
 
 test("requiredBinaries reads a trimmed comma list and drops empties and repeats", () => {
   expect(requiredBinaries({})).toEqual([]);
@@ -91,20 +94,49 @@ test("probeBinary: a binary whose --version fails is broken, not missing", () =>
 // The run arm, in both vitest call shapes: node always answers `--version`.
 const withNode = testWithBinary(process.execPath, {});
 withNode(
-  "testWithBinary runs a (name, fn, timeout) test, tagged for the nightly run",
+  "testWithBinary runs a (name, fn, timeout) test",
   ({ task }) => {
-    // Guards: testbud#1680, a real-agent test the nightly run never picked up.
-    expect(task.tags).toContain(REAL_BINARY_TAG);
+    expect(task.tags).toEqual([]);
   },
   10_000,
 );
 withNode(
-  "testWithBinary runs a (name, options, fn) test, tagged too",
+  "testWithBinary runs a (name, options, fn) test",
   { timeout: 10_000 },
   ({ task }) => {
-    expect(task.tags).toContain(REAL_BINARY_TAG);
+    expect(task.timeout).toBe(10_000);
   },
 );
+
+const at = (path: string): string =>
+  resolve(import.meta.dirname, "..", "..", path);
+
+// Guards: testbud#1680, a real-agent test the nightly run never picks up.
+test.each(ADAPTERS.map((adapter) => [adapter.name, adapter] as const))(
+  "a test of %s goes in a file whose name says so",
+  (_name, { runtime }) => {
+    const start = (path: string) => () => {
+      assertMayStartAgent(at(path), runtime.agentBinary);
+    };
+    expect(start("src/new.test.ts")).toThrow("<name>.real-agent.test.ts");
+    expect(start("src/new.real-agent.test.ts")).not.toThrow();
+    expect(start("src/sandbox.test.ts")).not.toThrow();
+    // This file's own name says nothing of an agent.
+    expect(() => testOnAgent(runtime)).toThrow("<name>.real-agent.test.ts");
+    expect(() => testWithBinary(runtime.agentBinary)).toThrow("testOnAgent");
+  },
+);
+
+// Guards: a unit test that starts an agent past the helper, however it is spelled.
+test("in a unit file the name of every agent is a program that refuses", () => {
+  for (const program of agentPrograms()) {
+    const run = spawnSync("sh", ["-c", `${program} -p hi`], {
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(97);
+    expect(run.stderr).toContain("<name>.real-agent.test.ts");
+  }
+});
 
 // Guards: the required list is checked against the registry, not trusted as
 // hand-typed: a harness that becomes drivable must be required in CI too, or

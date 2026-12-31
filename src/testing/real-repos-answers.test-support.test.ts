@@ -59,7 +59,7 @@ describe("charges against answers", () => {
 
 describe("the answers file", () => {
   it("is refused with a charge answered twice, a count that is off or a proof that is not there", () => {
-    const test = "src/none.binary.test.ts";
+    const test = "src/none.real-agent.test.ts";
     const unproven: Answer = {
       ...charge,
       answer: { is: "right", by: "program", test },

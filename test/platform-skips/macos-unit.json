@@ -216,19 +216,19 @@
     "reason": "the test records system calls with strace, which exists only on Linux; the audit runs the same code on macOS"
   },
   {
-    "file": "src/skill-load.binary.test.ts",
+    "file": "src/skill-load.real-agent.test.ts",
     "name": "a skill that lacks a header or a description copilot is left out exactly where testbud says so [skipped: copilot is not on PATH]",
     "kind": "not-installed",
     "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
   },
   {
-    "file": "src/skill-load.binary.test.ts",
+    "file": "src/skill-load.real-agent.test.ts",
     "name": "a skill that lacks a header or a description cursor is left out exactly where testbud says so [skipped: cursor-agent is not on PATH]",
     "kind": "not-installed",
     "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
   },
   {
-    "file": "src/agent-load.binary.test.ts",
+    "file": "src/agent-load.real-agent.test.ts",
     "name": "an agent file that lacks a field, on cursor is an agent exactly where testbud says so [skipped: cursor-agent is not on PATH]",
     "kind": "not-installed",
     "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"

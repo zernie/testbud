@@ -1,0 +1,16 @@
+{
+  "src/adapter-contract.test.ts": "one table of capabilities: a declared one drives the agent, an absent one is refused without it",
+  "src/adapters/claude-code/dialect-drift.test.ts": "reads the installed Claude Code's own files, past the helper",
+  "src/adapters/claude-code/harness-output-style.test.ts": "a few of its tests start the agent",
+  "src/adapters/claude-code/harness-world.test.ts": "a few of its tests start the agent",
+  "src/adapters/claude-code/output-style-arms.test.ts": "a few of its tests start the agent",
+  "src/adapters/codex/harness-test.test.ts": "a few of its tests start the agent",
+  "src/adapters/codex/harness-world.test.ts": "a few of its tests start the agent",
+  "src/adapters/codex/mock-model.test.ts": "a few of its tests start the agent",
+  "src/adapters/codex/run-args.test.ts": "a few of its tests start the agent",
+  "src/comparison-snapshot.test.ts": "one test compares the snapshot with the installed version",
+  "src/harness-test.test.ts": "a few of its tests start the agent; the confined ones ask its version",
+  "src/hook-matcher-delivery.test.ts": "a few of its tests start the agent",
+  "src/sandbox.test.ts": "its confined tests start the agent",
+  "src/scan-cli.test.ts": "the command it runs asks the agent's version"
+}

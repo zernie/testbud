@@ -1,5 +1,5 @@
 /**
- * The files `../loading-oracle.binary.test.ts` lays out for a real agent: one
+ * The files `../loading-oracle.real-agent.test.ts` lays out for a real agent: one
  * uniquely named skill and one uniquely named markdown file in every folder
  * some tool reads, so a name in the agent's answer points at one path.
  *

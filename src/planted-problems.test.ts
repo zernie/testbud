@@ -7,7 +7,7 @@
  * cell says so, so a note about a gap cannot outlive the gap.
  *
  * `caught` says the audit charges the row. That the agent itself breaks on
- * such a file is held by the `*.binary.test.ts` files, not here, and a kind of
+ * such a file is held by the `*.real-agent.test.ts` files, not here, and a kind of
  * problem nobody planted is not seen at all.
  */
 import { afterEach, expect, it } from "vitest";

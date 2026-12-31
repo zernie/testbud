@@ -1,6 +1,6 @@
 /**
  * Test support: what one agent's audit and program say of one kind of finding
- * that costs points. `../planted-problems.binary.test.ts` is the table.
+ * that costs points. `../planted-problems.real-agent.test.ts` is the table.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import { cleanupTmpDir } from "../core/test-utils.js";
 import type { Weights } from "../core/weight-by-kind.js";
 import { RULES, type ChargedKinds } from "../rules/index.js";
 import type { PriceId } from "../rules/prices.js";
-import { testWithBinary } from "./binaries.test-support.js";
+import { testOnAgent } from "./binaries.test-support.js";
 import { reportDeductions } from "./graded.test-support.js";
 import { healthyRepo, PLANTS } from "./planted-problems.test-support.js";
 import type { Change, Proof } from "./price-proofs.test-support.js";
@@ -123,7 +123,7 @@ function proveOne(
     );
     expect(charged(adapter, { files: right })).toEqual(NOTHING);
   });
-  const run = testWithBinary(adapter.runtime.agentBinary);
+  const run = testOnAgent(adapter.runtime);
   run(`${title} ${broken}`, PATIENTLY, async () => {
     expect(await ask(adapter, wrong, links)).toBe(broken);
   });
@@ -158,7 +158,7 @@ export const heldByItsOwn =
   (name: string, from?: Change): Cell =>
   (charge) =>
   (adapter) => {
-    const file = `adapters/${adapter.name}/${name}.binary.test.ts`;
+    const file = `adapters/${adapter.name}/${name}.real-agent.test.ts`;
     heldBy(file, from)(charge)(adapter);
   };
 

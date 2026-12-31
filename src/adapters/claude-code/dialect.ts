@@ -149,7 +149,7 @@ export const claudeCodeDialectStated = {
   eventCapabilities: claudeCodeEventCapabilities,
   // PreToolUse is the one event with the structured
   // `hookSpecificOutput.permissionDecision`. The top-level `decision` still
-  // blocks there with "block", not with "deny" (hook-block.binary.test.ts).
+  // blocks there with "block", not with "deny" (hook-block.real-agent.test.ts).
   permissionDecisionHookEvents: ["PreToolUse"],
   // 🔴 THIS LIST GAINED `AGENTS.md` ON 2026-09-21, REVERSING WHAT STOOD HERE.
   // The comment it replaces read "Claude Code natively reads CLAUDE.md only — it
@@ -249,7 +249,7 @@ export const claudeCodeDialectStated = {
   // (2026-12-09): an agent listing `Read, AskUserQuestion` gets both as the
   // main session, and only `Read` when spawned as a subagent.
   mainSessionAgentKeys: ["initialPrompt"],
-  // Held to the real binary by ./session-agent.binary.test.ts.
+  // Held to the real binary by ./session-agent.real-agent.test.ts.
   experimental_sessionAgent: ({ agent }) =>
     typeof agent === "string" && agent !== "" ? agent : null,
 
@@ -332,12 +332,12 @@ export const claudeCodeDialectStated = {
   // `sub/ATTRIBUTION` included.
   experimental_agentFiles: {
     unnamed: { project: "documentation", plugin: "agent" },
-    // Held to the real program by `agent-fields.binary.test.ts`.
+    // Held to the real program by `agent-fields.real-agent.test.ts`.
     undescribed: { project: "not-loaded", plugin: "agent" },
     capturedFrom:
       "code.claude.com/docs/en/sub-agents § Subagent files Claude Code skips, read 2026-12-09; probed live on claude-code 2.1.340, 2026-12-09, and on 2.1.187 and 2.1.358, 2026-12-29",
   },
-  // Held to the real program by `mcp-run-names.binary.test.ts`.
+  // Held to the real program by `mcp-run-names.real-agent.test.ts`.
   experimental_mcpRunNames: {
     pluginServer: ({ plugin, server }) => `plugin:${plugin}:${server}`,
     inToolName: (server) => server.replaceAll(/[^A-Za-z0-9_-]/g, "_"),
@@ -345,7 +345,7 @@ export const claudeCodeDialectStated = {
       "the servers a session's hooks reach, claude-code 2.1.187 and 2.1.358, 2026-12-29",
   },
   // The first line of the text stands in for a description. Held to the real
-  // program by `skill-load.binary.test.ts`.
+  // program by `skill-load.real-agent.test.ts`.
   experimental_skillLoad: {
     byGap: {
       "no-header": "listed",

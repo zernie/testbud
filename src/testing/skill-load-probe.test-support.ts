@@ -1,6 +1,6 @@
 /**
  * The probe `skill-load`: whether an agent offers the model a skill whose file
- * lacks a header or a description. `../skill-load.binary.test.ts` asks the same
+ * lacks a header or a description. `../skill-load.real-agent.test.ts` asks the same
  * of what `audit` says; here the bare fact is recorded.
  */
 import { entries, mapKeys, mapValues, pickBy } from "remeda";

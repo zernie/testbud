@@ -79,7 +79,7 @@ const dialect: HarnessDialect = {
   ],
   instructionTargets: [AGENTS_MD],
   skillFrontmatterKeys: ["name", "description", "disable-model-invocation"],
-  // Held to the real program by `../skill-load.binary.test.ts`. It refuses a
+  // Held to the real program by `../skill-load.real-agent.test.ts`. It refuses a
   // number and takes a line of spaces, the opposite of what one would guess.
   experimental_skillLoad: {
     byGap: {
@@ -95,7 +95,7 @@ const dialect: HarnessDialect = {
       "the skills cursor-agent 2026.12.23-045d656 reports to its server, 2026-12-28",
   },
   // Every file is an agent, one with no name under its file name: the reverse of
-  // Claude Code. Held to the real program by `../agent-load.binary.test.ts`. A
+  // Claude Code. Held to the real program by `../agent-load.real-agent.test.ts`. A
   // project's file with no header at all is left out, which this cannot say (#1717).
   experimental_agentFiles: {
     unnamed: { project: "agent", plugin: "agent" },

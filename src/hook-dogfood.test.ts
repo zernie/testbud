@@ -157,7 +157,7 @@ test("the wired runtime decides a sample of the battery exactly as the hook does
  * `{"continue": false}` ends the turn, and authors reach for it as a refusal
  * (#174). Claude Code runs the tool call the hook answered first, so a guard
  * that says only this blocks nothing (testbud#1645, measured in
- * `src/adapters/claude-code/hook-answers.binary.test.ts`).
+ * `src/adapters/claude-code/hook-answers.real-agent.test.ts`).
  */
 const HALTING_GUARD = `#!/usr/bin/env bash
 case "$(cat)" in *"testbud canary"*) exit 0 ;; esac

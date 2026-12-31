@@ -16,10 +16,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import {
-  probeBinary,
-  testWithBinary,
-} from "./testing/binaries.test-support.js";
+import { probeBinary, testOnAgent } from "./testing/binaries.test-support.js";
 
 // `__dirname`, NOT import.meta: src/ compiles to CommonJS, where import.meta is a
 // tsc error (TS1470) even though vitest — which strips types — runs it happily. The
@@ -65,7 +62,7 @@ describe("the /comparison snapshot", () => {
 
   // Guards: testbud#984 — without `claude` the freshness question is NOT
   // answered: a loud skip on a laptop, a failure where CI requires claude.
-  testWithBinary(CLAUDE)(
+  testOnAgent({ agentBinary: CLAUDE })(
     "is not stale against the installed Claude Code",
     () => {
       const probe = probeBinary(CLAUDE);

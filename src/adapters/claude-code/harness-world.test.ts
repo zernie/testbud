@@ -11,7 +11,7 @@ import { runHarnessTest } from "../../entries/index.js";
 import type { HarnessWorld } from "../../core/harness-driver.js";
 import { claudeCode } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 import {
   declaredExtensions,
   hookGate,
@@ -191,7 +191,7 @@ test("observeHooks reads the gate first: no init means unknown, never 'none fire
 
 // Guards: testbud#984 — where CI requires claude, a missing or broken claude
 // fails these tests by name instead of skipping them.
-const realClaude = testWithBinary(claudeCodeRuntime.agentBinary);
+const realClaude = testOnAgent(claudeCodeRuntime);
 
 realClaude(
   "a project PreToolUse hook that exits 2 is observed blocked, with its exit code",

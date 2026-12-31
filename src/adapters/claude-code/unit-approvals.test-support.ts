@@ -1,6 +1,6 @@
 /**
  * What a unit's own frontmatter lets Claude Code do with NOBODY ASKED: one
- * table, held to the real program by `./unit-approvals.binary.test.ts` and to
+ * table, held to the real program by `./unit-approvals.real-agent.test.ts` and to
  * testbud's reading by `./unit-approvals.test.ts`. A row that turns out wrong
  * is fixed here first, then in `src/core/lethal-trifecta.ts`.
  */

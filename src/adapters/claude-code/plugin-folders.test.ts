@@ -2,7 +2,7 @@
  * Which root folders Claude Code reads, through a whole scan. A root `skills/`,
  * `agents/` or `commands/` is a plugin's; in a repository that is no plugin it
  * is an ordinary folder. That Claude Code agrees is held by
- * `../../loading-oracle.binary.test.ts`.
+ * `../../loading-oracle.real-agent.test.ts`.
  */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

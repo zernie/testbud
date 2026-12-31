@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { runHarnessTest } from "../../entries/index.js";
 import { codex } from "./harness.js";
 import { codexRuntime } from "./runtime.js";
-import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { testOnAgent } from "../../testing/binaries.test-support.js";
 import {
   declaredExtensions,
   loadFacts,
@@ -121,7 +121,7 @@ test("Codex delivers no extension per run and reports no load list", () => {
 
 // Guards: testbud#984 — where CI requires codex, a missing or broken codex
 // fails this test by name instead of skipping it.
-const realCodex = testWithBinary(codexRuntime.agentBinary);
+const realCodex = testOnAgent(codexRuntime);
 
 afterEach(() => {
   vi.unstubAllEnvs();

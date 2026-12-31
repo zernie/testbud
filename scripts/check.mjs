@@ -145,10 +145,10 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
   },
   {
-    job: "loading-nightly",
-    cmd: "npx vitest run --project unit --tags-filter=real-binary",
+    job: "real-agent-nightly",
+    cmd: "npm run test:real-agent",
     ciOnly: true,
-    why: "platform.yml, nightly: every test that starts a real agent, against the newest ones — the unit project runs the same tests on the installed ones",
+    why: "platform.yml, nightly: every test that starts a real agent, against the newest ones — the coverage run has the same tests on the installed ones",
   },
   {
     job: "nightly-issue",
@@ -278,6 +278,11 @@ const READERS = [
     name: "old-facts-shrink",
     cmd: "node scripts/check-old-facts-shrink.ts",
   },
+  // And for the test files that start a real agent without saying so in their name.
+  {
+    name: "older-agent-files-shrink",
+    cmd: "node scripts/check-older-agent-files-shrink.ts",
+  },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },
   // Vale (ai-tells) over README.md and docs/: a file's error count may only go down.
@@ -312,7 +317,7 @@ const WRITERS = [
  */
 const UNIT = {
   name: "unit",
-  cmd: "npx vitest run --coverage --project unit --project integration --project runners",
+  cmd: "npx vitest run --coverage --project unit --project real-agent --project integration --project runners",
 };
 
 /** `--skip-unit` drops stage 4 and says so on the last line of the run. */

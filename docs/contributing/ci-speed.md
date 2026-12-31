@@ -58,7 +58,7 @@ Added on 2026-12-24 for [#1438](https://github.com/zernie/testbud/issues/1438): 
 
 Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`platform-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
 
-Added on 2026-12-30: the `sync` job in `.github/workflows/labels.yml`, which syncs `.github/labels.yml` to the repository's labels. It runs only when one of those two files changes (a dry run on a pull request, the real sync on a push to `main`), has no checkout or install, and measured 6 s on its first pull request run (one run). No required check waits on it; `timeout-minutes: 3` bounds it.
+Added on 2026-12-30: the `sync` job in `.github/workflows/labels.yml`, which syncs `.github/labels.yml` to the repository's labels. It runs only when one of those two files changes (a dry run on a pull request, the real sync on a push to `main`), has no checkout or install, and measured 6 s on its first pull request run (one run). No required check waits on it, and `timeout-minutes: 3` bounds it.
 
 | scenario  | runner       | run 51482763678 (2026-12-24) | run 51700939782 (2026-12-25) |
 | --------- | ------------ | ---------------------------: | ---------------------------: |

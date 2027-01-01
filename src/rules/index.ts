@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { delegationTrifecta } from "./delegation-trifecta.js";
 import { skillDescriptionBudget } from "./skill-description-budget.js";
 
 export { RULE_GROUPS, PRICES };
@@ -372,18 +373,7 @@ export const RULES = [
   skillAllowedToolsTypo,
   unreadSurface,
   pluginDirLayout,
-  defineRule({
-    id: "delegation-trifecta",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "No subagent can, with what it delegates to, read private data, take in outside content and send data out.",
-    detector: "delegationTrifectaIssues",
-    weights: "free",
-  }),
+  delegationTrifecta,
   hookBlockIneffective,
   hookMatcher,
   defineRule({

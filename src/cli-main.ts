@@ -497,7 +497,6 @@ import {
   readOsRelease,
 } from "./host/sandbox-availability.io.js";
 import { missingBeforeProbe } from "./core/sandbox-availability.js";
-import type { OsRelease } from "./core/sandbox-cure.js";
 import {
   buildRuleInventory,
   type RuleInventoryItem,
@@ -7174,6 +7173,13 @@ async function setup(args: string[], audience: Audience): Promise<void> {
   const chosen = harnessesForInit(await decide(harnessDecision(parsed)));
   const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
+  // The last question, still before the first write: leaving at any of them
+  // leaves the repository as it was.
+  const sandbox = plan.test
+    ? await decide(
+        sandboxInitStep({ release: readOsRelease(), probe: probeSandbox }),
+      )
+    : undefined;
 
   // Files actually written, accumulated for an honest commit hint.
   const written: string[] = [];
@@ -7195,10 +7201,10 @@ async function setup(args: string[], audience: Audience): Promise<void> {
   }
 
   // Test pillar — test the harness, and the sandbox its hook tests run in.
-  if (plan.test) {
+  if (sandbox !== undefined) {
     console.log("");
     written.push(...scaffoldPillar2());
-    await setupSandbox(decide, audience);
+    setupSandbox(sandbox, audience);
   }
 
   // The package step (#751): the hooks run from the installed package, so the
@@ -7289,21 +7295,16 @@ async function setup(args: string[], audience: Audience): Promise<void> {
 }
 
 /**
- * `init`'s sandbox step: one ready line, one question at a terminal that
- * installs the missing packages and re-probes, or the cure printed (headless,
- * or nothing `init` may run). It never changes `init`'s exit code.
+ * Carry out `init`'s sandbox step: one ready line, the packages a person agreed
+ * to and a re-probe, or the cure printed (headless, or nothing `init` may run).
+ * It never changes `init`'s exit code.
  */
-async function setupSandbox(
-  decide: (d: ReturnType<typeof sandboxInitStep>) => Promise<SandboxInitStep>,
-  audience: Audience,
-): Promise<void> {
-  const release = readOsRelease();
-  const step = await decide(sandboxInitStep({ release, probe: probeSandbox }));
-  const lines =
+function setupSandbox(step: SandboxInitStep, audience: Audience): void {
+  printIndented(
     step.kind === "install"
-      ? installSandbox(step.commands, release, audience)
-      : sandboxStepLines(step);
-  printIndented(lines);
+      ? installSandbox(step.commands, audience)
+      : sandboxStepLines(step),
+  );
 }
 
 function printIndented(lines: readonly string[]): void {
@@ -7320,14 +7321,16 @@ const sandboxStepLines = (
 /** Run the package commands a person agreed to, then re-probe and report. */
 function installSandbox(
   commands: readonly string[],
-  release: OsRelease,
   audience: Audience,
 ): readonly string[] {
   const failed = commands.find(
     (command) =>
       runInstallCommand(command, { stdout: "inherit", audience }) !== 0,
   );
-  const after = sandboxInitStep({ release, probe: probeSandbox }).unattended;
+  const after = sandboxInitStep({
+    release: readOsRelease(),
+    probe: probeSandbox,
+  }).unattended;
   return [
     ...(failed === undefined ? [] : [`✗ \`${failed}\` failed.`]),
     ...sandboxStepLines(after),
@@ -11461,7 +11464,7 @@ interface ExecutableSurfaces {
 /**
  * The ONE read-vs-run decision for a single-plugin `audit`. A plain `audit` is a
  * deterministic READ; the executing checks are opt-in via a single consent —
- * `decideExecute` resolves it (ask / skip). At a TTY we ASK on every run (bundled,
+ * `decideExecute` decides it. At a TTY we ASK on every run (bundled,
  * with a confinement + cost DISCLOSURE) and remember only a no in `.testbudrc.json`;
  * headless we stay a read (the `note` is the loud nudge, printed by the caller
  * AFTER the report). Never hangs an agent / CI run (`great-agent-flow`).
@@ -12113,20 +12116,21 @@ async function runVerb(argv: readonly string[]): Promise<void> {
   }
 
   const restArgs = args.slice(1).filter((a) => !a.startsWith("--"));
-  // Who is there, worked out once for the whole run.
-  const audience = audienceAtKeyboard(
-    (at) => isVerb(command) && mayAsk(command, args, at),
-  );
-  if (command === "migrate") {
-    await runMigrate(args, audience);
-    return;
-  }
   // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
   // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
   // Before the config is read: a typo in it would exit 2 here, which a harness
   // takes as a block, on every edit. A hook that needs the config reads it itself.
   if (command === "hook-runtime") {
     await handleHookRuntime(restArgs[0], restArgs.slice(1));
+    return;
+  }
+  // Who is there, worked out once for the whole run. A hook never gets
+  // here: its stdin is the event, and nothing else may touch it.
+  const audience = audienceAtKeyboard(
+    (at) => isVerb(command) && mayAsk(command, args, at),
+  );
+  if (command === "migrate") {
+    await runMigrate(args, audience);
     return;
   }
   const config = loadRunConfig(projectRoot, args);
@@ -12499,9 +12503,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           sandboxProbe: confined && sandboxCertain.length === 0,
         };
         // `decideExecute` is PURE and prompt-free, so the read-vs-run outcome can
-        // be known before anything prints. A `skip` (headless / `--json` / a
-        // remembered no) means the firing question is never asked, and an `ask`
-        // isn't resolved until after the read has printed, so the printed read
+        // be known before anything prints. It is settled only after the read has
+        // printed, so the printed read
         // always reports the `Evaluated` ring "not measured" rather than scoring
         // a 0 it never earned; a yes rebuilds the written report below.
         const staleYes = staleMeasureWarning(config.audit?.measure);

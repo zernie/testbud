@@ -224,6 +224,10 @@ describe("who is at the keyboard is known only to the root", () => {
     ["src/planted.ts", '"inherit"'],
     ["src/cli-main.ts", '["inherit", "pipe", "pipe"]'],
     ["src/host/planted.io.ts", "[0, 1, 2]"],
+    ["src/planted.ts", 'argv.length > 0 ? "ignore" : "inherit"'],
+    ["src/planted.ts", '"inherit" as const'],
+    ["src/planted.ts", '[process.stdin, "pipe", "pipe"]'],
+    ["src/planted.ts", '[argv.length > 0 ? "ignore" : "inherit", "pipe"]'],
   ])("refuses a literal keyboard in %s: %s", async (path, stdio) => {
     // Guards: a started program that waits for an answer nobody will give.
     expect(await fired(path, starts(stdio))).toEqual([
@@ -231,12 +235,13 @@ describe("who is at the keyboard is known only to the root", () => {
     ]);
   });
 
-  it.each(['["ignore", "inherit", "inherit"]', '"ignore"'])(
-    "allows %s",
-    async (stdio) => {
-      expect(await fired("src/planted.ts", starts(stdio))).toEqual([]);
-    },
-  );
+  it.each([
+    '["ignore", "inherit", "inherit"]',
+    '["pipe", argv.length > 0 ? "inherit" : "pipe", "pipe"]',
+    '"ignore"',
+  ])("allows %s", async (stdio) => {
+    expect(await fired("src/planted.ts", starts(stdio))).toEqual([]);
+  });
 });
 describe("local/one-git-door — one module starts git", () => {
   const STARTS =

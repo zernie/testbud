@@ -1,7 +1,7 @@
 /**
- * `audit`'s one harness question and its one write (#1025), driven through the
- * injected IO: who is asked, and that declining
- * or auditing another directory writes nothing (v1 R#1).
+ * `audit`'s one harness question (#1025): who is asked, and that declining or
+ * auditing another directory chooses nothing (v1 R#1). That the answer is
+ * remembered is checked at a terminal, in `unattended.test.ts`.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";

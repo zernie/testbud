@@ -675,10 +675,13 @@ const KEYBOARD_TO_A_CHILD =
   'This hands the keyboard to the program it starts, which may then ask with nobody there (#1712): use `stdinFor(audience)` (src/host/keyboard.io.ts), or "ignore" for stdin.';
 
 /** `stdio` that gives a started program this process's stdin. */
+const STDIO = 'Property:matches([key.name="stdio"], [key.value="stdio"])';
 const INHERITED_STDIN = [
-  'Property[key.name="stdio"][value.value="inherit"]',
-  'Property[key.name="stdio"] > ArrayExpression > Literal:first-child[value="inherit"]',
-  'Property[key.name="stdio"] > ArrayExpression > Literal:first-child[value=0]',
+  `${STDIO} > Literal[value="inherit"]`,
+  `${STDIO} > :not(ArrayExpression) Literal[value="inherit"]`,
+  `${STDIO} > ArrayExpression > Literal:first-child:matches([value="inherit"], [value=0])`,
+  `${STDIO} > ArrayExpression > :first-child Literal[value="inherit"]`,
+  `${STDIO} > ArrayExpression > MemberExpression:first-child[property.name="stdin"]`,
 ].map((selector) => ({ selector, message: KEYBOARD_TO_A_CHILD }));
 
 /**

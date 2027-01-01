@@ -20,7 +20,7 @@ import type { ShippedRule } from "../../dist/rules/index.js";
 import type { ScanReport } from "../../dist/scan-report.js";
 import { headline } from "../../dist/score-core.js";
 
-const base = {
+const policy = {
   id: "fixture",
   group: "structural",
   bucket: "structural-closed",
@@ -30,6 +30,8 @@ const base = {
   summary: "a fixture",
   detector: "fixture",
 } as const;
+const base = { ...policy, runs: "per-plugin" } as const;
+const silent = { ...base, findings: () => [] } as const;
 
 const at = {
   kind: "finding",
@@ -93,23 +95,23 @@ type Wide = WeightByKind<"broken" | "guess", "fence">;
 export const wide: Record<ChargedKind<Wide>, string> = { broken: "proven" };
 
 export const unknownPrice = defineRule({
-  ...base,
+  ...silent,
   weights: { broken: { price: "no-such-price" } },
   // @ts-expect-error -- the table has no such price.
 }) satisfies ShippedRule;
 
 // @ts-expect-error -- a rule says what it costs, or that it is free.
-export const unsaid: RuleSpec = { ...base };
+export const unsaid: RuleSpec = { ...silent };
 
 export const pricedInUngraded = defineRule({
-  ...base,
+  ...silent,
   group: "experimental",
   weights: { broken: { price: "fence" } },
   // @ts-expect-error -- a group that is never graded holds only free rules.
 }) satisfies ShippedRule;
 
 export const freeInUngraded = defineRule({
-  ...base,
+  ...silent,
   group: "experimental",
   weights: "free",
 }) satisfies ShippedRule;
@@ -128,3 +130,20 @@ export const scoresRaw = (
   // @ts-expect-error -- the ungraded findings must be dropped first.
   auditScore(shown),
 ];
+
+/** When a rule runs decides what it may read. */
+const readsItsOwn = defineRule({
+  ...policy,
+  runs: "once",
+  weights: "free",
+  findings: (repo) => repo.specs().map(({ path }) => ({ ...at, path })),
+});
+export const reads: ShippedRule = readsItsOwn;
+
+export const readsTooMuch = defineRule({
+  ...policy,
+  runs: "per-plugin",
+  weights: "free",
+  // @ts-expect-error -- one plugin's scan does not hold the repository.
+  findings: (scan) => scan.specs(),
+});

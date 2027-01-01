@@ -58,6 +58,7 @@ import { symbolRefs } from "./symbol-refs.js";
 import { mcpRefs } from "./mcp-refs.js";
 import { unmarkedRefs } from "./unmarked-refs.js";
 import { orphanDocs } from "./orphan-docs.js";
+import { docRefs } from "./doc-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -347,20 +348,7 @@ export const RULES = [
   }),
   hookBlockIneffective,
   hookMatcher,
-  defineRule({
-    id: "doc-refs",
-    // OFF for a measured reason, not a rollout one: 0 true positives over
-    // 2 582 markdown files — a fence in prose is a drawing of config.
-    group: "nudge",
-    bucket: "external-decidable",
-    surface: ["docs"],
-    defaultSeverity: "off",
-    cure: "edit",
-    summary:
-      "Builder calls quoted in markdown ```ts fences resolve for real (opt-in: a fence is usually a drawing of config, not config).",
-    detector: "findDocRefs",
-    weights: "free",
-  }),
+  docRefs,
   defineRule({
     id: "context-creep",
     group: "structural",

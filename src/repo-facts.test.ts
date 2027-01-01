@@ -1,7 +1,11 @@
 /** The facts of a repository, each read off a source made of literals. */
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import { frameAt } from "./core/frame.js";
+import { mapView } from "./core/map-view.js";
 import { excludeSet } from "./exclude.js";
 import { repoFacts } from "./repo-facts.js";
 import { repoSource } from "./testing/repo-source.test-support.js";
@@ -50,5 +54,50 @@ describe("loadedAfterLaunch", () => {
     expect(of({ harnesses })).toEqual([
       { harness: "third", files: [], cut: null },
     ]);
+  });
+});
+
+describe("each fact", () => {
+  const files = { "AGENTS.md": "text", "a/AGENTS.md.spec.ts": "source" };
+
+  it("is read when it is asked for, and once", () => {
+    const quotedCalls = vi.fn(repoSource().quotedCalls);
+    const facts = repoFacts(repoSource(files, { quotedCalls }));
+    expect(quotedCalls).not.toHaveBeenCalled();
+    expect(facts.quotedCalls()).toBe(facts.quotedCalls());
+    expect(quotedCalls).toHaveBeenCalledOnce();
+  });
+
+  it("is of the repository the source reads", () => {
+    const instructionFiles = ["AGENTS.md"];
+    const facts = repoFacts(repoSource(files, { instructionFiles }));
+    expect(facts.instructionFiles()).toMatchObject([{ text: "text" }]);
+    expect(facts.specs()).toMatchObject([{ path: "a/AGENTS.md.spec.ts" }]);
+    expect(facts.docs()).toEqual({ kind: "off" });
+    expect(facts.unparsedMcpConfigs()).toEqual([]);
+    expect(facts.untested({}).untested).toEqual([]);
+    expect(facts.alwaysLoaded({})).toEqual([]);
+  });
+});
+
+describe("scripts", () => {
+  const share = async (manifest: string) => {
+    const root = mkdtempSync(join(tmpdir(), "testbud-repo-facts-"));
+    try {
+      writeFileSync(join(root, "package.json"), manifest);
+      return await repoFacts(
+        repoSource({}, { view: mapView({}, root) }),
+      ).scripts();
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  };
+
+  it("is the share a spec names", async () => {
+    expect(await share('{"scripts":{"test":"true"}}')).toEqual({ percent: 0 });
+  });
+
+  it("says why the manifest was not read", async () => {
+    expect(await share("{")).toHaveProperty("unreadable");
   });
 });

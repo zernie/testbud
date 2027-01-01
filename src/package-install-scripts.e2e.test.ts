@@ -208,8 +208,8 @@ describe.skipIf(!online)("the packed tarball, installed with defaults", () => {
       assert.deepEqual(
         findings,
         [
-          '✗ CLAUDE.md:4 "missing" is not defined in app.py',
-          '✗ CLAUDE.md:6 "missing" is not defined in app.ts',
+          '✗ CLAUDE.md:4: "missing" is not defined in app.py',
+          '✗ CLAUDE.md:6: "missing" is not defined in app.ts',
         ],
         `${m.name}:\n${out}`,
       );

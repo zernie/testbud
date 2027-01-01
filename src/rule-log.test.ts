@@ -143,6 +143,12 @@ describe("what the log alone leaves out", () => {
     expect(findingsIn(log)).toHaveLength(3);
     const annotated = logLines(log, { github: true });
     expect(annotated.filter((l) => l.startsWith("::error"))).toHaveLength(3);
+    const quiet = {
+      ...rule,
+      printed: { atMost: 1, annotated: "never" },
+    } as const;
+    const lines = logLines(rulesLog([{ rule: quiet, said }]), { github: true });
+    expect(lines.filter((l) => l.startsWith("::"))).toEqual([]);
   });
 });
 

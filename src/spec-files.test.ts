@@ -37,6 +37,12 @@ describe("which specs there are", () => {
     expect([target, source()]).toEqual(["never/CLAUDE.md", "never compiled"]);
   });
 
+  it("gives a spec that cannot be read no text", () => {
+    const { view } = repoSource(FILES);
+    const blind = { ...view, read: () => ({ kind: "missing" }) as const };
+    expect(specAt(ROOT_SPEC, {}, { view: blind }).source()).toBe("");
+  });
+
   it("leaves out an installed package's and what the config excludes", () => {
     const excludes = excludeSet("/repo", ["never"]);
     expect(factsOf({}, { excludes }).files.map((f) => f.path)).toEqual([

@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { EnforceGate } from "./core/enforce-gate.js";
+import { frameAt } from "./core/frame.js";
 import { diskView } from "./host/disk-view.io.js";
 import { instructionTexts } from "./instruction-texts.js";
 import type { DeclaredMcp } from "./mcp-declared.js";
@@ -80,7 +81,7 @@ const read = (
   instructionTexts(
     {
       view: diskView(root),
-      instructionFiles: [path],
+      instructionFiles: [frameAt(root).repo(join(root, path))],
       owesSpec,
       linterRule: (name) =>
         GATES[name] ?? { kind: "unchecked", message: "not installed" },

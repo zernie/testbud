@@ -2901,14 +2901,18 @@ const linterRuleIn =
       root,
     );
 
+/** The files of a run from its root, however the command line spelled them. */
+const filesAsked = ({ files, frame }: LintInput): readonly RepoPath[] =>
+  files.map((file) => frame.repo(resolve(file)));
+
 /** The repository of a run, as its facts read it. */
 const repoSource = (run: LintInput): RepoSource => ({
   view: diskView(run.frame.root),
   harnesses: mapNonEmpty(run.harnesses, (h) => h.adapter),
   excludes: run.excludes,
   scope: run.frame.bundle(run.target).at,
-  named: run.named.length > 0 ? run.files : null,
-  instructionFiles: run.files.map((f) => run.frame.repo(resolve(f))),
+  named: run.named.length > 0 ? filesAsked(run) : null,
+  instructionFiles: filesAsked(run),
   owesSpec: specOwed(run),
   linterRule: linterRuleIn(run),
   folderFiles: (layout) => folderInstructionFiles(run.frame.root, layout),

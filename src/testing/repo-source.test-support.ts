@@ -2,12 +2,16 @@
 import { ADAPTERS, withoutRoots } from "../adapter-registry.js";
 import { mapNonEmpty } from "../core/harness-evidence.js";
 import { mapView } from "../core/map-view.js";
-import { frameAt } from "../core/frame.js";
+import { frameAt, type RepoPath } from "../core/frame.js";
 import { excludeSet } from "../exclude.js";
 import { discoveryLayouts } from "../repository-readers.js";
 import type { RepoSource } from "../repo-source.js";
 
 const ROOT = "/repo";
+
+/** A file of {@link repoSource}, from its root. */
+export const inRepo = (path: string): RepoPath =>
+  frameAt(ROOT).repo(`${ROOT}/${path}`);
 
 /** A session start at which nothing is loaded, and no baseline. */
 const nothingLoaded: RepoSource["loadedAtStart"] = {

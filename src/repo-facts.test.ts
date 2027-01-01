@@ -8,7 +8,7 @@ import { frameAt } from "./core/frame.js";
 import { mapView } from "./core/map-view.js";
 import { excludeSet } from "./exclude.js";
 import { repoFacts } from "./repo-facts.js";
-import { repoSource } from "./testing/repo-source.test-support.js";
+import { inRepo, repoSource } from "./testing/repo-source.test-support.js";
 import { thirdHarness } from "./third-harness.test-support.js";
 
 describe("loadedAfterLaunch", () => {
@@ -69,7 +69,7 @@ describe("each fact", () => {
   });
 
   it("is of the repository the source reads", () => {
-    const instructionFiles = ["AGENTS.md"];
+    const instructionFiles = [inRepo("AGENTS.md")];
     const facts = repoFacts(repoSource(files, { instructionFiles }));
     expect(facts.instructionFiles()).toMatchObject([{ text: "text" }]);
     expect(facts.specs()).toMatchObject([{ path: "a/AGENTS.md.spec.ts" }]);

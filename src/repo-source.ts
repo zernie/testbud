@@ -44,9 +44,9 @@ export interface RepoSource {
   /** The folder the run was pointed at; `.` is the whole repository. */
   readonly scope: RepoPath;
   /** The instruction files the run was asked about; null: every one. */
-  readonly named: readonly string[] | null;
-  /** The instruction files and skills the run checks, each from the root. */
-  readonly instructionFiles: readonly string[];
+  readonly named: readonly RepoPath[] | null;
+  /** The instruction files and skills the run checks. */
+  readonly instructionFiles: readonly RepoPath[];
   /** Whether a hand-written instruction file is one `init` writes a spec for. */
   readonly owesSpec: (path: string, text: string) => boolean;
   /** Whether a linter rule exists and is on, as the linter itself says it. */

@@ -8,6 +8,7 @@ import { posix } from "node:path";
 import { isNonNullish } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
+import type { RepoPath } from "./core/frame.js";
 import { withIgnored } from "./core/glob-ignore.js";
 import { specFileInStamp } from "./core/integrity-header.js";
 import { inOrder } from "./core/in-order.js";
@@ -51,7 +52,7 @@ function askedOnce<T>(
 /** The specs behind the named files: the one each file's stamp names, else the one beside it. */
 const specsBehind = (
   view: FileView,
-  named: readonly string[],
+  named: readonly RepoPath[],
 ): readonly string[] =>
   named.map(
     (file) => specFileInStamp(textIn(view, file) ?? "") ?? `${file}.spec.ts`,

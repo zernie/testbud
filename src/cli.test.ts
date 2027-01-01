@@ -113,7 +113,9 @@ const MARK_RULE = RULES.find((r) => r.detector === "parseInlineRules")?.id;
 
 /** The parts of a `lint --json` report these tests read. */
 const LintJson = z.object({
-  findings: z.array(z.object({ rule: z.string(), kind: z.string() })),
+  findings: z.array(
+    z.object({ rule: z.string(), kind: z.string(), message: z.string() }),
+  ),
   fatal: z.array(z.object({ message: z.string() })),
 });
 
@@ -518,12 +520,16 @@ export default instructionFile({
 });
 `,
       );
-      const { stdout } = await run(`lint ${HARNESS}`, dupDir);
-      // Should detect the two logger rules as near-duplicates
-      assert.ok(
-        stdout.includes("near-duplicate") || stdout.includes("duplicate"),
-        `Expected duplicate detection, got: ${stdout.slice(0, 500)}`,
-      );
+      writeFileSync(join(dupDir, "CLAUDE.md"), "# By hand\n");
+      // Guards: a file named in full or with `./` is the file the run checks.
+      for (const named of ["", "./CLAUDE.md", join(dupDir, "CLAUDE.md")]) {
+        const { stdout } = await run(`lint ${named} ${HARNESS} --json`, dupDir);
+        const { findings } = LintJson.parse(JSON.parse(stdout));
+        const pairs = findings.filter(({ message }) =>
+          message.includes("logger-over-console"),
+        );
+        assert.equal(pairs.length, 1, `${named}: ${stdout.slice(0, 500)}`);
+      }
     } finally {
       rmSync(dupDir, { recursive: true, force: true });
     }

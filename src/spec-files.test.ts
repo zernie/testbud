@@ -5,7 +5,7 @@ import { instructionFile } from "./core/spec.js";
 import { excludeSet } from "./exclude.js";
 import type { RepoSource } from "./repo-source.js";
 import { specFacts, type SpecRuns } from "./spec-files.js";
-import { repoSource } from "./testing/repo-source.test-support.js";
+import { inRepo, repoSource } from "./testing/repo-source.test-support.js";
 
 const FILES = {
   "CLAUDE.md": "# Rules\n",
@@ -52,7 +52,7 @@ describe("which specs there are", () => {
 
   it("knows the specs behind the files the run was asked about", () => {
     const askedBy = (named: readonly string[] | null) =>
-      factsOf({}, { named })
+      factsOf({}, { named: named?.map(inRepo) ?? null })
         .files.filter((f) => f.asked)
         .map((f) => f.path);
     expect(askedBy(null)).toHaveLength(2);

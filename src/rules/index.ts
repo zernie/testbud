@@ -56,6 +56,7 @@ import { subagentToolContract } from "./subagent-tool-contract.js";
 import { specRefs } from "./spec-refs.js";
 import { compileBudget } from "./compile-budget.js";
 import { duplicateRules } from "./duplicate-rules.js";
+import { requireInstructionsSpec } from "./require-instructions-spec.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -198,19 +199,7 @@ export const RULES = [
     weights: "free",
   }),
   duplicateRules,
-  defineRule({
-    id: "require-instructions-spec",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    // Off until a repo opts into specs (#766): `lint` checks the file a user
-    // hand-edits as it is. `testbud:recommended`, which `init` writes, gates it.
-    defaultSeverity: "off",
-    cure: { cli: "init" },
-    summary: "A .spec.ts exists behind each CLAUDE.md / AGENTS.md.",
-    detector: "spec-presence (cli)",
-    weights: "free",
-  }),
+  requireInstructionsSpec,
   defineRule({
     id: "require-skill-spec",
     // Off by default and curable only through `experimental_skill`, so it

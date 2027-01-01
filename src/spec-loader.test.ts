@@ -37,7 +37,7 @@ import {
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { RULE_GROUPS } from "./rules/index.js";
+import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // NB: `__dirname`, not `import.meta` — this package builds to CommonJS and tsc
@@ -300,6 +300,35 @@ describe("spec host", () => {
       );
     }
     for (const at of made) rmSync(at, { recursive: true, force: true });
+  });
+
+  it("counts the rules of every spec, however long the specs take together", () => {
+    const at = join(dir, "slow");
+    for (const name of ["one", "two", "three", "four"]) {
+      mkdirSync(join(at, name), { recursive: true });
+      writeFileSync(
+        join(at, name, "CLAUDE.md.spec.ts"),
+        `import { instructionFile, guidance } from "testbud/spec";\n` +
+          `await new Promise((done) => setTimeout(done, 1_000));\n` +
+          `export default instructionFile({ rules: { "be-kind": guidance("Be kind.") } });\n`,
+      );
+    }
+    // A rule that loads the specs first would answer for the count: all off.
+    writeFileSync(
+      join(at, ".testbudrc.json"),
+      declaringMd({
+        rules: Object.fromEntries(RULES.map(({ id }) => [id, false])),
+      }),
+    );
+    const { out } = run(
+      at,
+      { ...process.env, TESTBUD_SPEC_TIMEOUT_MS: "3500" },
+      "lint",
+    );
+    // Guards: one program runs the specs in turn, so asking for all at once
+    // spends the time limit of the last on the ones before it, and they vanish.
+    assert.match(out, /^4 guidance rule\(s\)/m, out);
+    rmSync(at, { recursive: true, force: true });
   });
 
   it("never advises `npm run build` when a spec fails to load", () => {

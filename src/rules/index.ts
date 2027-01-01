@@ -59,6 +59,7 @@ import { duplicateRules } from "./duplicate-rules.js";
 import { requireInstructionsSpec } from "./require-instructions-spec.js";
 import { requireSkillSpec } from "./require-skill-spec.js";
 import { deprecatedKeyFiles } from "./deprecated-key-files.js";
+import { contextCreep } from "./context-creep.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -353,19 +354,7 @@ export const RULES = [
     detector: "findDocRefs",
     weights: "free",
   }),
-  defineRule({
-    id: "context-creep",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction", "skill", "output-style"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "What the harness loads at session start (instructions with the selected output style, the skill listing) is within the harness's own limits, or no larger than the size .testbud/baseline.json accepted.",
-    detector: "checkAlwaysLoadedLimits",
-    options: contextCreepOptions,
-    weights: "free",
-  }),
+  { ...contextCreep, options: contextCreepOptions },
   contextTruncation,
   deprecatedKeyFiles,
 ] as const satisfies readonly ShippedRule[];

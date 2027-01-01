@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { untestedSubagent } from "./untested-subagent.js";
 import { untestedSkill } from "./untested-skill.js";
 import { handWrittenHook } from "./hand-written-hook.js";
 import { delegationTrifecta } from "./delegation-trifecta.js";
@@ -260,18 +261,7 @@ export const RULES = [
     weights: "free",
   }),
   untestedSkill,
-  defineRule({
-    id: "untested-subagent",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A subagent (agents/*.md) ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
+  untestedSubagent,
   defineRule({
     id: "untested-hook",
     group: "workflow",

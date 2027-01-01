@@ -113,14 +113,13 @@ describe("local/no-rule-ids — where an id may be spelled", () => {
 });
 
 describe("local/rule-own-file — a rule is defined in its own module", () => {
-  const FROM_CORE = 'import { defineRule as d } from "../core/rule.js";\n';
-  const define = (id: string): string =>
-    `${FROM_CORE}export const r = d({ id: "${id}" });\n`;
+  const define = (id: string, core = "../core"): string =>
+    `import { defineRule as d } from "${core}/rule.js";\nexport const r = d({ id: "${id}" });\n`;
   const OWN = define("planted");
   const REFUSED = expect.stringMatching(/^local\/rule-own-file/);
 
   it.each([
-    ["an app file", "src/planted.ts", OWN.replace("../", "./")],
+    ["an app file", "src/planted.ts", define("planted", "./core")],
     ["the domain", "src/core/planted.ts", OWN],
     ["an adapter", "src/adapters/codex/planted.ts", OWN],
     ["the group record", "src/rules/groups.ts", define("groups")],

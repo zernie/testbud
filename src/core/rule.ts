@@ -25,18 +25,21 @@
 import type { z } from "zod";
 import type { NonEmpty } from "./harness-evidence.js";
 import type { PriceTable } from "./price.js";
-import type { AnyFinding, Finding } from "./finding.js";
-import type { ScanInput } from "./scan-input.js";
+import type { AnyFinding, Answer } from "./finding.js";
+import type { EditedFile, RepoFacts, ScanInput } from "./scan-input.js";
 import type { Weights } from "./weight-by-kind.js";
 
 export type {
   AnyFinding,
+  Answer,
   Finding,
   FindingFix,
   FindingPlace,
 } from "./finding.js";
 export type {
   DocumentedCommands,
+  EditedFile,
+  RepoFacts,
   ScanInput,
   ToolNameIssue,
 } from "./scan-input.js";
@@ -105,13 +108,8 @@ export type RuleCure =
   | { readonly cli: "compile" | "init" }
   | { readonly export: string };
 
-/**
- * A lint rule, declared — the ESLint `meta` pattern, one module per rule.
- * Unmigrated rules are rows of this shape in `src/rules/index.ts` (no
- * `findings`); a migrated rule is `src/rules/<id>.ts` and declares how its
- * findings read.
- */
-export interface RuleSpec {
+/** What every rule declares: its policy, whatever it reads. */
+interface RulePolicy {
   /** The rule's id: its key in `.testbudrc.json#rules` and its doc's file name. */
   readonly id: string;
   /**
@@ -150,21 +148,45 @@ export interface RuleSpec {
    */
   readonly weights: Weights<string>;
   /**
-   * A migrated rule's findings, read off the scan (`ScanInput`) and phrased
-   * the way every surface prints them. `applyRules` calls it for a rule that is
-   * on; `lint` counts what it returns at each finding's own severity. A
-   * finding names its kind (`weighedAs`), and only the table of
-   * {@link weights} says what that costs.
+   * The rule tells the reader something testbud cannot judge: its findings are
+   * printed with `⚠` and never counted as a structural issue. `lint` is not
+   * affected, the rule's severity decides there.
    */
-  readonly findings?: (scan: ScanInput) => readonly Finding<string>[];
+  readonly advisory?: true;
+  /**
+   * How `lint` prints the findings, where that is not the heading `<id>:` and
+   * an annotation at the finding's file. Words only: what counts, and at which
+   * severity, is the same for every rule.
+   */
+  readonly printed?: {
+    readonly heading?: string;
+    /** `"no-file"`: the annotation stands at no file of the pull request. */
+    readonly annotated?: "no-file";
+  };
+}
+
+/** A harness capability a rule cannot do without. */
+export type RuleNeed = "subagents" | "shellHooks";
+
+/**
+ * A rule asked once per plugin of the run (the lint target, and each nested
+ * plugin), about what the harnesses load from it.
+ */
+interface PerPluginRule {
+  readonly runs: "per-plugin";
+  /**
+   * What the rule says of one plugin. Pure. A finding names its kind
+   * (`weighedAs`), and only the table of {@link RulePolicy.weights} says what
+   * that costs. `options` is what the rule's own schema parsed.
+   */
+  findings(scan: ScanInput, options: unknown): Answer<string>;
+  /**
+   * Where no harness of the run has it, `lint` says "n/a" and does not ask the
+   * rule. Absent: the rule is asked on every harness.
+   */
+  readonly needs?: RuleNeed;
   /** The one line for all its findings that are {@link Finding.inherited}. */
   readonly inherited?: (found: NonEmpty<AnyFinding>) => string;
-  /**
-   * For a rule not yet migrated to a module: the scan field its findings sit
-   * in, so `applyRules` can blank them when the rule is off. Only a field that
-   * is shown and never scored is declared (see `./apply-rules.ts`).
-   */
-  readonly legacy?: { readonly scanField: string };
   /**
    * The scan fields a report shows beside this rule's findings, cut to the
    * paths it fires at. Never for the grade, which reads findings alone.
@@ -174,12 +196,64 @@ export interface RuleSpec {
     firesAt: (path: string) => boolean,
   ) => Readonly<Partial<ScanInput>>;
   /**
-   * The rule tells the reader something testbud cannot judge: its findings are
-   * printed with `⚠` and never counted as a structural issue. `lint` is not
-   * affected, the rule's severity decides there.
+   * `audit` does not ask this rule: it still prints the same scan field its
+   * own way, and would say everything twice.
+   * TODO(#1755): let `audit` ask every rule, and drop this field.
    */
-  readonly advisory?: true;
+  readonly inAudit?: false;
 }
+
+/** A rule asked once per run, about the repository as a whole. */
+interface OnceRule {
+  readonly runs: "once";
+  /**
+   * What the rule says of the repository. It asks {@link RepoFacts} for what it
+   * reads, so a fact no rule asks for is never computed.
+   */
+  findings(
+    repo: RepoFacts,
+    options: unknown,
+  ): Answer<string> | Promise<Answer<string>>;
+}
+
+/** A rule asked when the agent edits a file (a hook), never by `lint`. */
+interface OnEditRule {
+  readonly runs: "on-edit";
+  findings(
+    edit: EditedFile,
+    options: unknown,
+  ): Answer<string> | Promise<Answer<string>>;
+}
+
+/**
+ * A rule not yet moved to its own module: policy only.
+ * TODO(#390): delete this variant when the last row of `src/rules/index.ts` moves.
+ */
+interface RuleRow {
+  readonly runs?: never;
+  readonly findings?: never;
+  /**
+   * The scan field its findings sit in, so `applyRules` can blank them when the
+   * rule is off. Only a field that is shown and never scored is declared (see
+   * `./apply-rules.ts`).
+   */
+  readonly legacy?: { readonly scanField: string };
+}
+
+/**
+ * A lint rule, declared — the ESLint `meta` pattern, one module per rule
+ * (`src/rules/<id>.ts`). WHEN it runs decides WHAT it may read: a rule asked
+ * once cannot read one plugin's scan, and a per-plugin rule cannot read the
+ * repository.
+ */
+export type RuleSpec = RulePolicy &
+  (PerPluginRule | OnceRule | OnEditRule | RuleRow);
+
+/** The rules asked at one moment. */
+export type RuleThatRuns<When extends NonNullable<RuleSpec["runs"]>> = Extract<
+  RuleSpec,
+  { readonly runs: When }
+>;
 
 /**
  * A rule GROUP — keyed by confidence, so membership says how far a rule may be
@@ -218,12 +292,33 @@ export type RuleGroups = Readonly<Record<string, RuleGroupSpec>>;
 /** The kinds a rule's table weighs; `never` for a free rule. */
 type DeclaredKind<W> = W extends string ? never : keyof W & string;
 
-/** What a rule may return: findings of the kinds it weighs, with no weight. */
-interface DeclaredFindings<S extends RuleSpec> {
-  readonly findings?: (
-    scan: ScanInput,
-  ) => readonly Finding<DeclaredKind<S["weights"]>>[];
+/** What the rule's own schema parses its options into. */
+type OptionsOf<S> = S extends { readonly options: z.ZodType<infer O> }
+  ? O
+  : undefined;
+
+/** What a rule asked at each moment reads. */
+interface Reads {
+  readonly "per-plugin": ScanInput;
+  readonly once: RepoFacts;
+  readonly "on-edit": EditedFile;
 }
+
+/** What a rule may return: findings of the kinds it weighs, with no weight. */
+type DeclaredFindings<S extends RuleSpec> = S extends {
+  readonly runs: infer When extends keyof Reads;
+}
+  ? {
+      readonly findings: (
+        reads: Reads[When],
+        options: OptionsOf<S>,
+      ) => When extends "per-plugin"
+        ? Answer<DeclaredKind<S["weights"]>>
+        :
+            | Answer<DeclaredKind<S["weights"]>>
+            | Promise<Answer<DeclaredKind<S["weights"]>>>;
+    }
+  : unknown;
 
 /**
  * Declare a rule, keeping its literal types (the id, the options schema) so the

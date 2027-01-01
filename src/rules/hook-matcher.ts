@@ -120,6 +120,8 @@ const findings = (scan: ScanInput): readonly Finding<Matcher["kind"]>[] =>
 
 export const hookMatcher = defineRule({
   id: "hook-matcher",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "nudge",
   bucket: "structural-closed",
   surface: ["hook"],

@@ -21,6 +21,7 @@ const findings = (scan: ScanInput): readonly Finding<"unread-folder">[] =>
 
 export const pluginDirLayout = defineRule({
   id: "plugin-dir-layout",
+  runs: "per-plugin",
   group: "nudge",
   bucket: "external-decidable",
   surface: ["plugin"],

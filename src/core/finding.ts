@@ -1,7 +1,9 @@
 /**
  * A FINDING: what one rule says about one file. The rules make them, and `lint`,
- * the grade, the recommendations and every report read them.
+ * the grade, the recommendations and every report read them. Beside it, the rest
+ * of what a rule may {@link Answer}.
  */
+import type { NonEmpty } from "./harness-evidence.js";
 import type { Held } from "./held.js";
 
 /**
@@ -63,6 +65,48 @@ export type Finding<K extends string = never> = Held<
         : { readonly weighedAs: K })
 >;
 
+/**
+ * What a rule says that is about no one file: the repository's weight, a share
+ * of it. Graded by the rule's own severity; no `overrides` entry reaches it.
+ */
+export interface RepositoryFinding {
+  readonly kind: "repository";
+  readonly message: string;
+  /** The harnesses it holds for; absent when it holds for every one of the run. */
+  readonly harnesses?: NonEmpty<string>;
+}
+
+/** A reference the run could not check: no pass and no failure, its own total. */
+export interface NotChecked {
+  readonly kind: "not-checked";
+  readonly path: string;
+  readonly line?: number;
+  /** What was not checked and why. */
+  readonly message: string;
+}
+
+/**
+ * A line of the log that is no finding, so no exit code and no total sees it:
+ * - `n/a`: the rule does not apply here, and says why;
+ * - `holds`: what was checked and is fine (`✓`);
+ * - `reminder`: a command to run, which `--summary` and `--json` carry too.
+ */
+export interface Remark {
+  readonly kind: "n/a" | "holds" | "reminder";
+  readonly message: string;
+}
+
+/**
+ * All a rule can say, as data. An empty list: it looked and found nothing. What
+ * it could not look at is an item of its own, so it never reads as a pass.
+ */
+export type Answer<K extends string = never> = readonly (
+  | Finding<K>
+  | RepositoryFinding
+  | NotChecked
+  | Remark
+)[];
+
 /** A finding of any rule with its weight, as `lint`, the grade and the reports read it. */
 export type AnyFinding = Held<
   Said & {
@@ -114,6 +158,24 @@ export function unsaidSubject(
   const isTheFile = `/${path}`.endsWith(`/${subject}`);
   return isQuoted || isTheFile ? [] : [subject];
 }
+
+/** Where a finding stands, as `path:line`. */
+const placeText = (at: {
+  readonly path: string;
+  readonly line?: number;
+}): string =>
+  at.line === undefined ? at.path : `${at.path}:${String(at.line)}`;
+
+/** Whether the sentence opens with its own file (`docs/CLAUDE.md is long`). */
+const opensWith = (sentence: string, path: string): boolean =>
+  [`${path}: `, `${path} `].some((open) => sentence.startsWith(open));
+
+/** `path:line: sentence`, or the sentence alone where it says its file first. */
+export const atPlace = (
+  at: { readonly path: string; readonly line?: number },
+  sentence: string,
+): string =>
+  opensWith(sentence, at.path) ? sentence : `${placeText(at)}: ${sentence}`;
 
 /** `subject: message`, or the message alone when it quotes the subject. */
 export const findingText = (f: AnyFinding): string =>

@@ -54,6 +54,7 @@ const inherited = (found: NonEmpty<AnyFinding>): string =>
 
 export const lethalTrifecta = defineRule({
   id: "lethal-trifecta",
+  runs: "per-plugin",
   group: "nudge",
   bucket: "structural-closed",
   surface: ["skill", "subagent"],

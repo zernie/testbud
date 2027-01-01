@@ -67,11 +67,15 @@ export const eachChargedKind = (rows: Rows) => (): void => {
 const kindsIn = (scan: ReturnType<typeof scanUnder>): readonly string[] =>
   unique(
     RULES.flatMap((rule: RuleSpec) =>
-      (rule.findings?.(scan) ?? []).flatMap(({ weighedAs = "" }) =>
-        rule.weights !== "free" && rule.weights[weighedAs]?.price !== undefined
-          ? [`${rule.id} ${weighedAs}`]
-          : [],
-      ),
+      rule.runs !== "per-plugin"
+        ? []
+        : rule.findings(scan, undefined).flatMap((f) => {
+            const kind = f.kind === "finding" ? (f.weighedAs ?? "") : "";
+            return rule.weights !== "free" &&
+              rule.weights[kind]?.price !== undefined
+              ? [`${rule.id} ${kind}`]
+              : [];
+          }),
     ),
   );
 

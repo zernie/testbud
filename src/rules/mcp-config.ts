@@ -25,6 +25,7 @@ const findings = (scan: ScanInput): readonly Finding<Kind>[] =>
 
 export const mcpConfig = defineRule({
   id: "mcp-config",
+  runs: "per-plugin",
   group: "structural",
   bucket: "structural-closed",
   surface: ["mcp"],

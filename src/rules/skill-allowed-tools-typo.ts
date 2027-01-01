@@ -37,6 +37,7 @@ function findings(scan: ScanInput): readonly Finding<"typo">[] {
 
 export const skillAllowedToolsTypo = defineRule({
   id: "skill-allowed-tools-typo",
+  runs: "per-plugin",
   group: "structural",
   bucket: "structural-closed",
   surface: ["skill"],

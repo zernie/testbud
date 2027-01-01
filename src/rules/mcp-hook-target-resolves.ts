@@ -28,6 +28,8 @@ const findings = (scan: ScanInput): readonly Finding<Kind>[] =>
 
 export const mcpHookTargetResolves = defineRule({
   id: "mcp-hook-target-resolves",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "structural",
   bucket: "external-decidable",
   surface: ["hook", "mcp"],

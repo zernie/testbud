@@ -37,6 +37,7 @@ export const ruleInput = (over: Partial<ScanInput> = {}): ScanInput => ({
   mcpHookIssues: [],
   frontmatterIssues: [],
   frontmatterValueIssues: [],
+  malformedFrontmatter: [],
   skillMetaIssues: [],
   pluginLayoutIssues: [],
   descriptionOverlaps: [],

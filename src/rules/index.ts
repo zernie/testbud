@@ -35,6 +35,7 @@ import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
 import { instructionCommandResolves } from "./instruction-command-resolves.js";
+import { frontmatterValid } from "./frontmatter-valid.js";
 import { hooksSwitchedOff } from "./hooks-switched-off.js";
 import { unreadSurface } from "./unread-surface.js";
 import { descriptionOverlap } from "./description-overlap.js";
@@ -371,19 +372,7 @@ export const RULES = [
     options: compileBudgetThresholds,
     weights: "free",
   }),
-  defineRule({
-    id: "frontmatter-valid",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["skill", "subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A --- block parses as YAML (js-yaml is stricter than some loaders).",
-    detector: "malformedFrontmatterFor",
-    upstreamPrevention: "the spec compiler emits valid frontmatter",
-    weights: "free",
-  }),
+  frontmatterValid,
   mcpHookTargetResolves,
   lethalTrifecta,
   skillResourceResolves,

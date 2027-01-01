@@ -26,6 +26,8 @@ const findings = (scan: ScanInput): readonly Finding<"unknown-event">[] =>
 
 export const hookEvents = defineRule({
   id: "hook-events",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "structural",
   bucket: "structural-closed",
   surface: ["hook"],

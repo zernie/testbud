@@ -75,6 +75,7 @@ function recommended(
 
 export const skillFrontmatter = defineRule({
   id: "skill-frontmatter",
+  runs: "per-plugin",
   group: "nudge",
   bucket: "structural-closed",
   surface: ["skill"],

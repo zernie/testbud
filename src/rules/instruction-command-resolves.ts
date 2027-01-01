@@ -59,6 +59,7 @@ function findings(scan: ScanInput): readonly Finding[] {
 
 export const instructionCommandResolves = defineRule({
   id: "instruction-command-resolves",
+  runs: "per-plugin",
   group: "experimental",
   bucket: "external-decidable",
   surface: ["instruction", "skill", "subagent"],

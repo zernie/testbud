@@ -110,6 +110,7 @@ const findings = (scan: ScanInput): readonly Finding[] =>
 
 export const unreadSurface = defineRule({
   id: "unread-surface",
+  runs: "per-plugin",
   group: "nudge",
   bucket: "external-decidable",
   surface: ["skill", "subagent"],

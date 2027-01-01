@@ -91,6 +91,8 @@ const findings = (scan: ScanInput): readonly Finding<Verdict>[] =>
 
 export const subagentToolContract = defineRule({
   id: "subagent-tool-contract",
+  runs: "per-plugin",
+  needs: "subagents",
   group: "structural",
   bucket: "structural-closed",
   surface: ["subagent"],

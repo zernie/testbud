@@ -136,6 +136,7 @@ const findings = (scan: ScanInput): readonly Said[] =>
 
 export const instructionImportResolves = defineRule({
   id: "instruction-import-resolves",
+  runs: "per-plugin",
   group: "structural",
   bucket: "external-decidable",
   surface: ["instruction"],

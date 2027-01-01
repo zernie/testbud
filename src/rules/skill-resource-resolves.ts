@@ -45,6 +45,7 @@ function findings(scan: ScanInput): readonly Finding[] {
 
 export const skillResourceResolves = defineRule({
   id: "skill-resource-resolves",
+  runs: "per-plugin",
   group: "experimental",
   bucket: "external-decidable",
   surface: ["skill"],

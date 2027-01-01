@@ -25,6 +25,7 @@ const findings = (scan: ScanInput): readonly Finding[] =>
 
 export const descriptionOverlap = defineRule({
   id: "description-overlap",
+  runs: "per-plugin",
   group: "experimental",
   bucket: "heuristic-behavioral",
   surface: ["skill"],

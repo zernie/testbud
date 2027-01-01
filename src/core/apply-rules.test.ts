@@ -82,6 +82,7 @@ const ungraded = defineRule({
   id: "fixture-ungraded",
   group: "shown",
   weights: "free",
+  runs: "per-plugin",
   findings: (scan: ScanInput) => scan.skills.map(found),
 });
 const priced = defineRule({
@@ -89,6 +90,7 @@ const priced = defineRule({
   id: "fixture-priced",
   group: "graded",
   weights: { broken: { price: "cheap" }, fine: ADVICE },
+  runs: "per-plugin",
   findings: (scan: ScanInput) =>
     scan.skills.map((s) => ({ ...found(s), weighedAs: "broken" as const })),
   shown: (scan: ScanInput, firesAt: (path: string) => boolean) => ({
@@ -238,6 +240,7 @@ describe("findingsOf — the one place a finding is weighed", () => {
   const reporting = (weighedAs: string) => ({
     id: "fixture-weighed",
     weights,
+    runs: "per-plugin",
     findings: (scan: ScanInput) =>
       scan.skills.map((s) => ({ ...found(s), weighedAs })),
   });
@@ -269,6 +272,7 @@ describe("applyRules — a lazy detector", () => {
     id: "fixture-lazy",
     group: "shown",
     weights: "free",
+    runs: "per-plugin",
     findings: (scan: ScanInput) =>
       scan.deadReferences().map((d) => ({
         kind: "finding" as const,

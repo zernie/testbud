@@ -20,6 +20,8 @@ const findings = (scan: ScanInput): readonly Finding<"typo">[] =>
 
 export const disallowedToolsContract = defineRule({
   id: "disallowed-tools-contract",
+  runs: "per-plugin",
+  needs: "subagents",
   group: "structural",
   bucket: "structural-closed",
   surface: ["subagent"],

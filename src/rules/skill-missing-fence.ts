@@ -38,6 +38,7 @@ function found(skill: ScanInput["skills"][number]): readonly Said[] {
 
 export const skillMissingFence = defineRule({
   id: "skill-missing-fence",
+  runs: "per-plugin",
   group: "nudge",
   bucket: "structural-closed",
   surface: ["skill"],

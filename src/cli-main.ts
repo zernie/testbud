@@ -102,10 +102,10 @@ import { TestbudConfigError, configFor } from "./core/config-schema.js";
 import {
   initPolicyOf,
   type AnyFinding,
-  type RuleSpec,
-  type RuleSurface,
+  type RuleNeed,
+  type RuleThatRuns,
 } from "./core/rule.js";
-import { findingText } from "./core/finding.js";
+import { atPlace, findingText } from "./core/finding.js";
 import {
   applyRules,
   findingsOf,
@@ -2322,7 +2322,6 @@ interface LintCounts {
   ruleModuleErrors: number;
   handWrittenHookErrors: number;
   descriptionBudgetErrors: number;
-  frontmatterValidErrors: number;
   delegationTrifectaErrors: number;
   contextCreepIssues: number;
   contextCreepErrors: number;
@@ -2703,7 +2702,6 @@ function lintEndReason(report: LintReport): RunEndReason {
     report.ruleModuleErrors > 0 ||
     report.handWrittenHookErrors > 0 ||
     report.descriptionBudgetErrors > 0 ||
-    report.frontmatterValidErrors > 0 ||
     report.delegationTrifectaErrors > 0 ||
     report.contextCreepErrors > 0 ||
     report.onDemandErrors > 0 ||
@@ -4148,10 +4146,6 @@ async function lintChecks(
   // precision). Generous 500-char budget; warn-tier, never gates.
   const descriptionBudget = overBundles(checkDescriptionBudget, checks);
 
-  // 7f. Frontmatter-valid — a `---` block that isn't valid YAML (warn; js-yaml is
-  // stricter than some loaders, so verify before enforcing).
-  const frontmatterValid = overBundles(checkFrontmatterValid, checks);
-
   // 7g. Delegation-trifecta — a lethal trifecta that emerges across a delegation
   // edge (a subagent's own ∪ delegated-to capability) though no single unit trips it.
   const delegationTrifecta = overBundles(checkDelegationTrifecta, checks);
@@ -4372,7 +4366,6 @@ async function lintChecks(
     ruleModuleErrors: ruleModules.errors,
     handWrittenHookErrors: handWrittenHooks.errors,
     descriptionBudgetErrors: descriptionBudget.errors,
-    frontmatterValidErrors: frontmatterValid.errors,
     delegationTrifectaErrors: delegationTrifecta.errors,
     contextCreepIssues: contextCreep.issues,
     contextCreepErrors: contextCreep.errors,
@@ -8368,41 +8361,6 @@ function checkCompiledUnitIntegrity(
 }
 
 /**
- * Apply the `frontmatter-valid` rule: a skill/agent `---` block that EXISTS but
- * isn't valid YAML — fields may not parse as intended. Reuses `scanPlugin`'s
- * `malformedFrontmatter`, which says per file whether the harness drops the
- * block or reads it anyway (#1108, see docs/rules/frontmatter-valid.md): WARN
- * by default, and a block the harness reads stays a warning at any setting.
- */
-function checkFrontmatterValid(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("frontmatter-valid")) return { issues: 0, errors: 0 };
-  const raw = ctx.scan().malformedFrontmatter;
-  // A block the harness reads anyway (#1108) trips only other tools: it stays a
-  // warning even where the rule is set to error.
-  const found = graded(ctx.rules, "frontmatter-valid", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  ).map((f) =>
-    f.kind === "loaded-lenient" ? { ...f, sev: "warn" as const } : f,
-  );
-  if (found.length > 0 && !silent)
-    console.log("\nFrontmatter-validity check:\n");
-  for (const issue of found) {
-    markOf(issue).emit(ctx.label(issue.message), { silent });
-    if (!silent)
-      ctx.annotate(
-        markOf(issue).level,
-        markOf(issue).note(issue.message),
-        ctx.bundle.scanned(issue.path),
-      );
-  }
-  return tally(found);
-}
-
-/**
  * Apply the `skill-description-budget` rule: a model-invocable skill whose
  * description is so long the trigger signal is buried — the selector weighs the
  * opening most, so a bloated description hurts recall + precision. A
@@ -8431,22 +8389,17 @@ function checkDescriptionBudget(ctx: BundleCheck): {
 }
 
 /** A rule of the set that is a module: it reports its own findings. */
-type RuleModule = Extract<
-  (typeof RULES)[number],
-  { readonly findings: unknown }
->;
+type RuleModule = RuleThatRuns<"per-plugin"> & { readonly id: RuleId };
 
 /** The rules of the set that are modules. */
-const RULE_MODULES: readonly RuleModule[] = RULES.filter(
-  (r): r is RuleModule => "findings" in r,
+const RULE_MODULES: readonly RuleModule[] = RULES.flatMap((r) =>
+  "runs" in r ? [r] : [],
 );
 
-/** The harness capability a surface needs, and how a line names it. */
-const NEEDS: Partial<
-  Record<RuleSurface, { has: "subagents" | "shellHooks"; words: string }>
-> = {
-  subagent: { has: "subagents", words: "subagents" },
-  hook: { has: "shellHooks", words: "shell hooks" },
+/** How a line names the harness capability a rule needs. */
+const NEEDS: Readonly<Record<RuleNeed, string>> = {
+  subagents: "subagents",
+  shellHooks: "shell hooks",
 };
 
 /**
@@ -8474,9 +8427,9 @@ function ruleFindings(
   ctx: BundleCheck,
   rule: RuleModule,
 ): readonly { readonly sev: "warn" | "error" }[] {
-  const needs = NEEDS[rule.surface[0]];
-  if (needs !== undefined && !anyHas(ctx, needs.has)) {
-    reportNotApplicable(ctx, rule.id, needs.words);
+  const { needs } = rule;
+  if (needs !== undefined && !anyHas(ctx, needs)) {
+    reportNotApplicable(ctx, rule.id, NEEDS[needs]);
     return [];
   }
   const found = graded<AnyFinding>(
@@ -8485,7 +8438,8 @@ function ruleFindings(
     findingsOf(rule, ctx.scan()),
     (f) => ctx.bundle.scanned(f.path),
   ).map(underCeiling);
-  if (found.length > 0 && !ctx.silent) console.log(`\n${rule.id}:\n`);
+  if (found.length > 0 && !ctx.silent)
+    console.log(`\n${rule.printed?.heading ?? rule.id}:\n`);
   const [inherited, own] = partition(found, (f) => f.inherited !== undefined);
   return [
     ...reportInherited(ctx, rule, inherited),
@@ -8500,7 +8454,7 @@ function ruleFindings(
  */
 function reportInherited(
   ctx: BundleCheck,
-  rule: RuleSpec & { readonly id: RuleId },
+  rule: RuleModule,
   found: readonly Graded<AnyFinding>[],
 ): readonly Verdict[] {
   if (rule.inherited === undefined || !hasAtLeast(found, 1)) return [];
@@ -8518,10 +8472,10 @@ function reportInherited(
 
 /** `path:line: subject: message`, and the other files that explain it. */
 function findingLine(ctx: BundleCheck, f: AnyFinding): string {
-  const at = f.line === undefined ? "" : `:${String(f.line)}`;
   const related = (f.related ?? []).map((r) => ctx.bundle.scanned(r.path));
   const also = related.length === 0 ? "" : ` (see also ${related.join(", ")})`;
-  return `${ctx.bundle.scanned(f.path)}${at}: ${findingText(f)}${also}`;
+  const place = { ...f, path: ctx.bundle.scanned(f.path) };
+  return `${atPlace(place, findingText(f))}${also}`;
 }
 
 /**

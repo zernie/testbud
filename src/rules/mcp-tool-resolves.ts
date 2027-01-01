@@ -26,6 +26,8 @@ const findings = (scan: ScanInput): readonly Finding[] =>
 
 export const mcpToolResolves = defineRule({
   id: "mcp-tool-resolves",
+  runs: "per-plugin",
+  needs: "subagents",
   group: "nudge",
   bucket: "heuristic-behavioral",
   surface: ["subagent", "mcp"],

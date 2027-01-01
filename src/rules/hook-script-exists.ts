@@ -75,6 +75,8 @@ const findings = (scan: ScanInput): readonly Said[] => [
 
 export const hookScriptExists = defineRule({
   id: "hook-script-exists",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "structural",
   bucket: "external-decidable",
   surface: ["hook"],

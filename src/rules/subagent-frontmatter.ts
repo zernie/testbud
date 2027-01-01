@@ -95,6 +95,8 @@ const findings = (scan: ScanInput): readonly Said[] => [
 
 export const subagentFrontmatter = defineRule({
   id: "subagent-frontmatter",
+  runs: "per-plugin",
+  needs: "subagents",
   group: "structural",
   bucket: "structural-closed",
   surface: ["subagent"],

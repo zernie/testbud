@@ -27,6 +27,8 @@ const findings = ({ declaredHooks }: ScanInput): readonly Finding[] =>
 
 export const hooksSwitchedOff = defineRule({
   id: "hooks-switched-off",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "experimental",
   bucket: "external-decidable",
   surface: ["hook"],

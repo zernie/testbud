@@ -45,6 +45,8 @@ const findings = (scan: ScanInput): readonly Finding<Hook["kind"]>[] =>
 
 export const hookBlockIneffective = defineRule({
   id: "hook-block-ineffective",
+  runs: "per-plugin",
+  needs: "shellHooks",
   group: "nudge",
   bucket: "structural-closed",
   surface: ["hook"],

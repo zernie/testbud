@@ -79,7 +79,7 @@ describe("a rule's section of the log", () => {
     ).toEqual([
       "\nOwn words:\n",
       "  ⚠ [fixture] a.md: it: is wrong",
-      "::warning::[fixture] it: is wrong",
+      "::warning::[sub] [fixture] it: is wrong",
     ]);
   });
 
@@ -209,5 +209,12 @@ describe("several rules under one heading", () => {
       "  ⚠ [other] b.md: it: is wrong",
       "  ℹ shared",
     ]);
+  });
+
+  it("keeps two findings that read the same", () => {
+    // Guards: a printer that hides a finding, and the exit code with it.
+    const twin: GradedItem = { kind: "repository", sev: "error", message: "m" };
+    const log = rulesLog([{ rule, said: [twin, twin] }]);
+    expect(findingsIn(log)).toHaveLength(2);
   });
 });

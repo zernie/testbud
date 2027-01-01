@@ -99,10 +99,15 @@ const entry = <Id extends string>(
   annotations,
 });
 
+/** What GitHub shows of a finding; the plugin is named where no file is. */
+const noticeOf = (rule: RuleSpec, words: string, label: Label): string =>
+  rule.printed?.annotated === "no-file" ? label(words) : words;
+
 /** A finding in a file. */
 function findingEntry<Id extends string>(
   rule: RuleOf<Id>,
   { found, sev }: Item<"finding">,
+  label: Label,
 ): LogEntry<Id> {
   const level = kindOfSeverity(sev);
   const { harnesses } = found;
@@ -113,7 +118,7 @@ function findingEntry<Id extends string>(
       { kind: level, message: findingLine(found), harnesses },
       annotated(rule, {
         level,
-        message: `${tag}${findingText(found)}`,
+        message: noticeOf(rule, `${tag}${findingText(found)}`, label),
         ...placeOf(rule, found),
       }),
     ),
@@ -168,7 +173,7 @@ function entryOf<Id extends string>(
 ): LogEntry<Id> {
   switch (item.kind) {
     case "finding":
-      return findingEntry(rule, item);
+      return findingEntry(rule, item, label);
     case "note":
       return noteEntry(rule, item);
     case "repository":
@@ -204,13 +209,17 @@ interface SaidBy<Id extends string> {
 const isFinding = ({ item }: SaidBy<string>): boolean =>
   item.kind === "finding" || item.kind === "note";
 
-/** One heading's items; what several rules say word for word, where the last one does. */
+/** Words of the log: no exit code and no total sees them. */
+const isWords = ({ item }: SaidBy<string>): boolean =>
+  Object.hasOwn(MARKS, item.kind);
+
+/** One heading's items; the words several rules share, where the last one says them. */
 const saidOnce = <Id extends string>(
   said: readonly SaidBy<Id>[],
 ): readonly SaidBy<Id>[] =>
   said.filter(
     (one, i) =>
-      isFinding(one) ||
+      !isWords(one) ||
       !said.slice(i + 1).some(({ item }) => isDeepEqual(item, one.item)),
   );
 

@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { skillDescriptionBudget } from "./skill-description-budget.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -342,18 +343,7 @@ export const RULES = [
   }),
   disallowedToolsContract,
   descriptionOverlap,
-  defineRule({
-    id: "skill-description-budget",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A model-invocable skill's description isn't so long the trigger is buried.",
-    detector: "findDescriptionBudgetIssues",
-    weights: "free",
-  }),
+  skillDescriptionBudget,
   defineRule({
     id: "compile-budget",
     group: "structural",

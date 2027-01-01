@@ -14,6 +14,7 @@ import {
 } from "./always-loaded-lint.js";
 import { BASELINE_FILE, storeOf } from "./core/baseline-store.js";
 import { mapNonEmpty } from "./core/harness-evidence.js";
+import { findingsIn, refusalLines, remindersIn } from "./lint-findings.js";
 import { mapView } from "./core/map-view.js";
 import { withoutRoots } from "./harness-selection.js";
 import { THREE } from "./third-harness.test-support.js";
@@ -45,26 +46,34 @@ function memory(): BaselineFiles {
   };
 }
 
-/** One run of the check for these harnesses, and what it annotated. */
-function creep(files: BaselineFiles, harnesses = three, update = false) {
-  const said: string[] = [];
-  const result = checkContextCreep({
+/** One run of the check for these harnesses: its findings, and what it asks to run. */
+function creep(
+  files: BaselineFiles,
+  harnesses = three,
+  { update = false, max }: { update?: boolean; max?: number } = {},
+) {
+  const log = checkContextCreep({
     ruleId: RULE,
     files,
     scope: ".",
     severity: "error",
     update,
-    silent: true,
     limits: { instructions: 5 },
+    max,
     measure: () =>
       measuredPerHarness(() => mapView(REPO, "/r"), harnesses, [
         { at: ".", abs: "/r" },
       ]),
-    annotate: (level, message) => {
-      if (level === "error") said.push(message);
-    },
   });
-  return { ...result, said };
+  return {
+    found: findingsIn(log),
+    said: log
+      .flatMap((e) => e.annotations ?? [])
+      .filter((a) => a.level === "error")
+      .map((a) => a.message),
+    notes: remindersIn(log),
+    refused: refusalLines(log),
+  };
 }
 
 /** Whose numbers the store holds for the root bundle. */
@@ -77,22 +86,32 @@ function recordedFor(files: BaselineFiles): readonly string[] {
 
 describe("a baseline of several harnesses", () => {
   it("with no store at all the run only says how to record one", () => {
-    const { errors, notes } = creep(memory());
-    expect({ errors, notes: notes.length }).toEqual({ errors: 0, notes: 1 });
+    const { found, notes } = creep(memory());
+    expect(found).toEqual([]);
+    expect(notes).toHaveLength(1);
   });
 
   it("recording holds a number for each, and then nothing is over", () => {
     const files = memory();
-    creep(files, three, true);
+    creep(files, three, { update: true });
     expect(recordedFor(files)).toEqual(sorted(NAMES));
-    expect(creep(files).errors).toBe(0);
+    expect(creep(files).found).toEqual([]);
+  });
+
+  it("refuses to record what is over the ceiling, on stderr and as an error", () => {
+    const files = memory();
+    const { found, refused } = creep(files, three, { update: true, max: 1 });
+    expect(found.every((f) => f.kind === "error")).toBe(true);
+    expect(refused).toHaveLength(THREE.length);
+    // Guards: a refused run must leave the store as it was.
+    expect(files.read(BASELINE_FILE)).toBeUndefined();
   });
 
   it.each(THREE.map((a) => ({ name: a.name, a })))(
     "recorded for $name alone: the others are findings, not notes",
     ({ name, a }) => {
       const files = memory();
-      creep(files, [withoutRoots(a)], true);
+      creep(files, [withoutRoots(a)], { update: true });
       expect(recordedFor(files)).toEqual([name]);
       // Guards: a harness declared later is never weighed, and nothing says so.
       const { said } = creep(files);
@@ -106,8 +125,8 @@ describe("a baseline of several harnesses", () => {
 
   it("a run for one harness leaves the numbers of the rest", () => {
     const files = memory();
-    creep(files, three, true);
-    creep(files, [withoutRoots(THREE[0])], true);
+    creep(files, three, { update: true });
+    creep(files, [withoutRoots(THREE[0])], { update: true });
     expect(recordedFor(files)).toEqual(sorted(NAMES));
     expect(files.read(BASELINE_FILE)).toBeDefined();
   });

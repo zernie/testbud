@@ -8,7 +8,7 @@
  * no recorded size may accept such a file. That is the difference from
  * `context-creep`, whose findings are about weight and can be baselined.
  */
-import { emitFinding } from "./lint-findings.js";
+import { kindOfSeverity, plain, type LogEntry } from "./lint-findings.js";
 import { onDemandRemedy } from "./core/instruction-remedies.js";
 import {
   formatOnDemandOver,
@@ -23,25 +23,17 @@ export interface HarnessOnDemand {
 }
 
 /** What {@link checkOnDemandLimit} takes. */
-export interface OnDemandLimitOptions {
+export interface OnDemandLimitOptions<R extends string = string> {
   /** The rule's id, printed on every finding so the reader knows what to configure. */
-  readonly ruleId: string;
+  readonly ruleId: R;
   /** The rule's severity for a file at `path`, with `overrides` applied. */
   readonly severityAt: (path: string) => RuleSeverity;
   /** Whether the rule is on anywhere (in `rules` or some override). */
   readonly mayFire: boolean;
   /** The scanned bundle (`.` = the whole repository); files outside it are not reported. */
   readonly scope: string;
-  readonly silent: boolean;
   /** Every harness that reads the repository; called only when the rule is on. */
   readonly measure: () => readonly HarnessOnDemand[];
-  readonly annotate: (level: "error" | "warning", message: string) => void;
-}
-
-/** The counts `lint` sums. */
-export interface OnDemandLimitResult {
-  readonly issues: number;
-  readonly errors: number;
 }
 
 const HEADER = "Context truncation (files loaded after launch):";
@@ -76,14 +68,9 @@ export function onDemandLimitFindings(
     }));
 }
 
-const NONE: OnDemandLimitResult = { issues: 0, errors: 0 };
-
 /** Loud, never a silent pass: the harness may cut, testbud does not know where. */
-function printNotApplicable(harness: string): void {
-  console.log(
-    `\n${HEADER}\n\n  – n/a — ${harness} has no modelled per-file cut`,
-  );
-}
+const notApplicable = (harness: string): LogEntry<never> =>
+  plain(`\n${HEADER}\n\n  – n/a — ${harness} has no modelled per-file cut`);
 
 /** The findings of one harness; named on each line when several are checked. */
 function findingsOf(
@@ -100,61 +87,42 @@ function findingsOf(
   }));
 }
 
-/** A finding at the severity its own path resolves to. */
-interface Graded extends Owned {
-  readonly isError: boolean;
-}
-
-/** Each finding at its path's severity; a path where the rule is off drops out. */
-function graded(
-  findings: readonly Owned[],
-  severityAt: (path: string) => RuleSeverity,
-): readonly Graded[] {
-  return findings.flatMap((f) => {
-    const severity = severityAt(f.path);
-    return severity ? [{ ...f, isError: severity === "error" }] : [];
-  });
-}
-
-/** Print, annotate and count the graded findings. */
-function report(
-  found: readonly Graded[],
-  opts: OnDemandLimitOptions,
-): OnDemandLimitResult {
-  if (found.length === 0) return NONE;
-  if (!opts.silent) console.log(`\n${HEADER}\n`);
-  found.forEach((f) => {
-    emitFinding(
-      {
-        rule: opts.ruleId,
-        kind: f.isError ? "error" : "warning",
+/** One file's line and annotation; nothing where the rule is off. */
+function entriesOf<R extends string>(
+  { ruleId, severityAt }: OnDemandLimitOptions<R>,
+  f: Owned,
+): readonly LogEntry<R>[] {
+  const sev = severityAt(f.path);
+  if (sev === false) return [];
+  const level = kindOfSeverity(sev);
+  return [
+    {
+      kind: "finding",
+      finding: {
+        rule: ruleId,
+        kind: level,
         message: f.line,
+        count: 1,
         harnesses: [f.harness],
       },
-      { silent: opts.silent },
-    );
-  });
-  found.forEach((f) => {
-    opts.annotate(f.isError ? "error" : "warning", f.line);
-  });
-  return {
-    issues: found.length,
-    errors: found.filter((f) => f.isError).length,
-  };
+      annotations: [{ level, message: f.line }],
+    },
+  ];
 }
 
-/** Run the rule for `lint`: measure, grade each file by its path, print, count. */
-export function checkOnDemandLimit(
-  opts: OnDemandLimitOptions,
-): OnDemandLimitResult {
-  if (!opts.mayFire) return NONE;
+/** What the rule says for `lint`: each file over a cut, graded by its path. */
+export function checkOnDemandLimit<R extends string>(
+  opts: OnDemandLimitOptions<R>,
+): readonly LogEntry<R>[] {
+  if (!opts.mayFire) return [];
   const measured = opts.measure();
   const unmodelled = measured.filter((m) => m.check.kind === "not-modelled");
-  if (!opts.silent)
-    unmodelled.forEach((m) => {
-      printNotApplicable(m.harness);
-    });
   const several = measured.length - unmodelled.length > 1;
-  const found = measured.flatMap((m) => findingsOf(m, opts, several));
-  return report(graded(found, opts.severityAt), opts);
+  const said = measured
+    .flatMap((m) => findingsOf(m, opts, several))
+    .flatMap((f) => entriesOf(opts, f));
+  return [
+    ...unmodelled.map((m) => notApplicable(m.harness)),
+    ...(said.length === 0 ? [] : [plain(`\n${HEADER}\n`), ...said]),
+  ];
 }

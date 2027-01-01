@@ -26,7 +26,13 @@ import type {
   HarnessBundles,
   MeasuredBundle,
 } from "./always-loaded-measure.js";
-import { markFor, recordFinding } from "./lint-findings.js";
+import {
+  kindOfSeverity,
+  plain,
+  type Annotation,
+  type LogEntry,
+  type PrintedFinding,
+} from "./lint-findings.js";
 import { pluralizeLabel } from "./score-core.js";
 import * as Result from "effect/Result";
 
@@ -465,31 +471,17 @@ const onDiskAs = (store: Readonly<BaselineStore> | undefined): StoreOnDisk =>
     : { kind: "read", result: Result.succeed(store) };
 
 /** The options {@link checkContextCreep} takes. */
-export interface ContextCreepOptions extends ContextCreepLimits {
-  readonly ruleId: string;
+export interface ContextCreepOptions<
+  R extends string = string,
+> extends ContextCreepLimits {
+  readonly ruleId: R;
   readonly files: BaselineFiles;
   /** The scanned bundle (`.` = the whole repository); entries outside it are never touched. */
   readonly scope: string;
   readonly severity: RuleSeverity;
   readonly update: boolean;
-  readonly silent: boolean;
   /** Called only when the rule is on or an update was asked for. */
   readonly measure: () => readonly HarnessBundles[];
-  readonly annotate: (
-    level: "error" | "warning" | "notice",
-    message: string,
-  ) => void;
-}
-
-/** What {@link checkContextCreep} hands back to `lint`. */
-export interface ContextCreepResult {
-  readonly issues: number;
-  readonly errors: number;
-  /**
-   * One-line notes `--summary` prints (the session-start hook injects them):
-   * over a limit with no baseline, and an old baseline file to migrate.
-   */
-  readonly notes: readonly string[];
 }
 
 /** The `--summary` notes: what the agent working in the repository should run. */
@@ -514,42 +506,52 @@ function summaryNotes(
 
 const MARKS = { ok: "✓", note: "ℹ" } as const;
 
-function printReport(
-  lines: readonly StoreLine[],
-  recorded: readonly string[],
-  finding: string,
-): void {
-  console.log("\nContext creep (always-loaded context):\n");
-  recorded.forEach((r) => {
-    console.log(`  ${r}`);
-  });
-  lines.forEach((l) => {
-    const mark = l.status === "finding" ? finding : MARKS[l.status];
-    console.log(`  ${mark} ${l.text}`);
-  });
-}
+/** What a finding of this rule is at no file: its words, and who it holds for. */
+type Counted<R extends string> = Pick<
+  PrintedFinding<R>,
+  "kind" | "message" | "harnesses"
+>;
 
-/** `--update-baseline`: refuse over the ceiling, else record. Returns what it printed and refused. */
-function update(
-  opts: ContextCreepOptions,
-  counted: readonly HarnessBundles[],
+/** One finding, and the annotation that says the same. */
+const counted = <R extends string>(
+  rule: R,
+  said: Counted<R>,
+): {
+  readonly finding: PrintedFinding<R>;
+  readonly annotations: readonly Annotation[];
+} => ({
+  finding: { ...said, rule, count: 1 },
+  annotations: [
+    {
+      level: said.kind === "error" ? "error" : "warning",
+      message: said.message,
+    },
+  ],
+});
+
+/** `--update-baseline`: what it refused over the ceiling, else what it recorded. */
+function update<R extends string>(
+  opts: ContextCreepOptions<R>,
+  measured: readonly HarnessBundles[],
   runs: readonly RuleRun[],
-): { readonly recorded: readonly string[]; readonly refusals: number } {
-  if (!opts.update) return { recorded: [], refusals: 0 };
-  const refusals = counted.flatMap((c) =>
+): {
+  readonly recorded: readonly string[];
+  readonly refused: readonly LogEntry<R>[];
+} {
+  if (!opts.update) return { recorded: [], refused: [] };
+  const refused = measured.flatMap((c) =>
     updateRefusals(c.measured, opts.max).map((m) => ({
-      message: named(counted, c, m),
-      harnesses: [c.harness],
+      kind: "refusal" as const,
+      ...counted(opts.ruleId, {
+        kind: "error",
+        message: named(measured, c, m),
+        harnesses: [c.harness],
+      }),
     })),
   );
-  refusals.forEach(({ message, harnesses }) => {
-    recordFinding({ rule: opts.ruleId, kind: "error", message, harnesses });
-    console.error(`${markFor("error")} ${message}`);
-    opts.annotate("error", message);
-  });
-  return refusals.length > 0
-    ? { recorded: [], refusals: refusals.length }
-    : { recorded: record({ ...opts, runs }), refusals: 0 };
+  return refused.length > 0
+    ? { recorded: [], refused }
+    : { recorded: record({ ...opts, runs }), refused };
 }
 
 /** `text` under its harness's name, when the run counts for several. */
@@ -577,20 +579,28 @@ const linesOf = (
     })),
   );
 
-/** Annotate every finding at the rule's level and every summary note as a notice. */
-function annotateAll(
-  opts: ContextCreepOptions,
-  findings: readonly StoreLine[],
-  notes: readonly string[],
-): void {
-  const level = opts.severity === "error" ? "error" : "warning";
-  findings.forEach((l) => {
-    opts.annotate(level, `[${opts.ruleId}] ${l.text}`);
-  });
-  notes.forEach((note) => {
-    opts.annotate("notice", note);
-  });
+/** One line against the store: a finding at the rule's severity, or a remark. */
+function entryOf<R extends string>(
+  { ruleId, severity }: ContextCreepOptions<R>,
+  l: CheckedLine,
+): LogEntry<R> {
+  if (l.status !== "finding") return plain(`  ${MARKS[l.status]} ${l.text}`);
+  return {
+    kind: "finding",
+    ...counted(ruleId, {
+      kind: kindOfSeverity(severity === "error" ? "error" : "warn"),
+      message: `[${ruleId}] ${l.text}`,
+      harnesses: l.harnesses,
+    }),
+  };
 }
+
+/** A command to run, for the end of the run. */
+const reminder = (message: string): LogEntry<never> => ({
+  kind: "reminder",
+  message,
+  annotations: [{ level: "notice", message }],
+});
 
 /** The rule's run over the measured bundles, with vanished in-scope bundles marked gone. */
 const scopedRun = (
@@ -604,43 +614,31 @@ const scopedRun = (
     opts.scope,
   );
 
-const NOTHING_CHECKED: ContextCreepResult = { issues: 0, errors: 0, notes: [] };
-
-/** Run the check for `lint`: record if asked, then print, annotate, count. */
-export function checkContextCreep(
-  opts: ContextCreepOptions,
-): ContextCreepResult {
+/** What the rule says for `lint`; the store is written first, if that was asked. */
+export function checkContextCreep<R extends string>(
+  opts: ContextCreepOptions<R>,
+): readonly LogEntry<R>[] {
   const { severity, files, ruleId } = opts;
-  if (!severity && !opts.update) return NOTHING_CHECKED;
-  const counted = opts.measure();
-  const runs = counted.map((c) => scopedRun(opts, c));
-  const { recorded, refusals } = update(opts, counted, runs);
-  const onDisk = readBaselineStore(files);
-  const legacy = legacyFilesPresent(files, ruleId);
-  const lines: readonly CheckedLine[] = severity
-    ? [...linesOf(runs, onDisk), ...legacy.map(legacyLine)]
+  if (severity === false && !opts.update) return [];
+  const measured = opts.measure();
+  const runs = measured.map((c) => scopedRun(opts, c));
+  const { recorded, refused } = update(opts, measured, runs);
+  const on = severity !== false;
+  const legacy = on ? legacyFilesPresent(files, ruleId) : [];
+  const lines: readonly CheckedLine[] = on
+    ? [...linesOf(runs, readBaselineStore(files)), ...legacy.map(legacyLine)]
     : [];
-  const kind = severity === "error" ? "error" : "warning";
-  const findings = lines.filter((l) => l.status === "finding");
-  // Recorded whether or not printed, so `--json` counts what the log shows.
-  findings.forEach((l) => {
-    recordFinding({
-      rule: ruleId,
-      kind,
-      message: `[${ruleId}] ${l.text}`,
-      harnesses: l.harnesses,
-    });
-  });
-  if (!opts.silent && (opts.update || lines.length > 0)) {
-    printReport(lines, recorded, `${markFor(kind)} [${ruleId}]`);
-  }
-  const notes = severity ? summaryNotes(runs, opts, legacy) : [];
-  annotateAll(opts, findings, notes);
-  return {
-    issues: findings.length + refusals,
-    errors: (severity === "error" ? findings.length : 0) + refusals,
-    notes,
-  };
+  const heading =
+    opts.update || lines.length > 0
+      ? [plain("\nContext creep (always-loaded context):\n")]
+      : [];
+  return [
+    ...refused,
+    ...heading,
+    ...recorded.map((r) => plain(`  ${r}`)),
+    ...lines.map((l) => entryOf(opts, l)),
+    ...(on ? summaryNotes(runs, opts, legacy).map(reminder) : []),
+  ];
 }
 
 /** What `init` did about the baseline, for its summary. */

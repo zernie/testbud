@@ -1,43 +1,27 @@
-import { pluralizeLabel } from "./score-core.js";
-
 /**
- * The findings `lint` prints, as ONE list — the single owner of the run's totals
- * (#767, after #183).
+ * What `lint` says, as ONE read-only value: a list of {@link LogEntry}. The
+ * human log, the GitHub annotations, `--json`, the totals, `--summary` and the
+ * exit code are each computed from that list, so none of them can disagree with
+ * another (#183, #767, #390). A check returns its entries; only the command
+ * prints them.
  *
- * 🔴 WHY A LIST AND NOT COUNTERS. The summary line used to be computed from
- * per-rule counters kept beside the printing, and the two drifted: a rule could
- * print `⚠` lines it never counted (`require-instructions-spec` at "warn":
- * two lines, "0 finding(s)") or print twelve `✗` lines and count one (the same
- * rule at "error"). A second counter kept in step with the printer drifts the
- * moment someone forgets it. Here the printer and the count read the same
- * record: a finding line is printed ONLY by {@link emitFinding}, which records
- * it, and the totals are a fold over the records. The glyph is derived from the
- * kind, so a `✗` that is not an error cannot be written either.
- *
- * Three kinds, one per glyph:
+ * Three kinds of finding, one glyph each:
  * - `error` (`✗`) and `warning` (`⚠`) are findings, summed into the total;
  * - `unchecked` (`?`) is a reference the run could NOT check (no evidence, not a
- *   pass and not a failure, #946). It is its own bucket, never a finding, so it
- *   neither inflates the total nor disappears from it.
+ *   pass and not a failure, #946). It is its own bucket, never a finding.
  *
  * A line may stand for several findings (`3 surface(s) with no test`); it then
- * carries its `count`, and the totals add that — the line says the number, so a
- * reader can still reconcile the summary with what they see.
+ * carries its `count`, and the totals add that.
  *
- * Silent runs (`--json`, `--summary`) still RECORD every finding and print none,
- * so the JSON's `findings` list and its `totals` come from the same records as
- * the human log.
- *
- * Three OUTCOMES, typed apart:
- * - a FINDING carries the id of the rule that produced it (`rule` is required,
- *   so a check without an id cannot produce one) and is graded by that rule's
- *   configured level;
- * - a FATAL result is not a finding and has no rule: the run could not trust
- *   its input (a compiled file edited after compile, a path argument that does
- *   not exist). It is always printed, never configurable, and always exits 2 —
- *   like a parse error in a linter;
- * - a NOTE (`ℹ`, `·`) is printed by its caller and never recorded or counted.
+ * A FATAL result is not a finding and has no rule: the run could not trust its
+ * input (a compiled file edited after compile, a path argument that does not
+ * exist). It is never configurable and always exits 2, like a parse error in a
+ * linter.
  */
+import type { RepoPath } from "./core/frame.js";
+import { EXIT } from "./core/exit-code.js";
+import { pluralizeLabel } from "./score-core.js";
+
 export type FindingKind = "error" | "warning" | "unchecked";
 
 /**
@@ -58,9 +42,6 @@ export interface PrintedFinding<R extends string = string> {
   /** The file it sits in: names the harnesses when `harnesses` does not. */
   readonly file?: string;
 }
-
-/** What a check says of a finding; the count is the printer's. */
-export type FindingToRecord = Readonly<Omit<PrintedFinding, "count">>;
 
 /** A fatal result: not a finding, no rule, always exit 2. */
 export interface FatalResult {
@@ -111,7 +92,146 @@ export function countsByKind(
     .filter((g) => g.count > 0);
 }
 
-/** The totals, folded from the printed findings — the only way they are computed. */
+/**
+ * An annotation GitHub shows on the pull request. `notice` is for what is
+ * reported and never gates.
+ *
+ * `file` is a {@link RepoPath}, not a `string` (#281): GitHub resolves it
+ * against the checked-out repository, so a path relative to a nested bundle, or
+ * an absolute machine path, lands on a missing file or on the wrong one. Such a
+ * path does not compile here; it goes through `core/frame.ts` first.
+ */
+export interface Annotation {
+  readonly level: "error" | "warning" | "notice";
+  readonly message: string;
+  readonly file?: RepoPath;
+  readonly line?: number;
+}
+
+/** What stands before a line's glyph; two spaces unless an entry says more. */
+type Indent = { readonly indent?: string };
+
+/**
+ * One thing a check says, in the order the log prints it:
+ * - `text`: words that count as nothing (a heading, a `✓`, an `ℹ`);
+ * - `finding`: one finding, on a line of its own;
+ * - `block`: several findings a report of its own shape shows together;
+ * - `fatal`: the run cannot trust its input;
+ * - `refusal`: a finding that stops what the user asked for, so it goes to
+ *   stderr under every output format;
+ * - `reminder`: a command to run, for `--summary`, `--json` and the annotations.
+ */
+export type LogEntry<R extends string = string> = {
+  readonly annotations?: readonly Annotation[];
+} & (
+  | { readonly kind: "text"; readonly text: string }
+  | (Indent & {
+      readonly kind: "finding";
+      readonly finding: PrintedFinding<R>;
+    })
+  | {
+      readonly kind: "block";
+      readonly text: string;
+      readonly findings: readonly PrintedFinding<R>[];
+    }
+  | (Indent & { readonly kind: "fatal"; readonly message: string })
+  | { readonly kind: "refusal"; readonly finding: PrintedFinding<R> }
+  | { readonly kind: "reminder"; readonly message: string }
+);
+
+/** Words of the log that count as nothing. */
+export const plain = (words: string): LogEntry<never> => ({
+  kind: "text",
+  text: words,
+});
+
+/** The findings of a run, in the order they were said. */
+export const findingsIn = <R extends string>(
+  log: readonly LogEntry<R>[],
+): readonly PrintedFinding<R>[] =>
+  log.flatMap((e) => {
+    switch (e.kind) {
+      case "finding":
+      case "refusal":
+        return [e.finding];
+      case "block":
+        return e.findings;
+      case "text":
+      case "fatal":
+      case "reminder":
+        return [];
+    }
+  });
+
+/** What makes the run untrustworthy. */
+export const fatalIn = (log: readonly LogEntry[]): readonly FatalResult[] =>
+  log.flatMap((e) => (e.kind === "fatal" ? [{ message: e.message }] : []));
+
+/** The commands the run asks the reader to run. */
+export const remindersIn = (log: readonly LogEntry[]): readonly string[] =>
+  log.flatMap((e) => (e.kind === "reminder" ? [e.message] : []));
+
+/** One finding's line, its glyph from its kind, so no other can be printed. */
+const glyphed = (f: PrintedFinding, indent = "  "): string =>
+  `${indent}${markFor(f.kind)} ${f.message}`;
+
+/** What an entry puts on stdout in the human log. */
+function wordsOf(e: LogEntry): readonly string[] {
+  switch (e.kind) {
+    case "text":
+    case "block":
+      return [e.text];
+    case "finding":
+      return [glyphed(e.finding, e.indent)];
+    case "fatal":
+      return [`${e.indent ?? "  "}✗ ${e.message}`];
+    case "refusal":
+    case "reminder":
+      return [];
+  }
+}
+
+/** The workflow command GitHub reads as an annotation. */
+export function annotationLine(a: Annotation): string {
+  const at = [
+    ...(a.file === undefined ? [] : [`file=${a.file}`]),
+    ...(a.line === undefined ? [] : [`line=${String(a.line)}`]),
+  ].join(",");
+  const head = at === "" ? a.level : `${a.level} ${at}`;
+  return `::${head}::${a.message}`;
+}
+
+/** The human log, with the annotations where GitHub Actions reads it. */
+export const logLines = (
+  log: readonly LogEntry[],
+  { github }: { readonly github: boolean },
+): readonly string[] =>
+  log.flatMap((e) => [
+    ...wordsOf(e),
+    ...(github ? (e.annotations ?? []).map(annotationLine) : []),
+  ]);
+
+/** What goes to stderr, whatever the output format. */
+export const refusalLines = (log: readonly LogEntry[]): readonly string[] =>
+  log.flatMap((e) => (e.kind === "refusal" ? [glyphed(e.finding, "")] : []));
+
+/** How many findings of one rule the run has, all kinds or one. */
+export const countOf = <R extends string>(
+  found: readonly PrintedFinding<R>[],
+  rules: readonly R[],
+  kinds: readonly FindingKind[] = ["error", "warning"],
+): number =>
+  found
+    .filter((f) => rules.includes(f.rule) && kinds.includes(f.kind))
+    .reduce((n, f) => n + f.count, 0);
+
+/** Why `lint` ends: with the totals alone, so no check can be left out of it. */
+export const lintExit = (
+  t: Pick<FindingTotals, "errors" | "fatal">,
+): typeof EXIT.ok | typeof EXIT.lintError =>
+  t.errors > 0 || t.fatal > 0 ? EXIT.lintError : EXIT.ok;
+
+/** The totals, folded from the findings — the only way they are computed. */
 export function findingTotals(
   list: readonly PrintedFinding[],
   fatal: readonly FatalResult[] = [],
@@ -142,89 +262,4 @@ export function summaryLine(totals: FindingTotals, exitCode: number): string {
     `${String(totals.errors)} ${pluralizeLabel(totals.errors, "error(s)")}, ` +
     `${String(totals.warnings)} ${pluralizeLabel(totals.warnings, "warning(s)")}${unchecked}${fatal} (exit ${String(exitCode)})`
   );
-}
-
-// --- the run's ledger: the effect edge ---------------------------------------
-
-/**
- * The open ledger of the `lint` run in progress, or none outside one. Module
- * state on purpose: the finding lines are printed from ~40 checks across several
- * modules, and threading a sink through each signature is what let one of them
- * slip past the count before. Outside a run (`check`, `audit`), a finding is
- * printed and not recorded, so those commands print exactly what they did.
- */
-type Ledger = {
-  readonly findings: PrintedFinding[];
-  readonly fatal: FatalResult[];
-};
-// eslint-disable-next-line functional/no-let -- the one open run; set and cleared only by withFindingLedger.
-let open: Ledger | undefined;
-
-/**
- * Run `fn` with a fresh ledger and return what it recorded. Not re-entrant:
- * `lint` runs once per process.
- */
-export async function withFindingLedger<T>(fn: () => Promise<T>): Promise<{
-  readonly value: T;
-  readonly findings: readonly PrintedFinding[];
-  readonly fatal: readonly FatalResult[];
-}> {
-  // The run's accumulators, read once at the end.
-  const recorded: Ledger = { findings: [], fatal: [] };
-  open = recorded;
-  try {
-    const value = await fn();
-    return {
-      value,
-      findings: [...recorded.findings],
-      fatal: [...recorded.fatal],
-    };
-  } finally {
-    open = undefined;
-  }
-}
-
-/**
- * Print one finding line and record it. The ONLY way a `✗`/`⚠`/`?` finding
- * line reaches `lint`'s output, so the summary cannot miss one.
- *
- * `prefix` is what stands before the glyph (indentation, or a blank line for
- * the per-file hash lines); `silent` suppresses the print, never the record.
- */
-export function emitFinding(
-  finding: FindingToRecord,
-  opts: {
-    readonly silent: boolean;
-    readonly count?: number;
-    readonly prefix?: string;
-  },
-): void {
-  recordFinding(finding, opts.count);
-  if (!opts.silent)
-    console.log(
-      `${opts.prefix ?? "  "}${markFor(finding.kind)} ${finding.message}`,
-    );
-}
-
-/**
- * Print one fatal line and record it. Not a finding: no rule, no level — any
- * one exits 2.
- */
-export function emitFatal(
-  message: string,
-  opts: { readonly silent: boolean; readonly prefix?: string },
-): void {
-  // eslint-disable-next-line functional/immutable-data -- the run's accumulator.
-  open?.fatal.push({ message });
-  if (!opts.silent) console.log(`${opts.prefix ?? "  "}✗ ${message}`);
-}
-
-/**
- * Record a finding whose line a multi-line renderer prints (a grouped block, a
- * per-file block). The renderer must open that line with {@link markFor} of the
- * same `kind`; prefer {@link emitFinding} for a one-line finding.
- */
-export function recordFinding(finding: FindingToRecord, count = 1): void {
-  // eslint-disable-next-line functional/immutable-data -- the run's accumulator.
-  open?.findings.push({ ...finding, count });
 }

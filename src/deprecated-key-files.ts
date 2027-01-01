@@ -11,7 +11,8 @@
  * `specsUsingKeyFiles`) and are handed in. Migration guide:
  * docs/rules/deprecated-key-files.md.
  */
-import { emitFinding } from "./lint-findings.js";
+import type { RepoPath } from "./core/frame.js";
+import { kindOfSeverity, plain, type LogEntry } from "./lint-findings.js";
 import { findKeyFilesInSpecSource } from "./core/keyfiles-source.js";
 import {
   instructionFileOfSpec,
@@ -45,63 +46,50 @@ export function findDeprecatedKeyFiles(io: {
 const messageFor = (f: DeprecatedKeyFilesFinding): string =>
   keyFilesDeprecationMessage(f, instructionFileOfSpec(f.path));
 
-/**
- * `lint`'s side of the rule. Runs ONCE over the repository, like the
- * context-creep ratchet: a nested bundle's spec would otherwise be
- * reported again by every bundle that encloses it. Warning by default — a
- * deprecation that gated would turn a consumer's CI red on upgrade, which the
- * one-major window exists to prevent.
- */
-export function checkDeprecatedKeyFiles(opts: {
-  /** Whether the rule can fire anywhere; `false` skips the walk. */
-  readonly severity: RuleSeverity;
-  /**
-   * The severity at one spec's path — `.testbudrc.json#overrides` applied.
-   * Omitted: `severity` everywhere.
-   */
-  readonly severityAt?: (path: string) => RuleSeverity;
-  /** Called only when the rule is on. */
+/** What {@link checkDeprecatedKeyFiles} is told. */
+export interface KeyFilesCheck<R extends string> {
+  readonly rule: R;
+  /** The severity at one spec's path, `overrides` applied. */
+  readonly severityAt: (path: string) => RuleSeverity;
+  /** A spec's path, from the repository root. */
+  readonly repo: (path: string) => RepoPath;
+  /** The specs that use `keyFiles`. */
   readonly find: () => readonly DeprecatedKeyFilesFinding[];
-  readonly silent: boolean;
-  /** The id of the rule, shown on every finding line and annotation. */
-  readonly rule: string;
-  /** One per finding, with the spec's path relative to `root`. */
-  readonly annotate: (
-    level: "error" | "warning",
-    message: string,
-    path: string,
-  ) => void;
-}): { readonly issues: number; readonly errors: number } {
-  const { severity } = opts;
-  if (!severity) return { issues: 0, errors: 0 };
-  const found = opts.find().flatMap((f) => {
-    const sev = opts.severityAt ? opts.severityAt(f.path) : severity;
-    return sev === false ? [] : [{ ...f, sev }];
-  });
-  if (!opts.silent && found.length > 0)
-    console.log("\nDeprecated-key-files check:\n");
-  // Silent (`--json`, `--summary`) prints nothing at all, annotations
-  // included: they go to stdout and would corrupt the JSON.
-  found.forEach((f) => {
-    const message = messageFor(f);
-    emitFinding(
-      {
-        rule: opts.rule,
-        kind: f.sev === "error" ? "error" : "warning",
-        message: `[${opts.rule}] ${f.path}: ${message}`,
-        file: instructionFileOfSpec(f.path),
-      },
-      { silent: opts.silent },
-    );
-    if (!opts.silent)
-      opts.annotate(
-        f.sev === "error" ? "error" : "warning",
-        `[${opts.rule}] ${message}`,
-        f.path,
-      );
-  });
+}
+
+/** One spec's line, and its annotation at the spec. */
+function keyFilesEntry<R extends string>(
+  { rule, repo }: KeyFilesCheck<R>,
+  f: DeprecatedKeyFilesFinding,
+  sev: "error" | "warn",
+): LogEntry<R> {
+  const level = kindOfSeverity(sev);
+  const words = messageFor(f);
   return {
-    issues: found.length,
-    errors: found.filter((f) => f.sev === "error").length,
+    kind: "finding",
+    finding: {
+      rule,
+      kind: level,
+      message: `[${rule}] ${f.path}: ${words}`,
+      count: 1,
+      file: instructionFileOfSpec(f.path),
+    },
+    annotations: [{ level, message: `[${rule}] ${words}`, file: repo(f.path) }],
   };
+}
+
+/**
+ * `lint`'s side of the rule, once over the repository: a nested bundle's spec
+ * would otherwise be reported again by every bundle that encloses it.
+ */
+export function checkDeprecatedKeyFiles<R extends string>(
+  o: KeyFilesCheck<R>,
+): readonly LogEntry<R>[] {
+  const found = o.find().flatMap((f) => {
+    const sev = o.severityAt(f.path);
+    return sev === false ? [] : [keyFilesEntry(o, f, sev)];
+  });
+  return found.length === 0
+    ? []
+    : [plain("\nDeprecated-key-files check:\n"), ...found];
 }

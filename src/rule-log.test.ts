@@ -1,0 +1,103 @@
+/** One printer for every rule: a heading, a line and an annotation per item. */
+import { describe, expect, it } from "vitest";
+
+import type { GradedItem } from "./core/grade-answer.js";
+import { logLines, remindersIn, findingsIn } from "./lint-findings.js";
+import { ruleLog } from "./rule-log.js";
+import { onceRule, placed, repoPath } from "./testing/rule-set.test-support.js";
+
+const rule = onceRule();
+const printed = (said: readonly GradedItem[], r = rule) =>
+  logLines(
+    ruleLog({ rule: r, said }, (words) => `[sub] ${words}`),
+    {
+      github: true,
+    },
+  );
+
+describe("ruleLog", () => {
+  it("prints a finding at its place, with the files that explain it", () => {
+    const found = placed("a.md", {
+      line: 3,
+      related: [{ path: "b.md" }, { path: "c.md" }],
+    });
+    expect(printed([{ kind: "finding", sev: "error", found }])).toEqual([
+      "\nfixture:\n",
+      "  ✗ [fixture] a.md:3: it: is wrong (see also b.md, c.md)",
+      "::error file=a.md,line=3::[fixture] it: is wrong",
+    ]);
+  });
+
+  it("names the plugin only on what names no file", () => {
+    expect(
+      printed([
+        { kind: "repository", message: "all of it", sev: "warn" },
+        { kind: "finding", sev: "warn", found: placed("a.md") },
+      ]),
+    ).toEqual([
+      "\nfixture:\n",
+      "  ⚠ [fixture] [sub] all of it",
+      "::warning::[sub] [fixture] all of it",
+      "  ⚠ [fixture] a.md: it: is wrong",
+      "::warning file=a.md::[fixture] it: is wrong",
+    ]);
+  });
+
+  it("counts what was not checked apart, and a note or a remark not at all", () => {
+    const said: readonly GradedItem[] = [
+      { kind: "not-checked", path: repoPath("a.md"), line: 2, message: "why" },
+      { kind: "note", found: placed("b.md") },
+      { kind: "holds", message: "fine" },
+      { kind: "n/a", message: "not here" },
+      { kind: "info", message: "by the way" },
+      { kind: "plain", message: "words" },
+    ];
+    expect(findingsIn(ruleLog({ rule, said })).map((f) => f.kind)).toEqual([
+      "unchecked",
+    ]);
+    expect(printed(said)).toEqual([
+      "\nfixture:\n",
+      "  ? [fixture] a.md:2: why",
+      "  ℹ b.md: it: is wrong",
+      "::notice file=b.md::it: is wrong",
+      "  ✓ fine",
+      "  – not here",
+      "  ℹ by the way",
+      "words",
+    ]);
+  });
+});
+
+describe("a rule's section of the log", () => {
+  it("takes the heading and the place of the annotation from the rule", () => {
+    const own = {
+      ...rule,
+      printed: { heading: "Own words", annotated: "no-file" },
+    } as const;
+    expect(
+      printed([{ kind: "finding", sev: "warn", found: placed("a.md") }], own),
+    ).toEqual([
+      "\nOwn words:\n",
+      "  ⚠ [fixture] a.md: it: is wrong",
+      "::warning::[fixture] it: is wrong",
+    ]);
+  });
+
+  it("has no heading over nothing, or over a reminder alone", () => {
+    expect(ruleLog({ rule, said: [] })).toEqual([]);
+    const log = ruleLog({
+      rule,
+      said: [{ kind: "reminder", message: "run it" }],
+    });
+    expect(remindersIn(log)).toEqual(["run it"]);
+    expect(logLines(log, { github: false })).toEqual([]);
+  });
+
+  it("leaves the harnesses out where the whole run is meant", () => {
+    const item = { kind: "repository", message: "m", sev: "warn" } as const;
+    const said = [item, { ...item, harnesses: ["one"] as const }];
+    expect(findingsIn(ruleLog({ rule, said })).map((f) => f.harnesses)).toEqual(
+      [undefined, ["one"]],
+    );
+  });
+});

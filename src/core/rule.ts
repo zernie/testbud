@@ -168,6 +168,8 @@ interface RulePolicy {
     readonly heading?: string;
     /** `"no-file"`: the annotation stands at no file of the pull request. */
     readonly annotated?: "no-file";
+    /** How many findings the log shows one by one; every output counts them all. */
+    readonly atMost?: number;
   };
 }
 
@@ -232,25 +234,15 @@ interface OnEditRule {
 }
 
 /**
- * A rule not yet moved to its own module: policy only.
- * TODO(#390): delete this variant when the last row of `src/rules/index.ts` moves.
- */
-interface RuleRow {
-  readonly runs?: never;
-  readonly findings?: never;
-}
-
-/**
  * A lint rule, declared — the ESLint `meta` pattern, one module per rule
  * (`src/rules/<id>.ts`). WHEN it runs decides WHAT it may read: a rule asked
  * once cannot read one plugin's scan, and a per-plugin rule cannot read the
  * repository.
  */
-export type RuleSpec = RulePolicy &
-  (PerPluginRule | OnceRule | OnEditRule | RuleRow);
+export type RuleSpec = RulePolicy & (PerPluginRule | OnceRule | OnEditRule);
 
 /** The rules asked at one moment. */
-export type RuleThatRuns<When extends NonNullable<RuleSpec["runs"]>> = Extract<
+export type RuleThatRuns<When extends RuleSpec["runs"]> = Extract<
   RuleSpec,
   { readonly runs: When }
 >;
@@ -304,21 +296,35 @@ interface Reads {
   readonly "on-edit": EditedFile;
 }
 
-/** What a rule may return: findings of the kinds it weighs, with no weight. */
-type DeclaredFindings<S extends RuleSpec> = S extends {
-  readonly runs: infer When extends keyof Reads;
-}
-  ? {
-      readonly findings: (
-        reads: Reads[When],
-        options: OptionsOf<S>,
-      ) => When extends "per-plugin"
-        ? Answer<DeclaredKind<S["weights"]>>
-        :
-            | Answer<DeclaredKind<S["weights"]>>
-            | Promise<Answer<DeclaredKind<S["weights"]>>>;
-    }
-  : unknown;
+/**
+ * What a rule may return: findings of the kinds it weighs, with no weight.
+ * `unknown` for the port itself, so that while `S` is being inferred the port
+ * alone types the parameters of `findings`.
+ */
+type DeclaredFindings<S extends RuleSpec> = RuleSpec extends S
+  ? unknown
+  : S extends {
+        readonly runs: infer When extends keyof Reads;
+      }
+    ? {
+        readonly findings: (
+          reads: Reads[When],
+          options: OptionsOf<S>,
+        ) => When extends "per-plugin"
+          ? Answer<DeclaredKind<S["weights"]>>
+          :
+              | Answer<DeclaredKind<S["weights"]>>
+              | Promise<Answer<DeclaredKind<S["weights"]>>>;
+      }
+    : unknown;
+
+/** Only {@link defineRule} writes it: not exported, so nothing else can. */
+const DECLARED: unique symbol = Symbol("declared by defineRule");
+
+/** A rule that went through {@link defineRule}: the one kind a set may list. */
+export type Declared<S extends RuleSpec = RuleSpec> = S & {
+  readonly [DECLARED]: true;
+};
 
 /**
  * Declare a rule, keeping its literal types (the id, the options schema) so the
@@ -327,8 +333,8 @@ type DeclaredFindings<S extends RuleSpec> = S extends {
  */
 export function defineRule<const S extends RuleSpec>(
   spec: S & DeclaredFindings<S>,
-): S {
-  return spec;
+): Declared<S> {
+  return { ...spec, [DECLARED]: true };
 }
 
 /** A rule set as the root hands it to core: the rules, their groups, the prices. */

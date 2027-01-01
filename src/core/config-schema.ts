@@ -153,6 +153,11 @@ export const loadLimitOptions = z
   })
   .strict();
 
+/** `limit`: the harness's per-file cut, in its unit; a positive integer. */
+export const perFileCutOptions = z
+  .object({ limit: z.number().int().positive().optional() })
+  .strict();
+
 /**
  * The size budgets of a compiled file, in characters. Each one left out keeps
  * its built-in default; `0` turns that one budget off.

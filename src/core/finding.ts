@@ -102,6 +102,8 @@ export interface NotChecked {
 export interface Remark {
   readonly kind: "n/a" | "holds" | "info" | "plain" | "reminder";
   readonly message: string;
+  /** Said only where the answer keeps a finding once the config is applied. */
+  readonly beside?: "findings";
 }
 
 /**

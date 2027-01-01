@@ -42,7 +42,6 @@ const edited = {
     unmarked: () => [{ line: 1, text: "x" }],
   },
 };
-const row = defineRule({ ...POLICY, id: "row" });
 const perPlugin = pluginRule({ findings: () => [finding("p.md")] });
 const once = onceRule({
   id: "once",
@@ -54,11 +53,11 @@ const onEdit = defineRule({
   runs: "on-edit",
   findings: ({ path }) => [finding(path)],
 });
-const ALL: readonly RuleSpec[] = [row, perPlugin, once, onEdit];
+const ALL: readonly RuleSpec[] = [perPlugin, once, onEdit];
 const on = { rules: ALL, settings: settings("warn") };
 
 describe("each moment asks its own rules", () => {
-  it("per plugin, once and on an edit, a row by nobody", async () => {
+  it("per plugin, once and on an edit", async () => {
     const ran = [
       askPlugin(on, plugin),
       await askRepository(on, repository),

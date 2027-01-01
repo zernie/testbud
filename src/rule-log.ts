@@ -3,12 +3,15 @@
  * and an annotation per item. Pure, and the same for every rule; a rule that
  * needs other words says so as data (`printed`, `src/core/rule.ts`).
  */
+import { groupBy, isDeepEqual, partition, splitAt } from "remeda";
 
 import { atPlace, findingText } from "./core/finding.js";
 import type { GradedItem, PlacedFinding } from "./core/grade-answer.js";
+import type { NonEmpty } from "./core/harness-evidence.js";
 import type { RuleSpec } from "./core/rule.js";
 import type { RuleRun } from "./core/rule-run.js";
 import {
+  findingsIn,
   kindOfSeverity,
   plain,
   type Annotation,
@@ -143,13 +146,79 @@ const MARKS = {
   plain: "",
 } as const;
 
-/** What one rule said, under its heading; nothing when it said nothing. */
-export function ruleLog<Id extends string>(
-  { rule, said }: RuleRun<RuleOf<Id>>,
-  label: Label = (words) => words,
+/** One thing said, and the rule that says it. */
+interface SaidBy<Id extends string> {
+  readonly rule: RuleOf<Id>;
+  readonly item: GradedItem;
+}
+
+const isFinding = ({ item }: SaidBy<string>): boolean =>
+  item.kind === "finding" || item.kind === "note";
+
+/** One heading's items; what several rules say word for word, where the last one does. */
+const saidOnce = <Id extends string>(
+  said: readonly SaidBy<Id>[],
+): readonly SaidBy<Id>[] =>
+  said.filter(
+    (one, i) =>
+      isFinding(one) ||
+      !said.slice(i + 1).some(({ item }) => isDeepEqual(item, one.item)),
+  );
+
+/** The findings past the cap as one line that holds them all. */
+function theRest<Id extends string>(
+  entries: readonly LogEntry<Id>[],
 ): readonly LogEntry<Id>[] {
-  const entries = said.map((item) => entryOf(rule, item, label));
+  const annotations = entries.flatMap((e) => e.annotations ?? []);
+  const text = `  … and ${String(entries.length)} more`;
+  return entries.length === 0
+    ? []
+    : [{ kind: "block", text, findings: findingsIn(entries), annotations }];
+}
+
+/** What one rule says under a heading, its findings no more than it asks to show. */
+function entriesOf<Id extends string>(
+  said: readonly SaidBy<Id>[],
+  label: Label,
+): readonly LogEntry<Id>[] {
+  const atMost = said[0]?.rule.printed?.atMost ?? Infinity;
+  const last = said.filter(isFinding).slice(0, atMost).at(-1);
+  const end = last === undefined ? 0 : said.indexOf(last) + 1;
+  const [shown, after] = splitAt([...said], end);
+  const [hidden, words] = partition(after, isFinding);
+  const printed = (some: readonly SaidBy<Id>[]) =>
+    some.map(({ rule, item }) => entryOf(rule, item, label));
+  return [...printed(shown), ...theRest(printed(hidden)), ...printed(words)];
+}
+
+const headingOf = (rule: RuleSpec): string => rule.printed?.heading ?? rule.id;
+
+/** What the rules under one heading said; no heading over reminders alone. */
+function section<Id extends string>(
+  runs: NonEmpty<RuleRun<RuleOf<Id>>>,
+  label: Label,
+): readonly LogEntry<Id>[] {
+  const said = saidOnce(
+    runs.flatMap(({ rule, said: items }) =>
+      items.map((item) => ({ rule, item })),
+    ),
+  );
+  const entries = runs.flatMap(({ rule }) =>
+    entriesOf(
+      said.filter((one) => one.rule.id === rule.id),
+      label,
+    ),
+  );
   return entries.every((e) => e.kind === "reminder")
     ? entries
-    : [plain(`\n${rule.printed?.heading ?? rule.id}:\n`), ...entries];
+    : [plain(`\n${headingOf(runs[0].rule)}:\n`), ...entries];
 }
+
+/** What the rules said, each heading once, in the order of the set. */
+export const rulesLog = <Id extends string>(
+  runs: readonly RuleRun<RuleOf<Id>>[],
+  label: Label = (words) => words,
+): readonly LogEntry<Id>[] =>
+  Object.values(groupBy(runs, ({ rule }) => headingOf(rule))).flatMap((same) =>
+    section(same, label),
+  );

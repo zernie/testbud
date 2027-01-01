@@ -64,9 +64,11 @@ const found = (s: ScanInput["skills"][number]) => ({
   subject: s.name,
   message: "found",
 });
-const rowOnly = defineRule({
+const elsewhere = defineRule({
   ...fixture,
-  id: "fixture-row",
+  runs: "once",
+  findings: () => [],
+  id: "fixture-once",
   group: "graded",
   weights: "free",
 });
@@ -90,7 +92,7 @@ const priced = defineRule({
     skills: scan.skills.filter((s) => firesAt(s.path)),
   }),
 });
-const SET = setOf(rowOnly, ungraded, priced);
+const SET = setOf(elsewhere, ungraded, priced);
 
 const ALPHA = { ...CLEAN_SKILL, name: "alpha", path: "skills/alpha/SKILL.md" };
 const BETA = { ...CLEAN_SKILL, name: "beta", path: "legacy/beta/SKILL.md" };
@@ -135,7 +137,7 @@ describe("applyRules — ungraded groups", () => {
   });
 
   it("no block at all when no rule of an ungraded group is on", () => {
-    expect(applyRules(SET, switchOf(rowOnly), SCAN).ungraded).toEqual([]);
+    expect(applyRules(SET, switchOf(elsewhere), SCAN).ungraded).toEqual([]);
   });
 });
 
@@ -181,7 +183,7 @@ describe("applyRules — a priced rule", () => {
   });
 
   it("a free rule that is off is never named", () => {
-    const out = applyRules(setOf(rowOnly, ungraded), switchOf(), SCAN);
+    const out = applyRules(setOf(elsewhere, ungraded), switchOf(), SCAN);
     expect(out.notCounted).toEqual([]);
   });
 });
@@ -191,6 +193,8 @@ describe("applyRules — the prices of a run", () => {
     const dear = defineRule({
       ...fixture,
       id: "fixture-dear",
+      runs: "once",
+      findings: () => [],
       group: "graded",
       weights: { broken: { price: "dear" } },
     });

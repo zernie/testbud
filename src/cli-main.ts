@@ -113,7 +113,6 @@ import {
   RULES,
   RULE_GROUPS,
   RULE_SET,
-  onDemandLimitOptions,
   type RuleId,
   type RulesConfig,
   type TestbudConfig,
@@ -186,7 +185,7 @@ import {
   formatUntestedReport,
   skillTestNudge,
 } from "./test-coverage.js";
-import { formatScanReport, auditAlertList, measureOnDemand } from "./scan.js";
+import { formatScanReport, auditAlertList } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
@@ -223,7 +222,8 @@ import {
 } from "./repository-readers.js";
 import { checkAlwaysLoadedLimits } from "./core/always-loaded-limits.js";
 import { checkOnDemandFiles } from "./core/on-demand-limits.js";
-import { checkOnDemandLimit } from "./on-demand-lint.js";
+import { repoFacts } from "./repo-facts.js";
+import type { RepoSource } from "./repo-source.js";
 import type { ScanReport } from "./scan.js";
 import { scanHarnesses, type HarnessToScan } from "./scan-harnesses.js";
 import {
@@ -828,17 +828,6 @@ const ON_DEMAND_RULE: RuleId = ((): RuleId => {
   return rule.id;
 })();
 
-/** The on-demand per-file cut override, as `.testbudrc.json` sets it. */
-function onDemandLimit(
-  config: Readonly<TestbudConfig> | undefined,
-): number | undefined {
-  const value: unknown = config?.rules?.[ON_DEMAND_RULE];
-  const parsed = onDemandLimitOptions.safeParse(
-    Array.isArray(value) ? value[1] : {},
-  );
-  return parsed.success ? parsed.data.limit : undefined;
-}
-
 /** The resolver over this set's ids. */
 type RuleResolver = AnyRuleResolver<RuleId>;
 
@@ -909,8 +898,8 @@ import {
   type LogEntry,
   type PrintedFinding,
 } from "./lint-findings.js";
-import { ruleLog } from "./rule-log.js";
-import { askPlugin } from "./core/rule-run.js";
+import { rulesLog } from "./rule-log.js";
+import { askPlugin, askRepository } from "./core/rule-run.js";
 import type { RuleSettings } from "./core/grade-answer.js";
 import type { DocRefReport } from "./core/doc-refs.js";
 import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
@@ -3587,23 +3576,41 @@ const contextCreepSaid = (run: LintInput): readonly Said[] =>
       ),
   });
 
-/** What is loaded after launch, against the harness's per-file cut. */
-const contextTruncationSaid = (run: LintInput): readonly Said[] =>
-  checkOnDemandLimit({
-    ruleId: ON_DEMAND_RULE,
-    severityAt: (path) => run.rules.severityAt(ON_DEMAND_RULE, path),
-    mayFire: run.rules.mayFire(ON_DEMAND_RULE),
-    scope: run.frame.bundle(run.target).at,
-    measure: () =>
-      run.harnesses.map((h) => ({
-        harness: h.adapter.name,
-        check: measureOnDemand(diskView(run.frame.root), h.adapter, {
-          folderFiles: folderInstructionFiles(run.frame.root, h.adapter.layout),
-          excludes: run.excludes,
-          limit: onDemandLimit(run.config),
-        }),
-      })),
-  });
+/** Whom a file is loaded by; every harness of the run where no layout has a place for it. */
+const loadingIn =
+  (harnesses: NonEmpty<SelectedHarness>) =>
+  (path: string): NonEmpty<string> => {
+    const adapters = mapNonEmpty(harnesses, (h) => h.adapter);
+    const loading = nonEmpty(harnessesLoading(path, adapters)) ?? adapters;
+    return mapNonEmpty(loading, (a) => a.name);
+  };
+
+/** The repository of a run, as its facts read it. */
+const repoSource = ({
+  frame,
+  target,
+  harnesses,
+  excludes,
+}: LintInput): RepoSource => ({
+  view: diskView(frame.root),
+  harnesses: mapNonEmpty(harnesses, (h) => h.adapter),
+  excludes,
+  scope: frame.bundle(target).at,
+  folderFiles: (layout) => folderInstructionFiles(frame.root, layout),
+});
+
+/** What every rule that is asked once says of the repository. */
+const repositorySaid = async (run: LintInput): Promise<readonly Said[]> =>
+  rulesLog(
+    await askRepository(
+      { rules: SWITCHED, settings: ruleSettings(run.config, run.rules) },
+      {
+        facts: repoFacts(repoSource(run)),
+        at: (path) => run.frame.repo(resolve(run.frame.root, path)),
+        loading: loadingIn(run.harnesses),
+      },
+    ),
+  );
 
 /** Each instruction spec that still uses `keyFiles`. */
 const keyFilesSaid = (run: LintInput): readonly Said[] =>
@@ -3628,6 +3635,9 @@ const mcpSaid = (run: LintInput): readonly Said[] =>
     ),
   );
 
+/** The rules asked once that read their facts; the rest are still asked by a part below. */
+const SWITCHED = RULES.filter((r) => r.id === ON_DEMAND_RULE);
+
 /** One part of a `lint` run: what it says of the repository. */
 type LintPart = (run: LintInput) => readonly Said[] | Promise<readonly Said[]>;
 
@@ -3648,7 +3658,7 @@ const LINT_PARTS: readonly LintPart[] = [
   perPlugin(checkUntestedSurfaces),
   perPlugin(checkRuleModules),
   contextCreepSaid,
-  contextTruncationSaid,
+  repositorySaid,
   keyFilesSaid,
   docRefsSaid,
   (run) => verifyMarkdownSymbols(run, run.files),
@@ -7718,15 +7728,18 @@ const ruleSettings = (
 /** What every rule that is asked per plugin says of this one. */
 function checkRuleModules(ctx: BundleCheck): readonly Said[] {
   return [
-    ...askPlugin(
-      { rules: RULES, settings: ruleSettings(ctx.config, ctx.rules) },
-      {
-        scan: ctx.scan,
-        harnesses: mapNonEmpty(ctx.harnesses, (h) => h.adapter.name),
-        has: (need) => anyHas(ctx, need),
-        at: ctx.bundle.scanned,
-      },
-    ).flatMap((said) => ruleLog(said, ctx.label)),
+    ...rulesLog(
+      askPlugin(
+        { rules: RULES, settings: ruleSettings(ctx.config, ctx.rules) },
+        {
+          scan: ctx.scan,
+          harnesses: mapNonEmpty(ctx.harnesses, (h) => h.adapter.name),
+          has: (need) => anyHas(ctx, need),
+          at: ctx.bundle.scanned,
+        },
+      ),
+      ctx.label,
+    ),
     ...installedSkillsLine(ctx.scan()).map((line) =>
       plain(`\n  ℹ ${ctx.label(line)}`),
     ),

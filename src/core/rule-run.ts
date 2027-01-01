@@ -60,10 +60,7 @@ const NEEDS: Readonly<Record<RuleNeed, string>> = {
 };
 
 /** The rules of the set that run at one moment and are on somewhere. */
-const thoseOn = <
-  R extends RuleSpec,
-  When extends NonNullable<RuleSpec["runs"]>,
->(
+const thoseOn = <R extends RuleSpec, When extends RuleSpec["runs"]>(
   { rules, settings }: RulesOn<R>,
   when: When,
 ): readonly (R & RuleThatRuns<When>)[] =>

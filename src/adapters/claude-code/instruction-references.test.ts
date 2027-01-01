@@ -90,7 +90,7 @@ function namingGone(
   rule: (typeof RULES)[number] | undefined,
   r: ScanReport,
 ): number {
-  if (rule === undefined || !("runs" in rule) || rule.runs !== "per-plugin")
+  if (rule === undefined || rule.runs !== "per-plugin")
     return -1;
   return rule.findings(r).filter((f) => f.message.includes("scripts/gone.py"))
     .length;

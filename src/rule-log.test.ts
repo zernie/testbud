@@ -3,19 +3,19 @@ import { describe, expect, it } from "vitest";
 
 import type { GradedItem } from "./core/grade-answer.js";
 import { logLines, remindersIn, findingsIn } from "./lint-findings.js";
-import { ruleLog } from "./rule-log.js";
+import { rulesLog } from "./rule-log.js";
 import { onceRule, placed, repoPath } from "./testing/rule-set.test-support.js";
 
 const rule = onceRule();
 const printed = (said: readonly GradedItem[], r = rule) =>
   logLines(
-    ruleLog({ rule: r, said }, (words) => `[sub] ${words}`),
+    rulesLog([{ rule: r, said }], (words) => `[sub] ${words}`),
     {
       github: true,
     },
   );
 
-describe("ruleLog", () => {
+describe("rulesLog", () => {
   it("prints a finding at its place, with the files that explain it", () => {
     const found = placed("a.md", {
       line: 3,
@@ -52,7 +52,7 @@ describe("ruleLog", () => {
       { kind: "info", message: "by the way" },
       { kind: "plain", message: "words" },
     ];
-    expect(findingsIn(ruleLog({ rule, said })).map((f) => f.kind)).toEqual([
+    expect(findingsIn(rulesLog([{ rule, said }])).map((f) => f.kind)).toEqual([
       "unchecked",
     ]);
     expect(printed(said)).toEqual([
@@ -84,11 +84,10 @@ describe("a rule's section of the log", () => {
   });
 
   it("has no heading over nothing, or over a reminder alone", () => {
-    expect(ruleLog({ rule, said: [] })).toEqual([]);
-    const log = ruleLog({
-      rule,
-      said: [{ kind: "reminder", message: "run it" }],
-    });
+    expect(rulesLog([{ rule, said: [] }])).toEqual([]);
+    const log = rulesLog([
+      { rule, said: [{ kind: "reminder", message: "run it" }] },
+    ]);
     expect(remindersIn(log)).toEqual(["run it"]);
     expect(logLines(log, { github: false })).toEqual([]);
   });
@@ -96,8 +95,8 @@ describe("a rule's section of the log", () => {
   it("leaves the harnesses out where the whole run is meant", () => {
     const item = { kind: "repository", message: "m", sev: "warn" } as const;
     const said = [item, { ...item, harnesses: ["one"] as const }];
-    expect(findingsIn(ruleLog({ rule, said })).map((f) => f.harnesses)).toEqual(
-      [undefined, ["one"]],
-    );
+    expect(
+      findingsIn(rulesLog([{ rule, said }])).map((f) => f.harnesses),
+    ).toEqual([undefined, ["one"]]);
   });
 });

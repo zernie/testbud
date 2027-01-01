@@ -118,8 +118,16 @@ function gradedItem(
   }
 }
 
-/** A rule's answer, graded. */
-export const graded = (
+/** Whether an item is something to fix. */
+const isFound = ({ kind }: GradedItem): boolean =>
+  kind === "finding" || kind === "note" || kind === "repository";
+
+/** A rule's answer, graded; what stands beside findings goes when none is left. */
+export function graded(
   g: Grading,
   answer: Answer<string>,
-): readonly GradedItem[] => answer.flatMap((item) => gradedItem(g, item));
+): readonly GradedItem[] {
+  const items = answer.flatMap((item) => gradedItem(g, item));
+  const found = items.some(isFound);
+  return items.filter((i) => found || !("beside" in i));
+}

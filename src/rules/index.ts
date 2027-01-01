@@ -18,13 +18,12 @@ import {
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
-import type { RuleSet, RuleSpec } from "../core/rule.js";
+import type { Declared, RuleSet } from "../core/rule.js";
 import type { ChargedKind, Weights } from "../core/weight-by-kind.js";
 import { RULE_GROUPS, type RuleGroupName } from "./groups.js";
 import { PRICES, type PriceId } from "./prices.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
 import { contextTruncation } from "./context-truncation.js";
-export { onDemandLimitOptions } from "./context-truncation.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
@@ -82,7 +81,7 @@ type GradedGroup = {
  * What a shipped rule declares: prices that exist, or `"free"`, and in a
  * group that is never graded only `"free"`. Anything else does not compile.
  */
-export type ShippedRule = RuleSpec &
+export type ShippedRule = Declared &
   (
     | {
         readonly group: GradedGroup;

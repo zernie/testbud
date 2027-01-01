@@ -55,6 +55,7 @@ import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
 import { markRefs } from "./mark-refs.js";
 import { symbolRefs } from "./symbol-refs.js";
+import { mcpRefs } from "./mcp-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -161,18 +162,7 @@ export const RULES = [
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
   markRefs,
   symbolRefs,
-  defineRule({
-    id: "mcp-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A testbud:mcp server#tool mark in an instruction file names a tool its declared MCP server lists.",
-    detector: "verifyMcpRefs",
-    weights: "free",
-  }),
+  mcpRefs,
   defineRule({
     id: "orphan-docs",
     group: "nudge",

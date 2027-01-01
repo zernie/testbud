@@ -3,28 +3,21 @@
  * and an annotation per item. Pure, and the same for every rule; a rule that
  * needs other words says so as data (`printed`, `src/core/rule.ts`).
  */
-import {
-  groupBy,
-  isDeepEqual,
-  isNonNullish,
-  partition,
-  splitAt,
-  truncate,
-} from "remeda";
+import { groupBy, isDeepEqual, partition, splitAt, truncate } from "remeda";
 
 import { atPlace, findingText } from "./core/finding.js";
 import type { GradedItem, PlacedFinding } from "./core/grade-answer.js";
-import type { NonEmpty } from "./core/harness-evidence.js";
+import { nonEmpty, type NonEmpty } from "./core/harness-evidence.js";
 import type { RuleSpec } from "./core/rule.js";
 import type { RuleRun } from "./core/rule-run.js";
 import {
-  findingTotals,
-  findingsIn,
   kindOfSeverity,
   plain,
-  type Annotation,
+  type Counted,
+  type FindingEntry,
   type LogEntry,
-  type PrintedFinding,
+  type NoteEntry,
+  type OnGitHub,
 } from "./lint-findings.js";
 
 /**
@@ -60,50 +53,55 @@ const shownLine = ({ printed }: RuleSpec, f: PlacedFinding): string =>
 function placeOf(
   rule: RuleSpec,
   { path, line }: PlacedFinding,
-): Pick<Annotation, "file" | "line"> {
+): Pick<OnGitHub, "file" | "line"> {
   if (rule.printed?.annotated === "no-file") return {};
   return { file: path, ...(line === undefined ? {} : { line }) };
 }
 
 /** What GitHub shows of it, unless the rule asks for nothing there, or for one line for all. */
-const annotated = (
+const shownThere = <T extends OnGitHub>(
   { printed }: RuleSpec,
-  ...annotations: readonly Annotation[]
-): readonly Annotation[] =>
+  github: T,
+): { readonly github?: T } =>
   printed?.annotated === undefined || printed.annotated === "no-file"
-    ? annotations
-    : [];
+    ? { github }
+    : {};
 
-/** The entries of one rule, the first finding with the one annotation for them all. */
+/** The entries of one rule, and after the first finding the one annotation for them all. */
 function withOneForAll<Id extends string>(
   { printed }: RuleSpec,
   entries: readonly LogEntry<Id>[],
 ): readonly LogEntry<Id>[] {
   if (typeof printed?.annotated !== "object") return entries;
-  const { together } = printed.annotated;
-  const { findings, errors } = findingTotals(findingsIn(entries));
-  const first = entries.findIndex((e) => findingsIn([e]).length > 0);
-  const level = errors > 0 ? "error" : "warning";
-  const message = `${String(findings)} ${together}`;
-  return entries.map((e, i) =>
-    i === first ? { ...e, annotations: [{ level, message }] } : e,
-  );
+  const counted = entries.map(countedIn);
+  const findings = nonEmpty(counted.flat());
+  if (findings === undefined) return entries;
+  const first = counted.findIndex((found) => found.length > 0) + 1;
+  const { together: what } = printed.annotated;
+  return [
+    ...entries.slice(0, first),
+    { kind: "together", findings, what },
+    ...entries.slice(first),
+  ];
 }
 
-/** An entry that counts, or that could not be checked. */
-const entry = <Id extends string>(
+/** The findings of an entry that count. */
+const countedIn = <Id extends string>(
+  e: LogEntry<Id>,
+): readonly Counted<Id>[] => {
+  if (e.kind === "more") return e.left.flatMap(countedIn);
+  return e.kind === "finding" ? [e.finding] : [];
+};
+
+/** A finding as every output has it. */
+const counted = <Id extends string>(
   rule: RuleOf<Id>,
-  said: Omit<PrintedFinding<Id>, "rule" | "count">,
-  annotations: readonly Annotation[],
-): Extract<LogEntry<Id>, { kind: "finding" }> => ({
-  kind: "finding",
-  finding: {
-    ...said,
-    rule: rule.id,
-    message: `[${rule.id}] ${said.message}`,
-    count: 1,
-  },
-  annotations,
+  said: Pick<Counted, "kind" | "message" | "harnesses">,
+): Counted<Id> => ({
+  ...said,
+  rule: rule.id,
+  message: `[${rule.id}] ${said.message}`,
+  count: 1,
 });
 
 /** What GitHub shows of a finding; the plugin is named where no file is. */
@@ -115,21 +113,18 @@ function findingEntry<Id extends string>(
   rule: RuleOf<Id>,
   { found, sev }: Item<"finding">,
   label: Label,
-): LogEntry<Id> {
-  const level = kindOfSeverity(sev);
+): FindingEntry<Id> {
   const { harnesses } = found;
+  const kind = kindOfSeverity(sev);
   const tag = `[${rule.id}] `;
   return {
-    ...entry(
-      rule,
-      { kind: level, message: findingLine(found), harnesses },
-      annotated(rule, {
-        level,
-        message: noticeOf(rule, `${tag}${findingText(found)}`, label),
-        ...placeOf(rule, found),
-      }),
-    ),
+    kind: "finding",
+    finding: counted(rule, { kind, message: findingLine(found), harnesses }),
     shown: `${tag}${shownLine(rule, found)}`,
+    ...shownThere(rule, {
+      message: noticeOf(rule, `${tag}${findingText(found)}`, label),
+      ...placeOf(rule, found),
+    }),
   };
 }
 
@@ -138,14 +133,14 @@ function repositoryEntry<Id extends string>(
   rule: RuleOf<Id>,
   { message, harnesses, sev }: Item<"repository">,
   label: Label,
-): LogEntry<Id> {
-  const level = kindOfSeverity(sev);
+): FindingEntry<Id> {
   const held = harnesses === undefined ? {} : { harnesses };
-  return entry(
-    rule,
-    { kind: level, message: label(message), ...held },
-    annotated(rule, { level, message: label(`[${rule.id}] ${message}`) }),
-  );
+  const said = { kind: kindOfSeverity(sev), message: label(message), ...held };
+  return {
+    kind: "finding",
+    finding: counted(rule, said),
+    ...shownThere(rule, { message: label(`[${rule.id}] ${message}`) }),
+  };
 }
 
 /**
@@ -153,23 +148,32 @@ function repositoryEntry<Id extends string>(
  * only at `warn` is still its finding there: it names the rule, and GitHub
  * shows it as a warning.
  */
-function noteEntry(rule: RuleSpec, { found }: Item<"note">): LogEntry<never> {
+function noteEntry(rule: RuleSpec, { found }: Item<"note">): NoteEntry {
   const [tag, level] =
     rule.atWarn === "note"
       ? ([`[${rule.id}] `, "warning"] as const)
       : (["", "notice"] as const);
   const message = `${tag}${findingText(found)}`;
   return {
-    ...plain(`  ℹ ${tag}${shownLine(rule, found)}`),
-    annotations: annotated(rule, { level, message, ...placeOf(rule, found) }),
+    kind: "note",
+    message: `${tag}${shownLine(rule, found)}`,
+    ...shownThere(rule, { level, message, ...placeOf(rule, found) }),
   };
 }
 
-/** What is to be run, for the end of the run. */
-const reminderEntry = (message: string): LogEntry<never> => ({
-  kind: "reminder",
-  message,
-  annotations: [{ level: "notice", message }],
+/** What could not be looked at. */
+const uncheckedEntry = <Id extends string>(
+  { id }: RuleOf<Id>,
+  item: Item<"not-checked">,
+): LogEntry<Id> => ({
+  kind: "unchecked",
+  finding: {
+    kind: "unchecked",
+    rule: id,
+    message: `[${id}] ${atPlace(item, item.message)}`,
+    file: item.path,
+    count: 1,
+  },
 });
 
 /** One item as an entry of the log. */
@@ -185,12 +189,10 @@ function entryOf<Id extends string>(
       return noteEntry(rule, item);
     case "repository":
       return repositoryEntry(rule, item, label);
-    case "not-checked": {
-      const message = atPlace(item, item.message);
-      return entry(rule, { kind: "unchecked", message, file: item.path }, []);
-    }
+    case "not-checked":
+      return uncheckedEntry(rule, item);
     case "reminder":
-      return reminderEntry(item.message);
+      return { kind: "reminder", message: item.message };
     case "n/a":
     case "holds":
     case "info":
@@ -230,18 +232,20 @@ const saidOnce = <Id extends string>(
       !said.slice(i + 1).some(({ item }) => isDeepEqual(item, one.item)),
   );
 
+/** What a rule found, as the log has it: both may be left out of a long list. */
+const foundIn = <Id extends string>(
+  entries: readonly LogEntry<Id>[],
+): readonly (FindingEntry<Id> | NoteEntry)[] =>
+  entries.flatMap((e) =>
+    e.kind === "finding" || e.kind === "note" ? [e] : [],
+  );
+
 /** The findings past the cap as one line that holds them all. */
 function theRest<Id extends string>(
   entries: readonly LogEntry<Id>[],
 ): readonly LogEntry<Id>[] {
-  const annotations = entries
-    .map((e) => e.annotations)
-    .filter(isNonNullish)
-    .flat();
-  const text = `  … and ${String(entries.length)} more`;
-  return entries.length === 0
-    ? []
-    : [{ kind: "block", text, findings: findingsIn(entries), annotations }];
+  const left = nonEmpty(foundIn(entries));
+  return left === undefined ? [] : [{ kind: "more", left }];
 }
 
 /** What one rule says under a heading, its findings no more than it asks to show. */

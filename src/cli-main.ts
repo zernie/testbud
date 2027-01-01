@@ -1873,13 +1873,10 @@ function checkPaths({ root, repo }: Frame, paths: readonly string[]): Said[] {
         kind: "fatal",
         indent: "\n",
         message: `${path} — file not found`,
-        annotations: [
-          {
-            level: "error",
-            message: `File not found: ${path}`,
-            file: repo(resolve(root, path)),
-          },
-        ],
+        github: {
+          message: `File not found: ${path}`,
+          file: repo(resolve(root, path)),
+        },
       }),
     ),
     ...(handWritten === 0
@@ -6646,7 +6643,7 @@ function plannedProjectConfig(
 const tampered = (file: RepoPath, message: string): Said => ({
   kind: "fatal",
   message,
-  annotations: [{ level: "error", message, file }],
+  github: { message, file },
 });
 
 /**

@@ -503,7 +503,6 @@ function refusedIn<R extends string>(
           count: 1,
           harnesses: [c.harness],
         },
-        annotations: [{ level: "error", message }],
       };
     }),
   );

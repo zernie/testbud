@@ -216,7 +216,9 @@ function candidates(
     const path = joinUnder(base.root, rel);
     const key = keyOf(path) ?? "";
     if (planned.files.has(key)) return [{ path, dir: false }];
-    const fresh = planned.dirs.has(key) && base.entry(path).kind !== "present";
+    const below = base.entry(path).kind;
+    const fresh =
+      planned.dirs.has(key) && below !== "present" && below !== "dead-link";
     return fresh ? [{ path, dir: true }] : [];
   });
 }

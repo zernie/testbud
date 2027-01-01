@@ -13,6 +13,7 @@ import {
   listingOf,
   relInside,
   relativeUnder,
+  type DirEnt,
   type FileView,
   type LinkTarget,
   type ViewEntry,
@@ -23,7 +24,7 @@ const ROOT = "/repo";
 const view = mapView({ "a/x.md": "x", "b.md": "bee" }, ROOT);
 
 /** A view whose root holds one entry per given name, for the kinds a map cannot hold. */
-function stub(entries: Readonly<Record<string, ViewEntry>>): FileView {
+function stub(entries: Readonly<Record<string, DirEnt["entry"]>>): FileView {
   return {
     ...view,
     list: (dir) =>
@@ -39,7 +40,8 @@ function stub(entries: Readonly<Record<string, ViewEntry>>): FileView {
     entry: (p) => {
       const name = p.slice(ROOT.length + 1);
       const entry = new Map(Object.entries(entries)).get(name);
-      return entry === undefined ? view.entry(p) : { kind: "present", entry };
+      if (entry === undefined) return view.entry(p);
+      return entry.kind === "dead-link" ? entry : { kind: "present", entry };
     },
   };
 }
@@ -68,11 +70,11 @@ describe("listingOf", () => {
       stub({
         in: link({ kind: "file", size: 1, real: `${ROOT}/b.md` }),
         out: link({ kind: "dir", real: "/elsewhere" }),
-        gone: link({ kind: "dangling" }),
+        gone: { kind: "dead-link", target: "nowhere" },
         dev: { kind: "other" },
       }),
     );
-    // Guards: a link is its target's kind, "inside" only when its realpath is under the root's, dangling is "other" and "outside".
+    // Guards: a link is its target's kind, "inside" only when its realpath is under the root's, a dead link is "other" and "outside".
     expect(listing("")).toEqual([
       { name: "in", kind: "file", link: "inside" },
       { name: "out", kind: "dir", link: "outside" },
@@ -107,10 +109,10 @@ describe("hookDiskOf", () => {
     const linked = hookDiskOf(
       stub({
         live: link({ kind: "dir", real: `${ROOT}/a` }),
-        gone: link({ kind: "dangling" }),
+        gone: { kind: "dead-link", target: "nowhere" },
       }),
     );
-    // Guards: a link that resolves exists; a dangling one does not.
+    // Guards: a link that resolves exists; a dead one does not.
     expect(linked.exists(`${ROOT}/live`)).toBe(true);
     expect(linked.exists(`${ROOT}/gone`)).toBe(false);
   });

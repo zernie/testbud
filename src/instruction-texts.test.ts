@@ -1,5 +1,11 @@
 /** What an instruction file says, its spec and its marks, over real files. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,13 +43,20 @@ const FILES: Readonly<Record<string, string>> = {
   "a/AGENTS.md": stamped("elsewhere.ts"),
   "b/AGENTS.md": stamped("gone.ts"),
   "elsewhere.ts": "",
+  "c/AGENTS.md": stamped("dead-link.ts"),
+  "d/AGENTS.md": "By hand.\n",
 };
+/** Links whose target is not there. */
+const DEAD_LINKS = ["dead-link.ts", "d/AGENTS.md.spec.ts"];
 
 const root = mkdtempSync(join(tmpdir(), "testbud-instruction-texts-"));
 beforeAll(() => {
   Object.entries(FILES).forEach(([path, text]) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
+  });
+  DEAD_LINKS.forEach((path) => {
+    symlinkSync("nowhere", join(root, path));
   });
 });
 afterAll(() => {
@@ -136,6 +149,9 @@ describe("the spec behind a file", () => {
     ["notes.md", { kind: "not-owed" }, undefined],
     ["a/AGENTS.md", { kind: "present" }, "elsewhere.ts"],
     ["b/AGENTS.md", { kind: "gone", spec: "gone.ts" }, "gone.ts"],
+    // Guards: a spec that is a dead link taken for one that is there.
+    ["c/AGENTS.md", { kind: "gone", spec: "dead-link.ts" }, "dead-link.ts"],
+    ["d/AGENTS.md", { kind: "owed" }, undefined],
   ])("of %s", (path, spec, compiledFrom) => {
     expect(read(path)).toMatchObject({ path, spec });
     expect(read(path)?.compiledFrom).toBe(compiledFrom);

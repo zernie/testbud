@@ -15,6 +15,8 @@ import {
 import { join } from "node:path";
 
 import type {
+  DeadLink,
+  DirEnt,
   EntryOutcome,
   LinkTarget,
   ListOutcome,
@@ -41,32 +43,36 @@ export function failure(e: unknown): Failure {
   return ABSENT.has(code) ? { kind: "missing" } : { kind: "unreadable", code };
 }
 
-/** What a link points at, through the link; `dangling` when it resolves nowhere. */
-function linkTarget(path: string): LinkTarget {
+/** What a link leads to; `undefined` when that is nowhere. */
+function linkTarget(path: string): LinkTarget | undefined {
   try {
     const st = statSync(path);
     const real = realpathSync(path);
     if (st.isFile()) return { kind: "file", size: st.size, real };
     return st.isDirectory() ? { kind: "dir", real } : { kind: "other", real };
   } catch {
-    return { kind: "dangling" };
+    return undefined;
   }
 }
 
-function viewEntry(path: string, st: Readonly<Stats>): ViewEntry {
-  if (st.isSymbolicLink())
-    return {
-      kind: "symlink",
-      target: readlinkSync(path),
-      resolved: linkTarget(path),
-    };
+function linkEntry(path: string): ViewEntry | DeadLink {
+  const target = readlinkSync(path);
+  const resolved = linkTarget(path);
+  return resolved === undefined
+    ? { kind: "dead-link", target }
+    : { kind: "symlink", target, resolved };
+}
+
+function viewEntry(path: string, st: Readonly<Stats>): ViewEntry | DeadLink {
+  if (st.isSymbolicLink()) return linkEntry(path);
   if (st.isFile()) return { kind: "file", size: st.size };
   return st.isDirectory() ? { kind: "dir" } : { kind: "other" };
 }
 
 export function entry(path: string): EntryOutcome {
   try {
-    return { kind: "present", entry: viewEntry(path, lstatSync(path)) };
+    const entry = viewEntry(path, lstatSync(path));
+    return entry.kind === "dead-link" ? entry : { kind: "present", entry };
   } catch (e) {
     return failure(e);
   }
@@ -77,8 +83,9 @@ export function list(dir: string): ListOutcome {
     const names = readdirSync(dir);
     return {
       kind: "entries",
-      entries: names.flatMap((name) => {
+      entries: names.flatMap((name): readonly DirEnt[] => {
         const at = entry(join(dir, name));
+        if (at.kind === "dead-link") return [{ name, entry: at }];
         return at.kind === "present" ? [{ name, entry: at.entry }] : [];
       }),
     };

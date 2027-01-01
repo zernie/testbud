@@ -75,12 +75,10 @@ const at = (view: FileView, path: string): string =>
   path.startsWith("/") ? path : joinUnder(view.root, path);
 
 function relTarget(realRoot: string, t: LinkTarget): LinkTarget {
-  return t.kind === "dangling"
-    ? t
-    : { ...t, real: relativeUnder(realRoot, t.real) ?? t.real };
+  return { ...t, real: relativeUnder(realRoot, t.real) ?? t.real };
 }
 
-function relEntry(realRoot: string, e: ViewEntry): ViewEntry {
+function relEntry<E extends DirEnt["entry"]>(realRoot: string, e: E): E {
   return e.kind === "symlink"
     ? { ...e, resolved: relTarget(realRoot, e.resolved) }
     : e;
@@ -254,7 +252,6 @@ const treeRows: readonly Row[] = [
 
 const LINKED_DIR = ".h/skills/x";
 const UP = "../../skills/x";
-const DANGLING: LinkTarget = { kind: "dangling" };
 const TO_SKILL: LinkTarget = { kind: "dir", real: "skills/x" };
 
 /** A skill folder linked in, a link to a file, a dangling link, a loop, a link to a device. */
@@ -275,12 +272,14 @@ const link = (target: string, resolved: LinkTarget): ViewEntry => ({
   resolved,
 });
 
+const dead = (target: string): Observed => ({ kind: "dead-link", target });
+
 // prettier-ignore
 const linkRows: readonly Row[] = [
   ask("entry", LINKED_DIR, present(link(UP, TO_SKILL))),
   ask("entry", "file-link.md", present(link("real.md", { kind: "file", size: 1, real: "real.md" }))),
-  ask("entry", "dangling.md", present(link("nowhere.md", DANGLING))),
-  ask("entry", "loop", present(link("loop", DANGLING))), // a link to itself resolves nowhere
+  ask("entry", "dangling.md", dead("nowhere.md")),
+  ask("entry", "loop", dead("loop")), // a link to itself resolves nowhere
   ask("entry", "dev-null", present(link("/dev/null", { kind: "other", real: "/dev/null" }))),
   ask("entry", "/dev/null", present({ kind: "other" })),
   ask("entry", "loop/x", LOOP), // through a loop: unreadable, never missing

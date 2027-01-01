@@ -9,7 +9,7 @@ import {
   joinUnder,
   type FileView,
   type LinkTarget,
-  type ViewEntry,
+  type DirEnt,
 } from "./core/file-view.js";
 import {
   defaultSeverities,
@@ -35,18 +35,18 @@ function linkStep(target: LinkTarget): Step {
     case "dir":
       return "walk";
     case "other":
-    case "dangling":
       return "skip";
   }
 }
 
-function stepOf(entry: ViewEntry): Step {
+function stepOf(entry: DirEnt["entry"]): Step {
   switch (entry.kind) {
     case "file":
       return "read";
     case "dir":
       return "walk";
     case "other":
+    case "dead-link":
       return "skip";
     case "symlink":
       return linkStep(entry.resolved);

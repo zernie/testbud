@@ -133,11 +133,9 @@ export function walkableRootIn(
   scanRoot: string,
 ): boolean {
   const at = view.entry(dir);
-  if (at.kind !== "present") return false; // unreadable: the same answer `entryOfIn` gives
+  if (at.kind !== "present") return false; // unreadable or a dead link: the same answer `entryOfIn` gives
   if (at.entry.kind !== "symlink") return true;
-  const to = at.entry.resolved;
-  // A dangling link — nothing to walk.
-  return to.kind !== "dangling" && !contains(to.real, realOf(view, scanRoot));
+  return !contains(at.entry.resolved.real, realOf(view, scanRoot));
 }
 
 /** Which directory links a walk may still cross, and against which root. */

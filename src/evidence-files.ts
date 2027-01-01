@@ -3,7 +3,7 @@
  * view: a plain file where a folder is documented, a dead link and a folder the
  * system refuses to open are each an answer the walk must name, never a throw.
  */
-import type { FileView, ViewEntry } from "./core/file-view.js";
+import type { FileView } from "./core/file-view.js";
 import type { EvidenceReader } from "./core/harness-evidence.js";
 import type { Excluded } from "./exclude.js";
 import { join } from "./posix-path.js";
@@ -11,20 +11,15 @@ import { join } from "./posix-path.js";
 /** The two questions the walk asks. */
 type Reads = Pick<FileView, "root" | "entry" | "list">;
 
-/**
- * Everything but a dead link. A link the loader follows (a linked skill folder)
- * is one path and is never walked into, so a cycle cannot loop.
- */
-const isThere = (entry: ViewEntry): boolean =>
-  entry.kind !== "symlink" || entry.resolved.kind !== "dangling";
-
 /** Whether `rel` is there and is not a dead link. */
-function existsIn(view: Reads, rel: string): boolean {
-  const at = view.entry(join(view.root, rel));
-  return at.kind === "present" && isThere(at.entry);
-}
+const existsIn = (view: Reads, rel: string): boolean =>
+  view.entry(join(view.root, rel)).kind === "present";
 
-/** Every file under `dir`; a folder that may not be opened stands for itself. */
+/**
+ * Every file under `dir`; a folder that may not be opened stands for itself. A
+ * link the loader follows (a linked skill folder) is one path and is never
+ * walked into, so a cycle cannot loop.
+ */
 function filesIn(
   view: Reads,
   excluded: Excluded,
@@ -39,7 +34,7 @@ function filesIn(
         .flatMap(({ entry, path }) =>
           entry.kind === "dir"
             ? filesIn(view, excluded, path)
-            : [path].filter(() => isThere(entry)),
+            : [path].filter(() => entry.kind !== "dead-link"),
         );
     case "unreadable":
       return [dir].filter((path) => existsIn(view, path));

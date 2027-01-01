@@ -56,15 +56,20 @@ export interface IgnoreTest {
   childrenIgnored?(path: IgnoreCandidate): boolean;
 }
 
-/** What a symlink points at, read through the link (stat, not lstat). */
+/** What a symlink leads to, read through the link (stat, not lstat). */
 export type LinkTarget =
   | { readonly kind: "file"; readonly size: number; readonly real: string }
   | { readonly kind: "dir"; readonly real: string }
-  | { readonly kind: "other"; readonly real: string }
-  /** Resolves nowhere: a missing target, or a loop of links. */
-  | { readonly kind: "dangling" };
+  | { readonly kind: "other"; readonly real: string };
 
-/** One entry, as lstat sees it. A map view never yields "symlink" or "other". */
+/** A symlink that leads nowhere: its target is missing, or it is a loop of links. */
+export interface DeadLink {
+  readonly kind: "dead-link";
+  /** The link's text, as written. */
+  readonly target: string;
+}
+
+/** One entry that is there, as lstat sees it. A map view never yields "symlink" or "other". */
 export type ViewEntry =
   | { readonly kind: "file"; readonly size: number }
   | { readonly kind: "dir" }
@@ -78,19 +83,21 @@ export type ViewEntry =
   | { readonly kind: "other" };
 
 /**
- * Whether something is at a path. `unreadable` is its own fact rather than a
+ * Whether something is at a path. `present` means it can be reached, as
+ * `existsSync` means it: a {@link DeadLink} is its own answer. `unreadable` is its own fact rather than a
  * second spelling of `missing`: a path through a loop of links (`ELOOP`) is
  * not absent, and folding the two is how a "missing → empty" slips in.
  */
 export type EntryOutcome =
   | { readonly kind: "present"; readonly entry: ViewEntry }
+  | DeadLink
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly code: string };
 
 /** One name directly inside a directory, and what it is. */
 export interface DirEnt {
   readonly name: string;
-  readonly entry: ViewEntry;
+  readonly entry: ViewEntry | DeadLink;
 }
 
 /**
@@ -162,14 +169,16 @@ export interface HookReads {
 }
 
 /** What a listing calls an entry: a symlink is what it points at, `other` when that is nothing. */
-function listedKind(entry: ViewEntry): DirEntryKind {
+function listedKind(entry: DirEnt["entry"]): DirEntryKind {
   switch (entry.kind) {
     case "file":
     case "dir":
     case "other":
       return entry.kind;
     case "symlink":
-      return entry.resolved.kind === "dangling" ? "other" : entry.resolved.kind;
+      return entry.resolved.kind;
+    case "dead-link":
+      return "other";
   }
 }
 
@@ -190,12 +199,10 @@ export function listingOf(view: FileView): DirListing {
   const realRoot = view.realpath(view.root) ?? view.root;
   const dirEntry = (d: DirEnt): DirEntry => {
     const kind = listedKind(d.entry);
+    if (d.entry.kind === "dead-link")
+      return { name: d.name, kind, link: "outside" };
     if (d.entry.kind !== "symlink") return { name: d.name, kind };
-    const to = d.entry.resolved;
-    const link =
-      to.kind !== "dangling" && inside(realRoot, to.real)
-        ? "inside"
-        : "outside";
+    const link = inside(realRoot, d.entry.resolved.real) ? "inside" : "outside";
     return { name: d.name, kind, link };
   };
   return (dir) => {
@@ -208,7 +215,7 @@ export function listingOf(view: FileView): DirListing {
 
 /**
  * The {@link HookReads} the disk scan used to build from `node:fs` directly:
- * `exists` follows links (`existsSync`: a dangling link or a loop is absent),
+ * `exists` follows links (`existsSync`: a dead link or a loop is absent),
  * `read` is a file's text or `""` when it cannot be read, and `list` gives the
  * entry names in the source's order. `list` throws for a path that is not a
  * listable directory, as `readdirSync` did: its contract is to be asked only
@@ -216,13 +223,7 @@ export function listingOf(view: FileView): DirListing {
  */
 export function hookDiskOf(view: FileView): HookReads {
   return {
-    exists: (absPath) => {
-      const at = view.entry(absPath);
-      if (at.kind !== "present") return false;
-      return (
-        at.entry.kind !== "symlink" || at.entry.resolved.kind !== "dangling"
-      );
-    },
+    exists: (absPath) => view.entry(absPath).kind === "present",
     read: (absPath) => {
       const got = view.read(absPath);
       return got.kind === "text" ? got.text : "";
@@ -238,7 +239,7 @@ export function hookDiskOf(view: FileView): HookReads {
 
 /**
  * Whether a path is a directory, read through a link as `statSync` reads it: a
- * link to a directory is one, a dangling link or an unreadable path is not.
+ * link to a directory is one, a dead link or an unreadable path is not.
  */
 export function isDirectoryIn(view: FileView): (path: string) => boolean {
   return (path) => {

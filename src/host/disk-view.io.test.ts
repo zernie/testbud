@@ -141,7 +141,7 @@ describe("diskView links", () => {
   it("reports a linked dir and a dangling link as what they are", () => {
     const dir = rootOf(LINKED);
     const view = diskView(dir);
-    // Guards: diskView reports a symlinked dir as kind "symlink" with resolved "dir" and the realpath, and a dangling link as resolved "dangling".
+    // Guards: diskView reports a symlinked dir as kind "symlink" with resolved "dir" and the realpath, and a dangling link as a dead link, never "present".
     expect(view.entry(join(dir, ".h/skills/x"))).toEqual({
       kind: "present",
       entry: {
@@ -151,12 +151,8 @@ describe("diskView links", () => {
       },
     });
     expect(view.entry(join(dir, "dangling.md"))).toEqual({
-      kind: "present",
-      entry: {
-        kind: "symlink",
-        target: "nowhere.md",
-        resolved: { kind: "dangling" },
-      },
+      kind: "dead-link",
+      target: "nowhere.md",
     });
   });
 

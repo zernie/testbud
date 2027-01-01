@@ -55,6 +55,7 @@ import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
 import { specRefs } from "./spec-refs.js";
 import { compileBudget } from "./compile-budget.js";
+import { duplicateRules } from "./duplicate-rules.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -196,18 +197,7 @@ export const RULES = [
     detector: "findOrphanDocs",
     weights: "free",
   }),
-  defineRule({
-    id: "duplicate-rules",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
-    detector: "findDuplicateRules",
-    weights: "free",
-  }),
+  duplicateRules,
   defineRule({
     id: "require-instructions-spec",
     group: "structural",

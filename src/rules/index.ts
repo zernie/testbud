@@ -58,6 +58,7 @@ import { compileBudget } from "./compile-budget.js";
 import { duplicateRules } from "./duplicate-rules.js";
 import { requireInstructionsSpec } from "./require-instructions-spec.js";
 import { requireSkillSpec } from "./require-skill-spec.js";
+import { deprecatedKeyFiles } from "./deprecated-key-files.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -366,22 +367,7 @@ export const RULES = [
     weights: "free",
   }),
   contextTruncation,
-  defineRule({
-    id: "deprecated-key-files",
-    // A deprecation notice: it must never gate, or upgrading testbud would turn
-    // a consumer's CI red — the very thing the one-major window exists to avoid.
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "An instruction spec doesn't use the deprecated keyFiles (always-loaded file map).",
-    detector: "findDeprecatedKeyFiles",
-    upstreamPrevention:
-      "the @deprecated keyFiles field is removed in a future major",
-    weights: "free",
-  }),
+  deprecatedKeyFiles,
 ] as const satisfies readonly ShippedRule[];
 
 /** The shipped set, as a composition root hands it to core. */

@@ -98,7 +98,11 @@ import {
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
-import { TestbudConfigError, configFor } from "./core/config-schema.js";
+import {
+  TestbudConfigError,
+  configFor,
+  loadLimitOptions,
+} from "./core/config-schema.js";
 import { initPolicyOf } from "./core/rule.js";
 import {
   applyRules,
@@ -109,7 +113,6 @@ import {
   RULES,
   RULE_GROUPS,
   RULE_SET,
-  contextCreepOptions,
   onDemandLimitOptions,
   type RuleId,
   type RulesConfig,
@@ -805,7 +808,7 @@ function alwaysLoadedLimits(
   config: Readonly<TestbudConfig> | undefined,
 ): ContextCreepLimits {
   const value: unknown = config?.rules?.[ALWAYS_LOADED_RULE];
-  const parsed = contextCreepOptions.safeParse(
+  const parsed = loadLimitOptions.safeParse(
     Array.isArray(value) ? value[1] : {},
   );
   const opts = parsed.success ? parsed.data : undefined;

@@ -17,8 +17,6 @@
  * `./index.test.ts` fails on a missing doc, matrix row or group.
  */
 /* eslint-disable sonarjs/no-duplicate-string -- a table of rule rows repeats its column values ("edit", a bucket, a surface); a constant per cell would hide the row. */
-import { z } from "zod";
-
 import {
   type RulesConfigOf,
   type TestbudConfigOf,
@@ -59,58 +57,16 @@ import { untestedSkill } from "./untested-skill.js";
 import { handWrittenHook } from "./hand-written-hook.js";
 import { delegationTrifecta } from "./delegation-trifecta.js";
 import { skillDescriptionBudget } from "./skill-description-budget.js";
+import { specRefs } from "./spec-refs.js";
+import { duplicateRules } from "./duplicate-rules.js";
+import { requireInstructionsSpec } from "./require-instructions-spec.js";
+import { requireSkillSpec } from "./require-skill-spec.js";
+import { coverage } from "./coverage.js";
+import { compileBudget } from "./compile-budget.js";
+import { contextCreep } from "./context-creep.js";
+import { deprecatedKeyFiles } from "./deprecated-key-files.js";
 
 export { RULE_GROUPS, PRICES };
-
-/** Min % thresholds for the `coverage` rule. */
-const coverageThresholds = z
-  .object({
-    /** Min % of enabled linter rules with `enforce()` declarations. */
-    linterRules: z.number().optional(),
-    /** Min % of npm scripts documented in spec commands. */
-    scripts: z.number().optional(),
-  })
-  .strict();
-
-/**
- * Options for `context-creep`.
- *
- * `limits` overrides the harness's own limit for a part, in the harness's unit
- * (characters for Claude Code, bytes for Codex): `instructions` (the selected
- * output style counts with them) and `skill-listing`. A part left out keeps
- * the harness's number. Going over a limit is a finding the baseline store can
- * accept; `max` is the opt-in ABSOLUTE ceiling on the scored instructions that
- * no baseline lifts. Each value is a positive integer: `0` would put every
- * repository with an instruction file over, and `"40000"` is a string the
- * author meant as a number.
- */
-export const contextCreepOptions = z
-  .object({
-    max: z.number().int().positive().optional(),
-    limits: z
-      .object({
-        instructions: z.number().int().positive().optional(),
-        "skill-listing": z.number().int().positive().optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
-
-/**
- * Thresholds for `compile-budget`, in characters. Each one left out keeps its
- * built-in default; `0` turns that one budget off.
- */
-const compileBudgetThresholds = z
-  .object({
-    /** One `commands` description. */
-    maxEntryChars: z.number().optional(),
-    /** One named prose section. */
-    maxSectionChars: z.number().optional(),
-    /** The whole rendered Rules section. */
-    maxRulesChars: z.number().optional(),
-  })
-  .strict();
 
 /** The groups that may cost points. */
 type GradedGroup = {
@@ -137,18 +93,7 @@ export type ShippedRule = RuleSpec &
 
 /** Every rule, in the config schema's key order. */
 export const RULES = [
-  defineRule({
-    id: "spec-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A compiled instruction file whose spec references a file/script that no longer exists.",
-    detector: "compileInstructionFile",
-    weights: "free",
-  }),
+  specRefs,
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
   defineRule({
@@ -199,56 +144,10 @@ export const RULES = [
     detector: "findOrphanDocs",
     weights: "free",
   }),
-  defineRule({
-    id: "duplicate-rules",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
-    detector: "findDuplicateRules",
-    weights: "free",
-  }),
-  defineRule({
-    id: "require-instructions-spec",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    // Off until a repo opts into specs (#766): `lint` checks the file a user
-    // hand-edits as it is. `testbud:recommended`, which `init` writes, gates it.
-    defaultSeverity: "off",
-    cure: { cli: "init" },
-    summary: "A .spec.ts exists behind each CLAUDE.md / AGENTS.md.",
-    detector: "spec-presence (cli)",
-    weights: "free",
-  }),
-  defineRule({
-    id: "require-skill-spec",
-    // Off by default and curable only through `experimental_skill`, so it
-    // never gates: `nudge`, beside `hand-written-hook`.
-    group: "nudge",
-    bucket: "external-decidable",
-    surface: ["skill"],
-    defaultSeverity: "off",
-    cure: { export: "experimental_skill" },
-    summary: "A .spec.ts exists behind each SKILL.md (opt-in).",
-    detector: "spec-presence (cli)",
-    weights: "free",
-  }),
-  defineRule({
-    id: "coverage",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "off",
-    cure: "edit",
-    summary: "The spec covers ≥ threshold of linter rules / npm scripts.",
-    detector: "analyzeCoverage",
-    options: coverageThresholds,
-    weights: "free",
-  }),
+  duplicateRules,
+  requireInstructionsSpec,
+  requireSkillSpec,
+  coverage,
   untestedSkill,
   untestedSubagent,
   untestedHook,
@@ -277,24 +176,7 @@ export const RULES = [
   disallowedToolsContract,
   descriptionOverlap,
   skillDescriptionBudget,
-  defineRule({
-    id: "compile-budget",
-    group: "structural",
-    // Exact once a threshold is chosen: a length or a count read off the spec
-    // and its rendered output. The threshold is the judgment: the default stays
-    // `warn`, and `testbud:recommended` sets `error`.
-    bucket: "structural-closed",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A compiled instruction file stays within its size budgets (command entries, sections, the Rules total).",
-    detector: "checkContentBudgets",
-    upstreamPrevention:
-      "compile measures the spec before writing; a render policy (enforce render, guidance details) meets a budget without deleting a rule",
-    options: compileBudgetThresholds,
-    weights: "free",
-  }),
+  compileBudget,
   frontmatterValid,
   mcpHookTargetResolves,
   lethalTrifecta,
@@ -322,36 +204,9 @@ export const RULES = [
     detector: "findDocRefs",
     weights: "free",
   }),
-  defineRule({
-    id: "context-creep",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction", "skill", "output-style"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "What the harness loads at session start (instructions with the selected output style, the skill listing) is within the harness's own limits, or no larger than the size .testbud/baseline.json accepted.",
-    detector: "checkAlwaysLoadedLimits",
-    options: contextCreepOptions,
-    weights: "free",
-  }),
+  contextCreep,
   contextTruncation,
-  defineRule({
-    id: "deprecated-key-files",
-    // A deprecation notice: it must never gate, or upgrading testbud would turn
-    // a consumer's CI red — the very thing the one-major window exists to avoid.
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "An instruction spec doesn't use the deprecated keyFiles (always-loaded file map).",
-    detector: "findDeprecatedKeyFiles",
-    upstreamPrevention:
-      "the @deprecated keyFiles field is removed in a future major",
-    weights: "free",
-  }),
+  deprecatedKeyFiles,
 ] as const satisfies readonly ShippedRule[];
 
 /** The shipped set, as a composition root hands it to core. */

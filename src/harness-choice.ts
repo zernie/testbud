@@ -14,6 +14,7 @@
  * the whole path is unit-tested without a terminal.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
+import type { Audience, Person } from "./core/audience.js";
 import {
   harnessRefusal,
   normalizeHarnessName,
@@ -23,12 +24,8 @@ import {
 
 /** What the run looks like, as far as asking is concerned. */
 export interface HarnessPromptContext {
-  /** stdin AND stdout are a terminal. */
-  readonly isTTY: boolean;
-  /** `--json` / `--md`: a machine read, never a prompt. */
-  readonly quiet: boolean;
-  /** `--no-interactive` / `--yes`. */
-  readonly noInteractive: boolean;
+  /** Who can answer. */
+  readonly audience: Audience;
   /** The audited directory, absolute. */
   readonly target: string;
   /** The directory whose `.testbudrc.json` this run reads, absolute. */
@@ -38,10 +35,12 @@ export interface HarnessPromptContext {
 /** Ask, or refuse with the fix: asking is only for a person, about the cwd. */
 export function decideHarnessPrompt(
   ctx: HarnessPromptContext,
-): "ask" | "refuse" {
-  return ctx.isTTY && !ctx.quiet && !ctx.noInteractive && ctx.target === ctx.cwd
-    ? "ask"
-    : "refuse";
+):
+  | { readonly kind: "ask"; readonly person: Person }
+  | { readonly kind: "refuse" } {
+  return ctx.audience.kind === "person" && ctx.target === ctx.cwd
+    ? { kind: "ask", person: ctx.audience }
+    : { kind: "refuse" };
 }
 
 /** The outcome: a harness to run with (and remembered), or the fix line. */
@@ -51,8 +50,6 @@ export type HarnessChoice =
 
 /** The IO the choice needs. */
 export interface HarnessChoiceIo {
-  /** Ask one question; resolves to the trimmed answer. */
-  readonly ask: (question: string) => Promise<string>;
   /** Record `harnesses: { <name>: {} }` in `<configDir>/.testbudrc.json`. */
   readonly remember: (configDir: string, harness: string) => void;
 }
@@ -83,9 +80,9 @@ export async function chooseHarness(
     kind: "refused",
     message: harnessRefusal(sel, { target: ctx.target, cwd: ctx.cwd }),
   };
-  if (onlyUnsupported(sel) || decideHarnessPrompt(ctx) === "refuse")
-    return refused;
-  const answer = await io.ask(harnessQuestion(sel));
+  const decision = decideHarnessPrompt(ctx);
+  if (onlyUnsupported(sel) || decision.kind === "refuse") return refused;
+  const answer = await decision.person.ask(harnessQuestion(sel));
   const adapter = sel.candidates.find(
     (a) => a.name === normalizeHarnessName(answer),
   );

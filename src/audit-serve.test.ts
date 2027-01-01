@@ -6,6 +6,7 @@
  * routes dispatch correctly.
  */
 import { describe, it, expect } from "vitest";
+import { NOBODY, type Person } from "./core/audience.js";
 import {
   tokenOk,
   originOk,
@@ -117,33 +118,45 @@ describe("decideServe — routing + the CSRF/traversal guards", () => {
 });
 
 describe("decideServeGate", () => {
+  const person: Person = { kind: "person", ask: () => Promise.resolve("") };
   const base = {
     serveFlag: false,
     noServeFlag: false,
-    json: false,
-    isTTY: true,
+    audience: person,
     ownRepo: true,
     adoptableCount: 2,
   };
   it("asks at a TTY with adoptable surfaces (the default)", () => {
-    expect(decideServeGate(base)).toBe("ask");
+    expect(decideServeGate(base)).toEqual({ kind: "ask", person });
   });
   it("--serve forces serve, --no-serve forces skip", () => {
-    expect(decideServeGate({ ...base, serveFlag: true })).toBe("serve");
-    expect(decideServeGate({ ...base, noServeFlag: true })).toBe("skip");
+    expect(decideServeGate({ ...base, serveFlag: true })).toEqual({
+      kind: "serve",
+    });
+    expect(decideServeGate({ ...base, noServeFlag: true })).toEqual({
+      kind: "skip",
+    });
   });
-  it("headless never serves (no TTY or --json)", () => {
-    expect(decideServeGate({ ...base, isTTY: false })).toBe("skip");
-    expect(decideServeGate({ ...base, json: true })).toBe("skip");
+  it("with nobody to ask, never asks; --serve still serves, asked for by name", () => {
+    // Guards: `audit --no-interactive` waiting on a question (#1712).
+    const unattended = { ...base, audience: NOBODY };
+    expect(decideServeGate(unattended)).toEqual({ kind: "skip" });
+    expect(decideServeGate({ ...unattended, serveFlag: true })).toEqual({
+      kind: "serve",
+    });
   });
   it("a foreign repo never serves — even with --serve (writes specs → own repo only)", () => {
-    expect(decideServeGate({ ...base, ownRepo: false })).toBe("skip");
-    expect(decideServeGate({ ...base, ownRepo: false, serveFlag: true })).toBe(
-      "skip",
-    );
+    expect(decideServeGate({ ...base, ownRepo: false })).toEqual({
+      kind: "skip",
+    });
+    expect(
+      decideServeGate({ ...base, ownRepo: false, serveFlag: true }),
+    ).toEqual({ kind: "skip" });
   });
   it("nothing adoptable → skip the prompt", () => {
-    expect(decideServeGate({ ...base, adoptableCount: 0 })).toBe("skip");
+    expect(decideServeGate({ ...base, adoptableCount: 0 })).toEqual({
+      kind: "skip",
+    });
   });
 });
 

@@ -36,6 +36,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import type { Audience, Person } from "./core/audience.js";
 
 /** A per-run server session: the secret token + the adopt allowlist. */
 export interface ServeSession {
@@ -160,31 +161,34 @@ export function newToken(): string {
 }
 
 /** Whether `audit` should start the live adoption server. */
-export type ServeGate = "serve" | "skip" | "ask";
+export type ServeGate =
+  | { readonly kind: "serve" }
+  | { readonly kind: "skip" }
+  | { readonly kind: "ask"; readonly person: Person };
+
+const SKIP: ServeGate = { kind: "skip" };
 
 /**
  * The pure serve-gate decision (option B). A plain `audit` stays a terminating,
  * headless-safe read; the live server is only ever offered/started INTERACTIVELY
  * and OWN-REPO (it writes specs — never into a stranger's dir):
- *   - `--no-serve`, a foreign repo, or `--json`/headless → skip (never serve).
- *   - `--serve` → serve (force, skip the prompt).
- *   - a TTY with adoptable surfaces → ask once ("open the live report?").
- *   - a TTY with nothing to adopt → skip (no point).
+ *   - `--no-serve` or a foreign repo → skip (never serve).
+ *   - `--serve` → serve: asked for by name, so nobody has to be there.
+ *   - nobody to ask, or nothing to adopt → skip.
+ *   - a person, with adoptable surfaces → ask once ("open the live report?").
  */
 export function decideServeGate(o: {
   serveFlag: boolean;
   noServeFlag: boolean;
-  json: boolean;
-  isTTY: boolean;
+  audience: Audience;
   ownRepo: boolean;
   adoptableCount: number;
 }): ServeGate {
-  if (o.noServeFlag) return "skip";
-  if (!o.ownRepo) return "skip"; // serve writes specs → own repo only
-  if (o.serveFlag) return "serve";
-  if (o.json || !o.isTTY) return "skip"; // headless never serves
-  if (o.adoptableCount === 0) return "skip"; // nothing to adopt
-  return "ask";
+  if (o.noServeFlag) return SKIP;
+  if (!o.ownRepo) return SKIP; // serve writes specs → own repo only
+  if (o.serveFlag) return { kind: "serve" };
+  if (o.audience.kind === "nobody" || o.adoptableCount === 0) return SKIP;
+  return { kind: "ask", person: o.audience };
 }
 
 /** The outcome of running an adopt action, reported back to the report UI. */

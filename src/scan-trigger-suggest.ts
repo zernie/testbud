@@ -12,6 +12,7 @@
  * not through the report verb. The IO (prompt / run / remember) lives in the CLI;
  * this is the pure decision + helpers.
  */
+import type { Audience, Person } from "./core/audience.js";
 
 // 🔴 `ModelEnv` / `hasModelAccess` / `isMeteredAccess` USED TO LIVE HERE, and
 // their whole body was ONE harness's environment variables (`ANTHROPIC_API_KEY`,
@@ -37,19 +38,15 @@ export type ExecuteSkipReason =
  * - `skip` — stay a deterministic read; the `reason` drives a one-line nudge.
  */
 export type ExecuteDecision =
-  | { readonly kind: "ask" }
+  | { readonly kind: "ask"; readonly person: Person }
   | { readonly kind: "skip"; readonly reason: ExecuteSkipReason };
 
 export interface ExecuteEnv {
   /** Is there ANY executable surface — runnable hooks, an own-repo MCP server, or
    *  a model-invocable skill? Nothing to run → never ask, never nudge. */
   readonly hasExecutable: boolean;
-  /** Both stdin AND stdout are a terminal (a human who can answer + wait). */
-  readonly isTTY: boolean;
-  /** `--json` — machine output; stays a read even at a TTY (never prompt). */
-  readonly json: boolean;
-  /** `--no-interactive` / `--yes` — explicit agent/CI mode (never prompt). */
-  readonly noInteractive: boolean;
+  /** Who can answer: nobody under `--json`, `--no-interactive` or without a terminal. */
+  readonly audience: Audience;
   /** `.testbudrc.json` says `audit.measure: false`: the human declined before.
    *  A `true` there is not an input — see `staleMeasureWarning`. */
   readonly declined: boolean;
@@ -67,10 +64,9 @@ export interface ExecuteEnv {
  */
 export function decideExecute(o: ExecuteEnv): ExecuteDecision {
   if (!o.hasExecutable) return { kind: "skip", reason: "nothing" };
-  if (o.json || o.noInteractive || !o.isTTY)
-    return { kind: "skip", reason: "headless" };
+  if (o.audience.kind === "nobody") return { kind: "skip", reason: "headless" };
   if (o.declined) return { kind: "skip", reason: "remembered-no" };
-  return { kind: "ask" };
+  return { kind: "ask", person: o.audience };
 }
 
 /**

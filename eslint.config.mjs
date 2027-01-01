@@ -5,6 +5,7 @@ import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import sonarjs from "eslint-plugin-sonarjs";
 import todoPlz from "eslint-plugin-todo-plz";
 import jsdoc from "eslint-plugin-jsdoc";
+import nodePlugin from "eslint-plugin-n";
 import globals from "globals";
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -624,6 +625,32 @@ const gitDoorFence = {
   ignores: [TEST_FILES, GIT_DOOR],
   plugins: { local },
   rules: { "local/one-git-door": "error" },
+};
+
+/**
+ * One module asks the person at the keyboard, and only after the flags allow it
+ * (#1712). `n/no-restricted-import`, because ESLint's own import ban does not see
+ * `import("node:readline")`, which is how the CLI used to load it.
+ */
+const promptDoorFence = {
+  files: ["src/**/*.ts"],
+  ignores: [TEST_FILES, "src/host/keyboard.io.ts"],
+  plugins: { n: nodePlugin },
+  rules: {
+    "n/no-restricted-import": [
+      "error",
+      [
+        {
+          name: ["node:readline", "node:readline/promises"].flatMap((m) => [
+            m,
+            m.replace("node:", ""),
+          ]),
+          message:
+            "Ask through a `Person` from `audienceAtTerminal` (src/host/keyboard.io.ts): it exists only when the flags, the output format and the terminal allow a question.",
+        },
+      ],
+    ],
+  },
 };
 
 /**
@@ -1457,6 +1484,7 @@ export default [
   kitNameFence,
   linterNameFence,
   gitDoorFence,
+  promptDoorFence,
   toolLookupFence,
   skillFormatFence,
   resultFence,

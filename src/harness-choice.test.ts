@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { NOBODY, type Audience, type Person } from "./core/audience.js";
 import {
   ADAPTERS,
   adapterForInstructionFile,
@@ -40,6 +41,7 @@ function sharedOnlySelection(): NeedsChoice {
 
 /** IO that answers `answer` and records every question and write. */
 function recordingIo(answer: string): HarnessChoiceIo & {
+  readonly person: Person;
   readonly asked: string[];
   readonly written: [string, string][];
 } {
@@ -48,9 +50,12 @@ function recordingIo(answer: string): HarnessChoiceIo & {
   return {
     asked,
     written,
-    ask: (q) => {
-      asked.push(q);
-      return Promise.resolve(answer);
+    person: {
+      kind: "person",
+      ask: (q) => {
+        asked.push(q);
+        return Promise.resolve(answer);
+      },
     },
     remember: (dir, harness) => {
       written.push([dir, harness]);
@@ -73,20 +78,22 @@ function unsupportedOnlySelection(): NeedsChoice {
 }
 
 const here = "/repo";
-const atTerminal: HarnessPromptContext = {
-  isTTY: true,
-  quiet: false,
-  noInteractive: false,
+const atTerminal = (audience: Audience): HarnessPromptContext => ({
+  audience,
   target: here,
   cwd: here,
-};
+});
 
 const agentsReader = adapterForInstructionFile("AGENTS.md");
 
 test("a person at a terminal auditing the cwd is asked once, and the answer is written to the cwd's config", async () => {
   assert.ok(agentsReader);
   const io = recordingIo(agentsReader.name);
-  const choice = await chooseHarness(sharedOnlySelection(), atTerminal, io);
+  const choice = await chooseHarness(
+    sharedOnlySelection(),
+    atTerminal(io.person),
+    io,
+  );
   assert.equal(choice.kind, "chosen");
   assert.equal(choice.kind === "chosen" && choice.adapter, agentsReader);
   assert.equal(io.asked.length, 1);
@@ -111,7 +118,7 @@ test("Enter, or a name that is no candidate, writes nothing and refuses with the
     ["not-a-harness", sharedOnlySelection()],
   ] as const) {
     const io = recordingIo(answer);
-    const choice = await chooseHarness(sel, atTerminal, io);
+    const choice = await chooseHarness(sel, atTerminal(io.person), io);
     // Guards: a harness nobody named, picked because it is the first or the only one testbud knows.
     assert.equal(choice.kind, "refused", answer);
     assert.match(choice.kind === "refused" ? choice.message : "", /--harness=/);
@@ -123,7 +130,7 @@ test("auditing ANOTHER directory never asks and never writes — the fix enters 
   const io = recordingIo(agentsReader?.name ?? "");
   const choice = await chooseHarness(
     sharedOnlySelection(),
-    { ...atTerminal, target: "/other" },
+    { ...atTerminal(io.person), target: "/other" },
     io,
   );
   // Guards: an answer about ../other written to the cwd's config would decide this repo's harness for good.
@@ -133,14 +140,13 @@ test("auditing ANOTHER directory never asks and never writes — the fix enters 
   assert.deepEqual(io.written, []);
 });
 
-test("headless, --json/--md, and --no-interactive never ask", () => {
-  for (const ctx of [
-    { ...atTerminal, isTTY: false },
-    { ...atTerminal, quiet: true },
-    { ...atTerminal, noInteractive: true },
-  ])
-    assert.equal(decideHarnessPrompt(ctx), "refuse");
-  assert.equal(decideHarnessPrompt(atTerminal), "ask");
+test("with nobody to ask, the harness question is refused", () => {
+  const { person } = recordingIo("");
+  assert.deepEqual(decideHarnessPrompt(atTerminal(NOBODY)), { kind: "refuse" });
+  assert.deepEqual(decideHarnessPrompt(atTerminal(person)), {
+    kind: "ask",
+    person,
+  });
 });
 
 test("withHarnessDeclared adds the one key and keeps every other", () => {
@@ -154,7 +160,7 @@ test("withHarnessDeclared adds the one key and keeps every other", () => {
 test("with only an unsupported tool's files, nobody is asked and nothing is written", async () => {
   const sel = unsupportedOnlySelection();
   const io = recordingIo(sel.candidates[0].name);
-  const choice = await chooseHarness(sel, atTerminal, io);
+  const choice = await chooseHarness(sel, atTerminal(io.person), io);
   // Guards: a question whose every answer finds nothing to check.
   assert.deepEqual([io.asked, io.written], [[], []]);
   assert.equal(choice.kind, "refused");

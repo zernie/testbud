@@ -7,6 +7,7 @@
  * they read — `src/adapters/claude-code/model-access.test.ts`.
  */
 import { describe, it, expect } from "vitest";
+import { NOBODY, type Person } from "./core/audience.js";
 import {
   decideExecute,
   formatExecuteSkip,
@@ -18,18 +19,17 @@ import {
 } from "./scan-trigger-suggest.js";
 
 describe("decideExecute", () => {
+  const person: Person = { kind: "person", ask: () => Promise.resolve("") };
   // The default: an interactive human, something executable present, no sticky.
   const base: ExecuteEnv = {
     hasExecutable: true,
-    isTTY: true,
-    json: false,
-    noInteractive: false,
+    audience: person,
     declined: false,
   };
 
   it("ASKS at a TTY when there's something to run and no remembered no", () => {
     // Guards: the interactive default is a question, never a run.
-    expect(decideExecute(base)).toEqual({ kind: "ask" });
+    expect(decideExecute(base)).toEqual({ kind: "ask", person });
   });
 
   it("nothing executable → skip 'nothing' (a clean read, no nudge)", () => {
@@ -39,16 +39,8 @@ describe("decideExecute", () => {
     });
   });
 
-  it("headless (non-TTY / --json / --no-interactive) stays a read → skip 'headless'", () => {
-    expect(decideExecute({ ...base, isTTY: false })).toEqual({
-      kind: "skip",
-      reason: "headless",
-    });
-    expect(decideExecute({ ...base, json: true })).toEqual({
-      kind: "skip",
-      reason: "headless",
-    });
-    expect(decideExecute({ ...base, noInteractive: true })).toEqual({
+  it("nobody to ask stays a read → skip 'headless'", () => {
+    expect(decideExecute({ ...base, audience: NOBODY })).toEqual({
       kind: "skip",
       reason: "headless",
     });
@@ -56,7 +48,9 @@ describe("decideExecute", () => {
 
   it("headless never executes, and a declined config changes nothing there", () => {
     // Guards: headless is decided before any remembered choice is read.
-    expect(decideExecute({ ...base, isTTY: false, declined: true })).toEqual({
+    expect(
+      decideExecute({ ...base, audience: NOBODY, declined: true }),
+    ).toEqual({
       kind: "skip",
       reason: "headless",
     });
@@ -70,8 +64,8 @@ describe("decideExecute", () => {
     });
     // Guards: no input makes the audit execute without asking (a yes is never remembered).
     for (const declined of [false, true])
-      for (const isTTY of [false, true])
-        expect(decideExecute({ ...base, declined, isTTY }).kind).not.toBe(
+      for (const audience of [NOBODY, person])
+        expect(decideExecute({ ...base, declined, audience }).kind).not.toBe(
           "run",
         );
   });

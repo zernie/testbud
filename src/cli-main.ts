@@ -146,7 +146,7 @@ import {
 } from "./cli-flag-check.js";
 import {
   parseSetupArgs,
-  shouldPrompt,
+  setupAudience,
   resolvePlan,
   planPluginInstall,
   globalInstallToRun,
@@ -171,7 +171,6 @@ import {
   type AdoptionState,
   type FullSetupGap,
   type SetupPlan,
-  type SetupAnswers,
   type AskFn,
   type ParsedSetupArgs,
   sandboxInitStep,
@@ -421,6 +420,15 @@ import {
 } from "./harness-choice.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import {
+  NOBODY,
+  optedOutOfQuestions,
+  saysYes,
+  type Audience,
+  type Person,
+} from "./core/audience.js";
+import { decideRunScripts } from "./eval-consent.js";
+import { audienceAtTerminal } from "./host/keyboard.io.js";
 import { skillFrontmatterDropWarnings } from "./skill-harness.js";
 import {
   fenceAgentGlobs,
@@ -653,7 +661,6 @@ import {
   scriptRunJson,
   anyFailed,
   scriptGlob,
-  decideRunScripts,
   loadFailed,
   type ScriptRunResult,
 } from "./adapters/claude-code/run-scripts.js";
@@ -5893,26 +5900,11 @@ function scaffoldPillar2(): string[] {
   return [name];
 }
 
-/** Interactive prompts (TTY only): the readline IO shell over the pure
- *  `collectSetupAnswers` (the Q&A logic is unit-tested in setup-plan.test.ts). */
-async function promptSetup(): Promise<SetupAnswers> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  const ask: AskFn = (q, def) =>
-    new Promise((res) => {
-      rl.question(q, (a) => {
-        res(a.trim() || def);
-      });
-    });
-  try {
-    return await collectSetupAnswers(ask);
-  } finally {
-    rl.close();
-  }
-}
+/** {@link Person.ask} with a default for a bare Enter. */
+const askOr =
+  (person: Person): AskFn =>
+  async (question, fallback) =>
+    (await person.ask(question)) || fallback;
 
 // ---------------------------------------------------------------------------
 // Project detection for setup wizard
@@ -7010,7 +7002,7 @@ interface ChosenForInit {
  */
 async function harnessesForInit(
   parsed: ParsedSetupArgs,
-  prompted: boolean,
+  audience: Audience,
 ): Promise<ChosenForInit> {
   const chosen = await initHarnesses(
     {
@@ -7018,7 +7010,7 @@ async function harnessesForInit(
       flag: parsed.harness,
       declared: loadConfig().harnesses,
     },
-    prompted ? async (q, def) => (await askOnce(q)) || def : undefined,
+    audience.kind === "person" ? askOr(audience) : undefined,
   );
   if (chosen.kind === "chosen")
     return {
@@ -7163,9 +7155,16 @@ async function setup(args: string[]): Promise<void> {
 
   // Plan: defaults → flags → interactive prompts (only a human at a TTY).
   let plan = resolvePlan(parsed);
-  const prompted = shouldPrompt(parsed, process.stdin.isTTY ?? false);
-  if (prompted) {
-    plan = resolvePlan(parsed, await promptSetup());
+  const audience = setupAudience(
+    parsed,
+    audienceAtTerminal({
+      optedOut: parsed.yes,
+      machineOutput: false,
+      needs: "stdin",
+    }),
+  );
+  if (audience.kind === "person") {
+    plan = resolvePlan(parsed, await collectSetupAnswers(askOr(audience)));
   }
   // Read strict from the RESOLVED plan, not the raw flag — an interactive "yes"
   // to the workflow tier (no `--strict` flag) sets plan.strict, and the config
@@ -7185,7 +7184,7 @@ async function setup(args: string[]): Promise<void> {
   // a hand-authored config) wins over auto-detection (dogfood I3).
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
-  const chosen = await harnessesForInit(parsed, prompted);
+  const chosen = await harnessesForInit(parsed, audience);
   const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
 
@@ -7212,7 +7211,7 @@ async function setup(args: string[]): Promise<void> {
   if (plan.test) {
     console.log("");
     written.push(...scaffoldPillar2());
-    await setupSandbox(prompted);
+    await setupSandbox(audience);
   }
 
   // The package step (#751): the hooks run from the installed package, so the
@@ -7292,7 +7291,7 @@ async function setup(args: string[]): Promise<void> {
   const invite = gateOnlyInvitation(plan);
   if (invite) {
     console.log(`\n${invite}`);
-  } else if (!prompted) {
+  } else if (audience.kind === "nobody") {
     console.log(
       "\nℹ Ran the standard setup. Already have a harness, or not a JS/Python repo, and want only the CI integrity gate (nothing installed)? Re-run `npx testbud init --ci-only`.",
     );
@@ -7305,9 +7304,9 @@ async function setup(args: string[]): Promise<void> {
  * installs the missing packages and re-probes, or the cure printed (headless,
  * or nothing `init` may run). It never changes `init`'s exit code.
  */
-async function setupSandbox(prompted: boolean): Promise<void> {
+async function setupSandbox(audience: Audience): Promise<void> {
   const release = readOsRelease();
-  const step = sandboxInitStep({ release, prompted, probe: probeSandbox });
+  const step = sandboxInitStep({ release, audience, probe: probeSandbox });
   const lines =
     step.kind === "ask"
       ? await askSandboxInstall(step, release)
@@ -7341,13 +7340,13 @@ async function askSandboxInstall(
   release: OsRelease,
 ): Promise<readonly string[]> {
   printIndented(step.printed);
-  if (!(await promptYesNo(step.question))) return [];
+  if (!(await saysYes(step.person, step.question))) return [];
   const failed = step.commands.find(
     (command) => runInstallCommand(command, "inherit") !== 0,
   );
   const after = sandboxInitStep({
     release,
-    prompted: false,
+    audience: NOBODY,
     probe: probeSandbox,
   });
   return [
@@ -7403,7 +7402,7 @@ async function minimalRerun(
   const plan = resolvePlan(parsed);
   if (!(await packageManagerAccepted(plan.plugin))) return;
   const detected = detectProject();
-  const chosen = await harnessesForInit(parsed, false);
+  const chosen = await harnessesForInit(parsed, NOBODY);
   const { harnesses } = chosen;
   console.log(
     `testbud is already set up here (found ${state.evidence}) — adding only what is missing.\n`,
@@ -7493,7 +7492,7 @@ async function setupDryRunFacts(
   const plan = resolvePlan(parsed);
   const detected = detectProject();
   // No prompt: a preview must not hang.
-  const { harnesses } = await harnessesForInit(parsed, false);
+  const { harnesses } = await harnessesForInit(parsed, NOBODY);
   const gap = fullSetupGap(plan, detected, { harnesses });
   const config = plannedProjectConfig(
     full
@@ -9265,23 +9264,6 @@ async function handleGenerateHarness(
   );
 }
 
-/** Minimal TTY yes/no prompt (readline). Returns true only on an explicit y/yes. */
-async function promptYesNo(question: string): Promise<boolean> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  try {
-    const answer = await new Promise<string>((res) => {
-      rl.question(question, res);
-    });
-    return /^y(es)?$/i.test(answer.trim());
-  } finally {
-    rl.close();
-  }
-}
-
 /**
  * `testbud test` / `testbud eval` — discover and run the two-tier harness
  * scripts (deterministic `*.harness.mjs` / real-model `*.eval.mjs`) as child
@@ -9755,13 +9737,18 @@ async function handleRunScripts(
   // subscription, and a no-target run discovered the whole tree — so never fan out
   // over an unbounded glob without explicit intent. Mirrors audit's read-vs-run
   // consent. `test` is free → always runs (decideRunScripts returns "run").
+  const optedOut = optedOutOfQuestions(args);
   const runDecision = decideRunScripts({
     kind,
     explicitTargets: restArgs.length > 0,
     matchedCount: files.length,
-    isTTY: (process.stdin.isTTY ?? false) && (process.stdout.isTTY ?? false),
+    audience: audienceAtTerminal({
+      optedOut,
+      machineOutput: false,
+      needs: "stdin-and-stdout",
+    }),
     all: args.includes("--all"),
-    yes: args.includes("--yes") || args.includes("--no-interactive"),
+    optedOut,
     lockCheck: args.includes("--check"),
   });
   if (runDecision.kind === "refuse") {
@@ -9774,7 +9761,8 @@ async function handleRunScripts(
     stopRun(EXIT.cannotRun);
   }
   if (runDecision.kind === "confirm") {
-    const ok = await promptYesNo(
+    const ok = await saysYes(
+      runDecision.person,
       `About to run ${String(runDecision.count)} eval file(s) against the real model on your ` +
         "subscription (uses your Claude quota). Continue? [y/N] ",
     );
@@ -11322,11 +11310,13 @@ function readOriginRemote(root: string): string | null {
  */
 async function runAuditServe(
   report: AuditReport,
-  adoptable: AuditReport["adoptable"],
-  cliErr: (e: unknown) => string,
+  how: { readonly open: boolean; readonly cliErr: (e: unknown) => string },
 ): Promise<void> {
+  const { open, cliErr } = how;
   const token = newToken();
-  const surfaces = new Set((adoptable?.surfaces ?? []).map((s) => s.path));
+  const surfaces = new Set(
+    (report.adoptable?.surfaces ?? []).map((s) => s.path),
+  );
   let html: string;
   try {
     html = renderAuditHtml(report, { token });
@@ -11366,7 +11356,7 @@ async function runAuditServe(
     },
     onListening: (url) => {
       console.log(`  ${url}`);
-      if (process.stdout.isTTY) openBestEffort(url);
+      if (open && process.stdout.isTTY) openBestEffort(url);
     },
   });
   console.log("\n✓ live report closed");
@@ -11502,9 +11492,9 @@ async function resolveExecution(
   if (decision.kind === "skip") return skipped(decision.reason, json);
   // ask — prompt on this run; only a no is remembered (a remembered yes would
   // run the next audit with nobody asked).
-  const answer = await askOnce(buildExecuteDisclosure(s, drivers));
-  const yes = /^y(es)?$/i.test(answer); // default NO (executes your hooks / servers)
-  if (yes) return { execute: true, note: null, hint: null };
+  // Default NO: a yes executes your servers and spends quota.
+  if (await saysYes(decision.person, buildExecuteDisclosure(s, drivers)))
+    return { execute: true, note: null, hint: null };
   rememberAuditDecline();
   const note =
     "  Skipped (remembered; delete `audit.measure` from .testbudrc.json to be asked again).";
@@ -11612,7 +11602,6 @@ async function settleAuditHarness(
     return stopRun(EXIT.cannotRun);
   }
   const choice = await chooseHarness(sel, ctx, {
-    ask: askOnce,
     remember: (dir, harness) => {
       rememberInConfig(dir, (existing) =>
         withHarnessDeclared(existing, harness),
@@ -11709,24 +11698,6 @@ async function runTriggerTier(
   return flagValue(args, "--prompts")
     ? handleMeasure(resolve(dir), adapter, args)
     : runAutoTrigger(dir, report, adapter, args);
-}
-
-/** Ask one question on a fresh readline, closing it after (the codebase pattern). */
-async function askOnce(q: string): Promise<string> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  try {
-    return await new Promise<string>((res) => {
-      rl.question(q, (a) => {
-        res(a.trim());
-      });
-    });
-  } finally {
-    rl.close();
-  }
 }
 
 /**
@@ -12432,6 +12403,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // that config-declares `"harnesses": {"codex": {}}` but carries a CLAUDE.md was still
         // scanned as Claude Code. `resolveHarnessSelection` also carries the
         // ambiguity/multi-target `notice` so the warning stays consistent.
+        // Worked out once, for all three questions `audit` can ask.
+        const audience = audienceAtTerminal({
+          optedOut: optedOutOfQuestions(args),
+          machineOutput: json || md,
+          needs: "stdin-and-stdout",
+        });
         const selection = await settleAuditHarness(
           resolveHarnessSelection({
             root,
@@ -12439,10 +12416,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             declared: declared.harnesses,
           }),
           {
-            isTTY: process.stdout.isTTY && process.stdin.isTTY,
-            quiet: json || md,
-            noInteractive:
-              args.includes("--no-interactive") || args.includes("--yes"),
+            audience,
             target: root,
             cwd: projectRoot,
           },
@@ -12554,10 +12528,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             surfaces.hasMcp ||
             surfaces.triggerableSkills > 0 ||
             surfaces.adoptableRefs,
-          isTTY: process.stdout.isTTY && process.stdin.isTTY,
-          json: quiet,
-          noInteractive:
-            args.includes("--no-interactive") || args.includes("--yes"),
+          audience,
           declined: config.audit?.measure === false,
         });
         // The report scaffold WITHOUT the rule map — the map's catalog
@@ -12921,24 +12892,24 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         const serveGate = decideServeGate({
           serveFlag: args.includes("--serve"),
           noServeFlag: args.includes("--no-serve"),
-          json: quiet,
-          isTTY: process.stdout.isTTY && process.stdin.isTTY,
+          audience,
           ownRepo: !isForeign,
           adoptableCount: finalReport.adoptable?.surfaces.length ?? 0,
         });
-        let serveLive = serveGate === "serve";
-        if (serveGate === "ask") {
-          const ans = (
-            await askOnce(
-              "\nOpen the live report to create specs with one click? [y/N] ",
-            )
-          ).toLowerCase();
-          serveLive = ans === "y" || ans === "yes";
-        }
+        const serveLive =
+          serveGate.kind === "ask"
+            ? await saysYes(
+                serveGate.person,
+                "\nOpen the live report to create specs with one click? [y/N] ",
+              )
+            : serveGate.kind === "serve";
         const errMsg = (e: unknown): string =>
           e instanceof Error ? e.message : String(e);
         if (serveLive) {
-          await runAuditServe(finalReport, finalReport.adoptable, errMsg);
+          await runAuditServe(finalReport, {
+            open: openReport,
+            cliErr: errMsg,
+          });
         } else if (!quiet && !args.includes("--no-html")) {
           writeAuditHtml(finalReport, outDir, { open: openReport, verbose });
         }

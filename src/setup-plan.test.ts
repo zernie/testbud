@@ -2,13 +2,14 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import { NOBODY, type Person } from "./core/audience.js";
 import { projectHome } from "./core/layout-lists.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 import {
   parseSetupArgs,
   defaultPlan,
-  shouldPrompt,
+  setupAudience,
   resolvePlan,
   planPluginInstall,
   globalInstallToRun,
@@ -316,9 +317,6 @@ test("--ci-only: the explicit gate-only opt-in (no plugin, no spec, no test)", (
 
   // Bare `init` is UNCHANGED — full stays the default (gate is opt-in, no flip).
   assert.equal(resolvePlan(parseSetupArgs([])).scaffoldSpecs, true);
-
-  // --ci-only settles the fork → never prompt over it (even at a TTY).
-  assert.equal(shouldPrompt(parseSetupArgs(["--ci-only"]), true), false);
 });
 
 test("writesTestbudImport: the CI-only gate writes no file that imports testbud (#1162)", async () => {
@@ -443,23 +441,22 @@ test("globalInstallToRun: linked skills replace the global install", () => {
   assert.equal(globalInstallToRun({ global: PLUGIN }, false), PLUGIN);
 });
 
-test("shouldPrompt: only a TTY human with unpinned choices", () => {
-  const bare = parseSetupArgs([]);
-  assert.equal(shouldPrompt(bare, true), true); // human, nothing pinned → ask
-  assert.equal(shouldPrompt(bare, false), false); // agent/CI/pipe → never
-  assert.equal(shouldPrompt(parseSetupArgs(["-y"]), true), false); // --yes
-  assert.equal(
-    shouldPrompt(parseSetupArgs(["--target=CLAUDE.md"]), true),
-    false,
-  ); // explicit target
-  // every choice pinned via flags → nothing to ask
-  assert.equal(
-    shouldPrompt(
-      parseSetupArgs(["--lint", "--test", "--no-gha", "--no-plugin"]),
-      true,
-    ),
-    false,
-  );
+const person: Person = { kind: "person", ask: () => Promise.resolve("") };
+
+test("setupAudience: the person, unless the flags already settled the setup", () => {
+  const who = (...args: readonly string[]) =>
+    setupAudience(parseSetupArgs(args), person);
+  assert.equal(who(), person);
+  assert.equal(setupAudience(parseSetupArgs([]), NOBODY), NOBODY);
+  // Guards: `init --ci-only` at a terminal asking to install sandbox packages.
+  assert.equal(who("--ci-only"), NOBODY);
+  assert.equal(who("--target=CLAUDE.md"), NOBODY);
+  assert.equal(who("--lint", "--test", "--no-gha", "--no-plugin"), NOBODY);
+});
+
+test("parseSetupArgs: every opt-out flag means take the defaults", () => {
+  for (const flag of ["--yes", "-y", "--no-interactive"])
+    assert.equal(parseSetupArgs([flag]).yes, true, flag);
 });
 
 // --- mergeProjectConfig: what `testbud init` writes to .testbudrc.json ---
@@ -1031,14 +1028,14 @@ function initFacts(
   const availability = over.availability ?? NO_PACKAGES;
   return {
     release: { os: "linux", distro: "ubuntu", root: false },
-    prompted: true,
+    audience: person,
     probe: () => availability,
     ...over,
   };
 }
 
 test("sandboxInitStep: headless never asks, it prints the cure", () => {
-  const step = sandboxInitStep(initFacts({ prompted: false }));
+  const step = sandboxInitStep(initFacts({ audience: NOBODY }));
   // Guards: smooth adoption — an agent, CI or piped init never hangs on a question.
   assert.equal(step.kind, "print");
   if (step.kind !== "print") return;
@@ -1104,7 +1101,7 @@ test("sandboxInitStep: usable, or macOS without a probe, is one ready line", () 
   const probes: number[] = [];
   const mac = sandboxInitStep({
     release: { os: "darwin" },
-    prompted: true,
+    audience: person,
     probe: () => {
       probes.push(1);
       return NO_PACKAGES;

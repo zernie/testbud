@@ -25,6 +25,7 @@ const FENCES = new Set([
   "local/harness-scope",
   "local/no-first-harness",
   "local/one-git-door",
+  "n/no-restricted-import",
   "no-restricted-syntax",
   "no-restricted-imports",
 ]);
@@ -174,6 +175,33 @@ describe("local/no-first-harness — a selection's list is read whole", () => {
 
   it("allowed in the door", async () => {
     expect(await fired("src/single-harness.ts", DOOR)).toEqual([]);
+  });
+});
+
+describe("n/no-restricted-import — one module asks questions", () => {
+  const ASKS = 'export const load = () => import("node:readline");\n';
+  const refusal = expect.stringMatching(/^n\/no-restricted-import/) as string;
+
+  it.each([
+    "src/core/planted.ts",
+    "src/host/planted.io.ts",
+    "src/adapters/codex/planted.ts",
+    "src/planted.ts",
+    "src/cli-main.ts",
+  ])("refused in %s", async (path) => {
+    expect(await fired(path, ASKS)).toContainEqual(refusal);
+  });
+
+  it.each([
+    'export { createInterface } from "node:readline";\n',
+    'import * as rl from "readline/promises";\nexport const x = rl;\n',
+    'export const load = () => import("readline");\n',
+  ])("refused however it is loaded: %s", async (code) => {
+    expect(await fired("src/cli-main.ts", code)).toContainEqual(refusal);
+  });
+
+  it("allowed in the door", async () => {
+    expect(await fired("src/host/keyboard.io.ts", ASKS)).toEqual([]);
   });
 });
 

@@ -326,20 +326,20 @@ which layers, CI, and the skills + hooks. Run by an agent, in CI, or with piped 
 
 ### `init` flags
 
-| Flag                          | Effect                                                                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--yes`, `-y`                 | Skip prompts; use defaults (both layers, CI, the skills + hooks)                                                                                           |
-| `--full`                      | Run the whole setup even on a repo that already uses testbud (a bare re-run there is minimal, see below)                                                   |
-| `--ci-only`                   | The CI check only: the lint gate (`.testbudrc.json`) + CI workflow, **`package.json` untouched**, no skills/hooks/spec/test (see below)                    |
-| `--lint` / `--no-lint`        | Lint layer, verify instruction-file references (default on)                                                                                                |
-| `--test` / `--no-test`        | Test layer, scaffold a starter test (default on)                                                                                                           |
-| `--harness=claude-code,codex` | Which harness(es) to set up (default: the repo's own files; asks at a terminal, refuses headless without them)                                             |
-| `--no-gha`                    | Skip wiring CI                                                                                                                                             |
-| `--no-plugin`                 | Skip testbud's skills + hooks for the agent: no skill links and no hook rows ([install](install.md))                                                       |
-| `--strict`                    | Also enforce the workflow tier (a test per surface; see below)                                                                                             |
-| `--warn-only`                 | Write the whole gate at `warn`, nothing fails CI (migration mode)                                                                                          |
-| `--dry-run`                   | Print what `init` would write, write nothing ([below](#preview-with---dry-run))                                                                            |
-| `--target=AGENTS.md`          | Adopt / create a spec for one instruction file (Lint layer only); a skill or subagent is refused, see [purity](spec-format.md#required-on-a-compiled-file) |
+| Flag                              | Effect                                                                                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--yes`, `-y`, `--no-interactive` | Skip prompts; use defaults (both layers, CI, the skills + hooks)                                                                                           |
+| `--full`                          | Run the whole setup even on a repo that already uses testbud (a bare re-run there is minimal, see below)                                                   |
+| `--ci-only`                       | The CI check only: the lint gate (`.testbudrc.json`) + CI workflow, **`package.json` untouched**, no skills/hooks/spec/test (see below)                    |
+| `--lint` / `--no-lint`            | Lint layer, verify instruction-file references (default on)                                                                                                |
+| `--test` / `--no-test`            | Test layer, scaffold a starter test (default on)                                                                                                           |
+| `--harness=claude-code,codex`     | Which harness(es) to set up (default: the repo's own files; asks at a terminal, refuses headless without them)                                             |
+| `--no-gha`                        | Skip wiring CI                                                                                                                                             |
+| `--no-plugin`                     | Skip testbud's skills + hooks for the agent: no skill links and no hook rows ([install](install.md))                                                       |
+| `--strict`                        | Also enforce the workflow tier (a test per surface; see below)                                                                                             |
+| `--warn-only`                     | Write the whole gate at `warn`, nothing fails CI (migration mode)                                                                                          |
+| `--dry-run`                       | Print what `init` would write, write nothing ([below](#preview-with---dry-run))                                                                            |
+| `--target=AGENTS.md`              | Adopt / create a spec for one instruction file (Lint layer only); a skill or subagent is refused, see [purity](spec-format.md#required-on-a-compiled-file) |
 
 Passing one positive layer flag selects only it (`--lint` = the Lint
 layer only); pass both, or neither, for both. `init` also adds `testbud` to your

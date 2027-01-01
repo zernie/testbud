@@ -540,7 +540,7 @@
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
@@ -1394,7 +1394,7 @@
       "count": 75
     },
     "functional/no-let": {
-      "count": 58
+      "count": 57
     },
     "functional/no-loop-statements": {
       "count": 79
@@ -1436,7 +1436,7 @@
       "count": 315
     },
     "no-restricted-globals": {
-      "count": 138
+      "count": 123
     },
     "sonarjs/cognitive-complexity": {
       "count": 53

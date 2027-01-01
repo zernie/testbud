@@ -10,6 +10,12 @@
  */
 
 import type { HarnessAdapter } from "./core/adapter.js";
+import {
+  NOBODY,
+  optedOutOfQuestions,
+  type Audience,
+  type Person,
+} from "./core/audience.js";
 import type { Missing, SandboxAvailability } from "./core/confinement.js";
 import type { PluginInstall, PluginSource } from "./core/harness-install.js";
 import { projectHome } from "./core/layout-lists.js";
@@ -148,7 +154,7 @@ export function parseSetupArgs(args: readonly string[]): ParsedSetupArgs {
     strict: args.includes("--strict"),
     warnOnly: args.includes("--warn-only"),
     dryRun: args.includes("--dry-run"),
-    yes: args.includes("--yes") || args.includes("-y"),
+    yes: optedOutOfQuestions(args),
     force: args.includes("--force"),
     lint: boolFlag(args, "lint"),
     test: boolFlag(args, "test"),
@@ -287,18 +293,21 @@ function recommendedExtends(
 }
 
 /**
- * Whether to drop into interactive prompts: a human at a TTY who passed neither
- * `--yes` nor an explicit `--target`, and who hasn't already pinned every choice
- * via flags. Agents / CI / piped input (no TTY) never prompt.
+ * Who `init` may ask, for the wizard and every later question of the run: the
+ * person at the terminal, unless their flags already settled the setup
+ * (`--target`, `--ci-only`, or every choice pinned).
  */
-export function shouldPrompt(parsed: ParsedSetupArgs, isTTY: boolean): boolean {
+export function setupAudience(
+  parsed: ParsedSetupArgs,
+  audience: Audience,
+): Audience {
   // `--ci-only` is an explicit setup-shape choice (the CLI equal of the wizard's
   // "gate" answer), so it settles the fork — never prompt over it.
-  if (!isTTY || parsed.yes || parsed.target || parsed.ciOnly) return false;
+  if (parsed.target || parsed.ciOnly) return NOBODY;
   const pillarsPinned = parsed.lint !== undefined || parsed.test !== undefined;
   const allPinned =
     pillarsPinned && parsed.gha !== undefined && parsed.plugin !== undefined;
-  return !allPinned;
+  return allPinned ? NOBODY : audience;
 }
 
 /** Interactive answers (only the fields the prompts cover). */
@@ -464,6 +473,7 @@ export type SandboxInitStep =
   | {
       readonly kind: "ask";
       readonly question: string;
+      readonly person: Person;
       /** The package commands a yes runs, in order. */
       readonly commands: readonly string[];
       /** What a yes does not fix, printed either way. */
@@ -473,8 +483,8 @@ export type SandboxInitStep =
 
 export interface SandboxInitFacts {
   readonly release: OsRelease;
-  /** A human at a terminal may be asked (`shouldPrompt`). */
-  readonly prompted: boolean;
+  /** Who may be asked ({@link setupAudience}). */
+  readonly audience: Audience;
   /** Probes the sandbox; not called on macOS, where Seatbelt is always there. */
   readonly probe: () => SandboxAvailability;
 }
@@ -514,7 +524,7 @@ export function sandboxInitStep(f: SandboxInitFacts): SandboxInitStep {
   if (a.kind === "usable") return { kind: "ready", line: SANDBOX_READY };
   const installs = a.missing.filter((m) => runnable(m, f.release));
   const rest = a.missing.filter((m) => !runnable(m, f.release));
-  if (!f.prompted || installs.length === 0)
+  if (f.audience.kind === "nobody" || installs.length === 0)
     return { kind: "print", lines: sandboxCureLines(a.missing, f.release) };
   const commands = installs.flatMap((m) => cureFor(m, f.release));
   return {
@@ -524,6 +534,7 @@ export function sandboxInitStep(f: SandboxInitFacts): SandboxInitStep {
       ...indented(commands),
       "[y/N] ",
     ].join("\n"),
+    person: f.audience,
     commands,
     printed: sandboxCureLines(rest, f.release),
   };

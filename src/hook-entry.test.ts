@@ -26,7 +26,7 @@ const NAMES = ADAPTERS.map((a) => a.name);
 
 /** The unmarked-refs rule's id, read from the rule set rather than spelled. */
 const REFS_RULE =
-  RULES.find((r) => r.detector === "collectRefIssues")?.id ?? "";
+  RULES.find((r) => r.detector === "unmarkedCodeRefs")?.id ?? "";
 
 const dirs: string[] = [];
 afterEach(() => {

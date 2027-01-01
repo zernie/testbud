@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mapView } from "./core/map-view.js";
 import type { PluginLayout } from "./core/layout.js";
 import { settingsCodecs } from "./core/settings-codec.js";
-import { declaredMcp } from "./mcp-declared.js";
+import { declaredMcp, unparsedIn } from "./mcp-declared.js";
 import { THREE } from "./third-harness.test-support.js";
 
 /** The three layouts, each with an MCP file of its own. */
@@ -67,5 +67,15 @@ describe("declaredMcp", () => {
       servers: new Set(),
       files: [],
     });
+  });
+});
+
+describe("unparsedIn", () => {
+  it("names the files that do not parse, and none where all do", () => {
+    const files = ["a.json"];
+    expect(unparsedIn({ kind: "malformed", files })).toEqual(files);
+    expect(unparsedIn({ kind: "declared", servers: new Set(), files })).toEqual(
+      [],
+    );
   });
 });

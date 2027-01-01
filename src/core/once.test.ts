@@ -1,7 +1,7 @@
 /** `once` — the thunk runs its function on the first read only, and not before. */
 import { describe, expect, it, vi } from "vitest";
 
-import { once } from "./once.js";
+import { once, oncePer } from "./once.js";
 
 describe("once", () => {
   it("is not run until read, then runs one time however often it is read", () => {
@@ -20,5 +20,18 @@ describe("once", () => {
     value();
     value();
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("oncePer", () => {
+  it("runs once for each argument, equal ones built anew included", () => {
+    const f = vi.fn(({ n }: { readonly n: number }) => ({ twice: n * 2 }));
+    const twice = oncePer(f);
+    const first = twice({ n: 1 });
+    expect([twice({ n: 1 }) === first, twice({ n: 2 })]).toEqual([
+      true,
+      { twice: 4 },
+    ]);
+    expect(f).toHaveBeenCalledTimes(2);
   });
 });

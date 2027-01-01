@@ -35,6 +35,7 @@ export {
   findIntegrityHeader,
   REQUIRE_INSTRUCTIONS_SPEC_DISABLE,
   instructionSpecState,
+  specFileInStamp,
   type InstructionSpecState,
 } from "./integrity-header.js";
 

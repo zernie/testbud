@@ -88,7 +88,6 @@ import {
   joinDiffs,
 } from "./core/capability-diff.js";
 import {
-  validate,
   loadConfig as loadConfigFor,
   readRawConfig,
   configDefaults,
@@ -98,7 +97,12 @@ import {
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
-import { TestbudConfigError, configFor } from "./core/config-schema.js";
+import {
+  TestbudConfigError,
+  configFor,
+  loadLimitOptions,
+  testDiscoveryOptions,
+} from "./core/config-schema.js";
 import { initPolicyOf } from "./core/rule.js";
 import {
   applyRules,
@@ -109,10 +113,7 @@ import {
   RULES,
   RULE_GROUPS,
   RULE_SET,
-  contextCreepOptions,
-  onDemandLimitOptions,
   type RuleId,
-  type RulesConfig,
   type TestbudConfig,
 } from "./rules/index.js";
 import {
@@ -169,25 +170,11 @@ import {
   type SandboxInitStep,
 } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
-import type {
-  CoverageThresholds,
-  TestCoverageConfig,
-  CompileBudgetConfig,
-  RuleSeverity,
-} from "./core/types.js";
+import type { CompileBudgetConfig } from "./core/types.js";
 import { ruleSeverity, ruleOptions } from "./core/types.js";
-import type { SurfaceKind, TestCoverageOptions } from "./test-coverage.js";
-import {
-  findUntestedSurfaces,
-  formatUntestedReport,
-  skillTestNudge,
-} from "./test-coverage.js";
-import {
-  formatScanReport,
-  auditAlertList,
-  handWrittenHookMessage,
-  measureOnDemand,
-} from "./scan.js";
+import { surfacesAsked } from "./untested-surfaces.js";
+import { findUntestedSurfaces, skillTestNudge } from "./test-coverage.js";
+import { formatScanReport, auditAlertList } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
@@ -202,18 +189,25 @@ import {
   verifyLiveMcpTools,
 } from "./mcp-live.js";
 import {
-  checkContextCreep,
+  updateBaseline,
   compileWeightLines,
   recordIfMissing,
   type BaselineFiles,
-  type ContextCreepLimits,
   type InitBaseline,
 } from "./always-loaded-lint.js";
-import { measuredPerHarness } from "./always-loaded-measure.js";
-import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
+import {
+  measuredPerHarness,
+  type HarnessBundles,
+} from "./always-loaded-measure.js";
+import type { LoadLimits } from "./core/repo-facts.js";
+import { editedText, refsNudge } from "./refs-nudge.js";
+import {
+  summaryOfRules,
+  summaryWords,
+  type SummaryPart,
+} from "./lint-summary.js";
 import { harnessFileFor } from "./generate-harness-for.js";
 import { harnessesLoading } from "./harness-of-path.js";
-import type { Held } from "./core/held.js";
 import { hasAtLeast, partition, sortBy, sum, unique } from "remeda";
 import { once } from "./core/once.js";
 import { singleHarness } from "./single-harness.js";
@@ -224,8 +218,9 @@ import {
   triggerRouteOver,
 } from "./repository-readers.js";
 import { checkAlwaysLoadedLimits } from "./core/always-loaded-limits.js";
-import { checkOnDemandFiles } from "./core/on-demand-limits.js";
-import { checkOnDemandLimit } from "./on-demand-lint.js";
+import { repoFacts } from "./repo-facts.js";
+import type { RepoSource } from "./repo-source.js";
+import type { SpecRuns } from "./spec-files.js";
 import type { ScanReport } from "./scan.js";
 import { scanHarnesses, type HarnessToScan } from "./scan-harnesses.js";
 import {
@@ -534,8 +529,6 @@ import {
   compileSkill,
   compileAgent,
   compileRailway,
-  validateFileRef,
-  validateCommandRef,
   estimateTokens,
   unverifiedAdvice,
   type StampedMarkdown,
@@ -556,9 +549,6 @@ import type {
   SpecKind,
   SpecKinds,
 } from "./core/spec.js";
-import { findSimilarRules } from "./core/proofs.js";
-import { parseInlineRules } from "./core/inline.js";
-import { parseFrontmatterRules } from "./core/frontmatter.js";
 import { generateSchema } from "./core/generate-schema.js";
 import {
   detectInstructionMirror,
@@ -616,18 +606,7 @@ import {
   interceptListDecision,
   type InterceptListRead,
 } from "./intercept-list.js";
-import {
-  verifySymbolRefs,
-  collectRefIssues,
-  refsHookAction,
-} from "./core/refs.js";
-import {
-  verifyMcpRefs,
-  mcpRefMessage,
-  parseMcpRefs,
-  triageMcpRefs,
-  type McpRef,
-} from "./core/mcp.js";
+import { verifyMcpRefs } from "./core/mcp.js";
 import {
   parseSkillGates,
   runSkillGates,
@@ -671,11 +650,6 @@ import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
 import { hiddenInstructionFiles } from "./host/hidden-instructions.io.js";
 import { folderNamePatterns } from "./core/folder-instructions.js";
-import {
-  copiesNote,
-  coveragePerFile,
-  pathsToFile,
-} from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
 import { read } from "./host/disk-reads.io.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -740,19 +714,8 @@ function ruleOfDetector(detector: string): RuleId {
   return rule.id;
 }
 
-/** `testbud:enforce` / `testbud:file` / `testbud:cmd` marks in hand-written files. */
-const MARK_RULE: RuleId = ruleOfDetector(verifyMarkdownModeRules.name);
-/** `path.ext#symbol` references in instruction files. */
-const SYMBOL_RULE: RuleId = ruleOfDetector(verifySymbolRefs.name);
 /** `testbud:mcp server#tool` marks, checked against the live servers. */
 const MCP_MARK_RULE: RuleId = ruleOfDetector(verifyMcpRefs.name);
-
-/** An instruction spec that still uses `keyFiles`. */
-const KEY_FILES_RULE: RuleId = ruleOfDetector(findDeprecatedKeyFiles.name);
-/** The rules that ask an instruction file or a skill for its spec. */
-const SPEC_RULES: readonly RuleId[] = RULES.filter(
-  (r) => r.detector === "spec-presence (cli)",
-).map((r) => r.id);
 
 /** Parse a rule id another module handed back as a string. */
 function asRuleId(id: string): RuleId {
@@ -812,9 +775,9 @@ function repoFiles(root: string): BaselineFiles {
 /** The always-loaded rule's limit options, as `.testbudrc.json` sets them. */
 function alwaysLoadedLimits(
   config: Readonly<TestbudConfig> | undefined,
-): ContextCreepLimits {
+): LoadLimits {
   const value: unknown = config?.rules?.[ALWAYS_LOADED_RULE];
-  const parsed = contextCreepOptions.safeParse(
+  const parsed = loadLimitOptions.safeParse(
     Array.isArray(value) ? value[1] : {},
   );
   const opts = parsed.success ? parsed.data : undefined;
@@ -822,27 +785,6 @@ function alwaysLoadedLimits(
     ...(opts?.limits === undefined ? {} : { limits: opts.limits }),
     ...(opts?.max === undefined ? {} : { max: opts.max }),
   };
-}
-
-/**
- * The rule that weighs files loaded after launch against the per-file cut,
- * found by its detector so this file never spells its id (`local/no-rule-ids`).
- */
-const ON_DEMAND_RULE: RuleId = ((): RuleId => {
-  const rule = RULES.find((r) => r.detector === checkOnDemandFiles.name);
-  if (rule === undefined) throw new Error("no rule reports checkOnDemandFiles");
-  return rule.id;
-})();
-
-/** The on-demand per-file cut override, as `.testbudrc.json` sets it. */
-function onDemandLimit(
-  config: Readonly<TestbudConfig> | undefined,
-): number | undefined {
-  const value: unknown = config?.rules?.[ON_DEMAND_RULE];
-  const parsed = onDemandLimitOptions.safeParse(
-    Array.isArray(value) ? value[1] : {},
-  );
-  return parsed.success ? parsed.data.limit : undefined;
 }
 
 /** The resolver over this set's ids. */
@@ -883,42 +825,35 @@ import {
   type KindContext,
 } from "./core/instruction-kind.js";
 import { adoptMarkdown, type PathKind } from "./core/adopt.js";
+import { findDocRefs } from "./core/doc-refs.js";
+import { undocumentedRulesAdvice } from "./core/coverage.js";
 import {
-  computeScriptCoverage,
-  undocumentedRulesAdvice,
-} from "./core/coverage.js";
-import { findOrphanDocs, formatOrphanReport } from "./core/orphans.js";
-import { findDocRefs, formatDocRefReport } from "./core/doc-refs.js";
-import {
-  checkDeprecatedKeyFiles,
   findDeprecatedKeyFiles,
   type DeprecatedKeyFilesFinding,
 } from "./deprecated-key-files.js";
 import {
-  annotationLine,
-  countOf,
-  countsByKind,
   fatalIn,
   findingsIn,
   findingTotals,
-  kindOfSeverity,
   lintExit,
   logLines,
-  markFor,
   plain,
   refusalLines,
   remindersIn,
   summaryLine,
-  type Annotation,
   type FatalResult,
   type FindingTotals,
   type LogEntry,
   type PrintedFinding,
 } from "./lint-findings.js";
-import { ruleLog } from "./rule-log.js";
-import { askPlugin } from "./core/rule-run.js";
+import { rulesLog } from "./rule-log.js";
+import {
+  askEdit,
+  askPlugin,
+  askRepository,
+  optionsUnder,
+} from "./core/rule-run.js";
 import type { RuleSettings } from "./core/grade-answer.js";
-import type { DocRefReport } from "./core/doc-refs.js";
 import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
 
 // ---------------------------------------------------------------------------
@@ -1915,11 +1850,6 @@ function isGitHubActions(): boolean {
 /** One thing `lint` says, of a rule of the shipped set. */
 type Said = LogEntry<RuleId>;
 
-/** Prints one annotation; a no-op outside GitHub Actions. */
-function ghAnnotate(annotation: Annotation): void {
-  if (isGitHubActions()) console.log(annotationLine(annotation));
-}
-
 /**
  * The explicit paths `lint` was handed, before any rule runs: a path that does
  * not exist is FATAL (a typo'd `testbud lint typo.md` must not exit clean, and
@@ -2030,169 +1960,6 @@ function instructionSpecOwed(
   };
 }
 
-/** The spec a file's stamp names, wherever in the file the stamp stands. */
-const specInStamp = (content: string): string | undefined =>
-  /<!--\s*testbud:sha256:[a-f0-9]+\s+compiled from (.+?)\s*-->/.exec(
-    content,
-  )?.[1];
-
-/** What the spec rules say of each file, a finding each. */
-function validateSpecs(
-  root: string,
-  filePaths: readonly string[],
-  config: TestbudConfig,
-): Said[] {
-  const rules = ruleResolver(config.rules, config.overrides);
-  const specRuleAt = (path: string) =>
-    rules.severityAt(INSTRUCTION_SPEC_RULE, path);
-  // The user's `exclude` is left out: lint's discovery already applied it, so an
-  // excluded file reaches here only when named, and a named file owes its spec.
-  const owesSpec = instructionSpecOwed(root, excludeSet(root, []));
-  // A redirect may move its obligation only to a file that still owes a spec.
-  const kindOf = lintKindResolver(
-    root,
-    config,
-    (p) => specRuleAt(p) !== false && owesSpec(p),
-  );
-  const read = repoReader(root);
-  return filePaths.flatMap((file): readonly Said[] => {
-    const content = read(file);
-    if (content === undefined) return [];
-    const say = (rule: string, sev: "warn" | "error", message: string): Said =>
-      markOf({ rule: asRuleId(rule), sev, file }).entry(message);
-    // Multi-target: a stamped file has a spec even if it is not named
-    // <file>.spec.ts (e.g. AGENTS.md from CLAUDE.md.spec.ts).
-    const stamped = specInStamp(content);
-    if (stamped !== undefined)
-      return existsSync(resolve(root, stamped))
-        ? []
-        : [
-            say(
-              INSTRUCTION_SPEC_RULE,
-              "error",
-              `${file} references "${stamped}" but that spec no longer exists.`,
-            ),
-          ];
-    // The path as discovered (cwd-relative), not the absolute one: the finding
-    // prints it, and its `exclude` snippet must be a root-relative glob.
-    const { errors, warnings } = validate(content, {
-      filePath: file,
-      instructionKind: kindOf(file, content),
-      // The two spec-presence rules resolved at THIS file (`overrides`), the
-      // rest as configured — validate reads only these two per file.
-      rules: {
-        ...config.rules,
-        "require-instructions-spec": owesSpec(file) ? specRuleAt(file) : false,
-        "require-skill-spec": rules.severityAt("require-skill-spec", file),
-      },
-    });
-    return [
-      ...errors.map((e) => say(e.rule, "error", e.message)),
-      ...warnings.map((w) => say(w.rule, "warn", w.message)),
-    ];
-  });
-}
-
-/**
- * The specs behind `files`: what each names in its compiled-from header (one
- * spec may compile to several files), else `<file>.spec.ts`.
- */
-function specsBehind(
-  root: string,
-  files: readonly string[],
-): ReadonlySet<string> {
-  const read = repoReader(root);
-  return new Set(
-    files.map((f) => {
-      const named = specInStamp(read(f) ?? "");
-      return resolve(root, named ?? `${f}.spec.ts`);
-    }),
-  );
-}
-
-/** How many pairs of one spec are said one by one; the rest are one line. */
-const PAIRS_SHOWN = 5;
-
-/** What `duplicate-rules` says of one spec, its heading not included. */
-async function duplicatesIn(
-  specPath: string,
-  verdict: Verdict,
-  threshold: number,
-): Promise<readonly Said[]> {
-  const spec = await loadSpec(specPath);
-  // TODO(#744): a spec that failed to load is skipped silently.
-  if (spec?._specType !== "claude") return [];
-  const pairs = findSimilarRules(spec.rules, threshold);
-  const more = pairs.length - PAIRS_SHOWN;
-  const { entry } = markOf({
-    ...verdict,
-    file: specPath.replace(/\.spec\.ts$/, ""),
-  });
-  return pairs.length === 0
-    ? []
-    : [
-        plain(`  ${specPath}`),
-        ...pairs
-          .slice(0, PAIRS_SHOWN)
-          .map((p) =>
-            entry(
-              `${p.idA}  ↔  ${p.idB}  (distance: ${p.distance.toFixed(3)})`,
-              { indent: "    " },
-            ),
-          ),
-        ...(more > 0
-          ? [
-              entry(`... and ${String(more)} more pair(s)`, {
-                indent: "    ",
-                count: more,
-              }),
-            ]
-          : []),
-      ];
-}
-
-/**
- * Find near-duplicate rules within each spec using NCD similarity.
- * Catches spec bloat — rules that likely say the same thing in different words.
- * Uses information-theoretic distance (gzip-based) — no LLM, fully deterministic.
- *
- * With `files` named on the command line only their specs are read: an
- * unrelated duplicate elsewhere must not fail a targeted CI check.
- */
-async function findDuplicateRules(
-  excludes: ExcludeSet,
-  rules: RuleResolver,
-  files: readonly string[] | undefined,
-): Promise<readonly Said[]> {
-  const rule = "duplicate-rules";
-  const threshold = 0.3;
-  const wanted =
-    files === undefined || files.length === 0
-      ? undefined
-      : specsBehind(excludes.root, files);
-  const specs = findSpecs(excludes).filter(
-    (s) => wanted === undefined || wanted.has(resolve(excludes.root, s)),
-  );
-  if (specs.length === 0) return [];
-  const said = (
-    await inOrder(specs, (specPath) => {
-      const sev = rules.severityAt(rule, specPath);
-      return sev === false
-        ? Promise.resolve([])
-        : duplicatesIn(specPath, { rule, sev }, threshold);
-    })
-  ).filter((one) => one.length > 0);
-  if (said.length === 0) return [plain("No near-duplicate rules detected.")];
-  const pairs = countOf(findingsIn(said.flat()), [rule]);
-  return [
-    plain(`Found near-duplicate rules (NCD < ${String(threshold)}):\n`),
-    ...said.flat(),
-    plain(
-      `\n  ${String(pairs)} duplicate pair(s) in ${String(said.length)} spec(s). Consider merging or rewording.`,
-    ),
-  ];
-}
-
 /** What the checks of one `lint` run said, and what they read. */
 interface LintRun {
   /** The harnesses the run read the repository as. */
@@ -2253,163 +2020,6 @@ function lintJson(report: LintReport): Readonly<{
     notes: remindersIn(report.log),
     coverage: report.coverage,
   };
-}
-
-/** Each file the rule is on for and that reads, its text and its verdict. */
-function filesUnder(
-  { frame, rules }: MarkCheck,
-  rule: RuleId,
-  files: readonly string[],
-): readonly MarkedFile[] {
-  const read = repoReader(process.cwd());
-  return files.flatMap((file) => {
-    const sev = rules.severityAt(rule, file);
-    const markdown = sev === false ? undefined : read(file);
-    return sev === false || markdown === undefined
-      ? []
-      : [{ file, markdown, frame, verdict: { rule, sev, file } }];
-  });
-}
-
-/** What every check of an instruction file's marks is told. */
-interface MarkCheck {
-  readonly frame: Frame;
-  readonly rules: RuleResolver;
-}
-
-/** An instruction file whose marks are checked, at its rule's severity. */
-interface MarkedFile {
-  readonly file: string;
-  readonly markdown: string;
-  readonly frame: Frame;
-  readonly verdict: Verdict;
-}
-
-/** `heading` over what a pass said, and nothing at all when it said nothing. */
-const under = (heading: string, said: readonly Said[]): readonly Said[] =>
-  said.length === 0 ? [] : [plain(heading), ...said];
-
-/**
- * Verify the file-qualified symbol references (`path.ext#symbol`) in instruction
- * files: the named file must exist and define the named symbol. The author
- * names the file, so this is a *declared* reference — a broken one is an error.
- * Each named file is parsed on demand; there is no project-wide index.
- */
-async function verifyMarkdownSymbols(
-  o: MarkCheck,
-  files: readonly string[],
-): Promise<readonly Said[]> {
-  const said = await inOrder(filesUnder(o, SYMBOL_RULE, files), async (m) => {
-    const dir = dirname(resolve(process.cwd(), m.file));
-    const broken = await verifySymbolRefs(m.markdown, dir);
-    return brokenMarks(
-      m,
-      broken.map((b) => ({ line: b.line, message: b.reason })),
-      (n) => `${m.file}:${String(n)}`,
-    );
-  });
-  return under("\nSymbol reference check:\n", said.flat());
-}
-
-const MCP_HEADING = "\nMCP reference check:\n";
-
-/**
- * Check `testbud:mcp server#tool` marks in instruction files against the MCP
- * config, WITHOUT starting a server (#949): `lint` is a read, and starting a
- * declared server is what connects to a real backend. A mark on an undeclared
- * server is an error; a mark on a declared one is reported as not checked (its
- * own bucket, never a pass), because only a run with consent (`audit`) may ask
- * the live server. No config ⇒ skipped.
- */
-function verifyMarkdownMcpRefs(
-  o: MarkCheck,
-  files: readonly string[],
-  mcp: DeclaredMcp,
-): readonly Said[] {
-  switch (mcp.kind) {
-    case "unjudged":
-      return [];
-    case "malformed":
-      return unparsedMcpFiles(o, files, mcp.files);
-    case "declared":
-      return mcp.servers.size === 0
-        ? []
-        : under(
-            MCP_HEADING,
-            filesUnder(o, MCP_MARK_RULE, files).flatMap((m) =>
-              mcpTriage(m, mcp),
-            ),
-          );
-  }
-}
-
-/**
- * One file's marks: each undeclared server is a finding; the marks left for the
- * live check are ONE `unchecked` line naming where they get checked.
- */
-function mcpTriage(
-  m: MarkedFile,
-  mcp: Extract<DeclaredMcp, { readonly kind: "declared" }>,
-): readonly Said[] {
-  const triage = triageMcpRefs(m.markdown, mcp.servers);
-  const live = triage.flatMap((x) =>
-    x.kind === "needs-live-check" ? [x.ref] : [],
-  );
-  const broken = triage.flatMap((x) =>
-    x.kind === "server-undeclared"
-      ? [{ line: x.error.line, message: mcpRefMessage(x.error, mcp.files) }]
-      : [],
-  );
-  return [
-    ...(live.length === 0
-      ? []
-      : [unchecked(m.verdict, mcpMarksUncheckedMessage(m.file, live))]),
-    ...brokenMarks(m, broken, (n) => `${m.file}:${String(n)}`),
-  ];
-}
-
-/** The one line for a file's marks that only a live server can answer. */
-function mcpMarksUncheckedMessage(
-  filePath: string,
-  live: readonly McpRef[],
-): string {
-  const lines = live.map((r) => String(r.line)).join(", ");
-  return (
-    `${filePath}:${lines} ${String(live.length)} testbud:mcp mark(s) not checked: ` +
-    "lint never starts an MCP server; `testbud audit` checks them live once you allow it."
-  );
-}
-
-/**
- * The marks could not be checked because a config file that declares their
- * servers does not parse (#742): one error per such file, and only when a mark
- * is there to check. The parse error itself is the `mcp-config` rule's line;
- * this one says only what it cost, at the strictest level a marked file has.
- */
-function unparsedMcpFiles(
-  o: MarkCheck,
-  files: readonly string[],
-  unread: readonly string[],
-): readonly Said[] {
-  const marked = filesUnder(o, MCP_MARK_RULE, files).filter(
-    (m) => parseMcpRefs(m.markdown).length > 0,
-  );
-  if (marked.length === 0) return [];
-  const sev = marked.some((m) => m.verdict.sev === "error") ? "error" : "warn";
-  const names = marked.map((m) => m.file).join(", ");
-  return unread.flatMap((file) =>
-    under(
-      MCP_HEADING,
-      brokenMarks(
-        { file, frame: o.frame, verdict: { rule: MCP_MARK_RULE, sev, file } },
-        [
-          {
-            message: `The testbud:mcp marks in ${names} were not checked: ${file} does not parse.`,
-          },
-        ],
-      ),
-    ),
-  );
 }
 
 /** What the live MCP checks are told, whichever harness's servers they start. */
@@ -2479,215 +2089,6 @@ function printJsonOrText(
   text: () => string,
 ): void {
   console.log(json ? JSON.stringify(value, null, 2) : "\n" + text());
-}
-
-/**
- * Verify inline `<!-- testbud:enforce ... -->` comments in an instruction
- * file. Each comment's linter rule goes through the same verification as
- * spec-declared enforce rules (existence, enabled status, closest-match
- * suggestions on typo).
- */
-type LinterOptions = {
-  catalogOnly?: boolean;
-  linters?: Record<string, { rulesDir?: string | string[] }>;
-};
-
-/** One broken mark: the line it sits on (if one) and what is wrong with it. */
-type BrokenMark = Readonly<{ line?: number; message: string }>;
-
-/** "line N:" — how a mark in a hand-written file is located. */
-const atLine = (n: number): string => `line ${String(n)}:`;
-
-/** One file's broken marks, a finding each, its line led by `at(line)`. */
-function brokenMarks(
-  { file, frame, verdict }: Omit<MarkedFile, "markdown">,
-  broken: readonly BrokenMark[],
-  at: (n: number) => string = atLine,
-): readonly Said[] {
-  const mark = markOf(verdict);
-  const place = frame.repo(resolve(process.cwd(), file));
-  return broken.map(({ line, message }) =>
-    mark.entry(line === undefined ? message : `${at(line)} ${message}`, {
-      annotations: [mark.at(message, place, line)],
-    }),
-  );
-}
-
-/** A reference the run could not check: no pass, no failure, its own total. */
-const unchecked = ({ rule, file }: Verdict, message: string): Said => ({
-  kind: "finding",
-  finding: {
-    rule,
-    kind: "unchecked",
-    message: `[${rule}] ${message}`,
-    count: 1,
-    file,
-  },
-});
-
-/** What one enforce mark says, against the linter's catalog and config. */
-function enforceMark(
-  m: MarkedFile,
-  { linterRule, line }: { readonly linterRule: string; readonly line: number },
-  linterOptions: LinterOptions,
-): readonly Said[] {
-  const basePath = process.cwd();
-  const gate = enforceGate(
-    linterRule,
-    checkLinterRule(linterRule, basePath, {
-      ...linterOptions,
-      linterRegistry: LINTER_REGISTRY,
-    }),
-    basePath,
-  );
-  switch (gate.kind) {
-    case "pass":
-      return [plain(`  ✓ line ${String(line)}: ${linterRule}`)];
-    case "unchecked":
-      return [unchecked(m.verdict, `${atLine(line)} ${gate.message}`)];
-    case "fail":
-      return brokenMarks(m, [{ line, message: gate.message }]);
-  }
-}
-
-/**
- * The stale `testbud:file` / `testbud:cmd` references a markdown file declares,
- * by the engine spec mode uses. They resolve from the file's own directory.
- */
-function staleRefs(
-  file: string,
-  { files, commands }: ParsedMarks,
-): readonly BrokenMark[] {
-  const basePath = dirname(resolve(process.cwd(), file));
-  const broken = (
-    err: CompileError | null | undefined,
-    line: number,
-  ): readonly BrokenMark[] => (err ? [{ line, message: err.message }] : []);
-  return [
-    ...files.flatMap((f) => broken(validateFileRef(f.path, basePath), f.line)),
-    ...commands.flatMap((c) =>
-      broken(validateCommandRef(c.command, basePath), c.line),
-    ),
-  ];
-}
-
-/**
- * Where a file's marks are fixed. In a spec-managed file the markdown is
- * compiled, and a hand edit fails `integrity`, so the label names the spec the
- * mark came from (#974); a hand-written file keeps `(inline mode)`.
- */
-function markSourceLabel(filePath: string, content: string): string {
-  const sibling = `${filePath}.spec.ts`;
-  const spec = existsSync(resolve(process.cwd(), sibling))
-    ? sibling
-    : findIntegrityHeader(content)?.specFile;
-  return spec === undefined
-    ? "(inline mode)"
-    : `(marks compiled from ${spec}: fix them there)`;
-}
-
-/** The marks of one file, from one source: its comments or its frontmatter. */
-type ParsedMarks = Readonly<
-  ReturnType<typeof parseInlineRules | typeof parseFrontmatterRules>
->;
-
-/** How many marks a source holds, one that does not parse left out. */
-const markCount = ({ rules, files, commands }: ParsedMarks): number =>
-  rules.length + files.length + commands.length;
-
-/** What one file's marks from one source say, under the line that names it. */
-function checkedMarks(
-  m: MarkedFile,
-  { label, marks }: { readonly label: string; readonly marks: ParsedMarks },
-  linterOptions: LinterOptions,
-): readonly Said[] {
-  return markCount(marks) + marks.errors.length === 0
-    ? []
-    : [
-        plain(`\n${m.file} ${label}:`),
-        ...brokenMarks(m, marks.errors),
-        ...marks.rules.flatMap((r) => enforceMark(m, r, linterOptions)),
-        ...brokenMarks(m, staleRefs(m.file, marks)),
-      ];
-}
-
-/**
- * Frontmatter mode (Level 1 — a `testbud:` YAML block) is DISABLED in lint:
- * KEPT IN CODE (`src/core/frontmatter.ts`, `testbud generate schema`), but
- * INERT — lint does not read or verify a `testbud:` block, so it never fires
- * and never fails a build.
- *
- * WHY disabled-not-removed: the three-rung adoption ladder (inline / frontmatter
- * / typed spec) collapsed to TWO on-ramps — inline comments (the zero-TS floor)
- * and the typed `.spec.ts` (the source of truth). Flip this to `true` to
- * re-enable. See the parked comment at the end of `docs/spec-format.md`.
- */
-const FRONTMATTER_MODE_ENABLED: boolean = false;
-
-/**
- * The frontmatter's marks. A rule also declared in a comment of the same file
- * is left out, so it is said once.
- */
-function frontmatterMarks(markdown: string, inline: ParsedMarks): ParsedMarks {
-  const said = new Set(inline.rules.map((r) => r.linterRule));
-  const marks = parseFrontmatterRules(FRONTMATTER_MODE_ENABLED ? markdown : "");
-  return {
-    ...marks,
-    rules: marks.rules.filter((r) => !said.has(r.linterRule)),
-  };
-}
-
-/**
- * Verify inline `<!-- testbud:enforce -->` comments (and, when
- * {@link FRONTMATTER_MODE_ENABLED}, `testbud:` YAML frontmatter) in every
- * instruction file, spec-managed or not.
- *
- * #974: a mark that reaches the markdown is what the agent reads, so it is
- * checked wherever it stands. Skipping spec-managed files let `init` turn a
- * failing gate green: adoption keeps a mark verbatim in a raw section, and
- * the skip then hid it. A mark inside code (fence, indented block, code span)
- * is an example and `parseInlineRules` does not read it (#1055). See
- * docs/lint.md.
- */
-function verifyMarkdownModeRules(
-  o: MarkCheck,
-  files: readonly string[],
-  config: TestbudConfig | undefined,
-): readonly Said[] {
-  if (files.length === 0) return [];
-  const linterOptions: LinterOptions = {
-    catalogOnly: config?.catalogOnly,
-    linters: config?.linters,
-  };
-  const read = filesUnder(o, MARK_RULE, files).map((m) => {
-    const inline = parseInlineRules(m.markdown);
-    return { m, inline, yaml: frontmatterMarks(m.markdown, inline) };
-  });
-  const marks = sum(
-    read.map(({ inline, yaml }) => markCount(inline) + markCount(yaml)),
-  );
-  return [
-    plain("\nInline + frontmatter rule verification:"),
-    ...read.flatMap(({ m, inline, yaml }) => [
-      ...checkedMarks(
-        m,
-        { label: markSourceLabel(m.file, m.markdown), marks: inline },
-        linterOptions,
-      ),
-      ...checkedMarks(
-        m,
-        { label: "(frontmatter mode)", marks: yaml },
-        linterOptions,
-      ),
-    ]),
-    ...(marks > 0
-      ? []
-      : [
-          plain(
-            "  (no inline testbud:enforce comments or testbud: frontmatter found)",
-          ),
-        ]),
-  ];
 }
 
 /**
@@ -2838,118 +2239,6 @@ type BundleRun = Pick<
 };
 
 /**
- * A severity together with the rule that set it. Every finding line prints
- * both (`✗ [rule] message`), so a reader can find the rule to fix or configure.
- */
-interface Verdict {
-  readonly rule: RuleId;
-  readonly sev: "warn" | "error";
-  /** The harnesses the finding holds for; absent when it holds for every one. */
-  readonly harnesses?: readonly string[];
-  /** The file it sits in, when the harnesses that load it are the answer. */
-  readonly file?: string;
-}
-
-/** A finding at the severity its own path gets; `off` findings are dropped. */
-type Graded<F> = F & Verdict;
-
-/**
- * Each finding with the severity `rule` has at its path (`overrides`
- * applied), the ones an override turns off removed. `pathOf` returns
- * `undefined` for a finding about the repository as a whole, which keeps the
- * severity `rules` gives it.
- */
-function graded<F extends object>(
-  rules: RuleResolver,
-  rule: RuleId,
-  found: readonly F[],
-  pathOf: (f: F) => string | undefined,
-): readonly Graded<F>[] {
-  return found.flatMap((f) => {
-    const sev = rules.severityAt(rule, pathOf(f));
-    return sev === false ? [] : [{ ...f, rule, sev }];
-  });
-}
-
-/**
- * The verdict `rule` has across the whole repository, or `false` when it is
- * off. Rule-wide: `overrides` are not applied (#568).
- */
-function ruleVerdict(
-  config: Readonly<TestbudConfig> | undefined,
-  rule: RuleId,
-): Verdict | false {
-  const sev = ruleSeverity<unknown>(config?.rules?.[rule]);
-  return sev === false ? false : { rule, sev };
-}
-
-/** A finding's text, and the harnesses it holds for. */
-type HeldMessage = Held<{ readonly message: string }>;
-
-/**
- * Findings about a bundle that name no file: one line each, and an annotation
- * that carries the bundle's label instead.
- */
-const labelled = (
-  { label }: Pick<BundleCheck, "label">,
-  verdict: Verdict,
-  found: readonly HeldMessage[],
-): readonly Said[] =>
-  found.map(({ message, harnesses }) => {
-    const mark = markOf({ ...verdict, harnesses });
-    return mark.entry(label(message), {
-      annotations: [
-        { ...mark.at(message), message: label(mark.note(message)) },
-      ],
-    });
-  });
-
-/** What an entry of {@link markOf} may carry beside its words. */
-interface EntryDetails {
-  readonly count?: number;
-  readonly indent?: string;
-  readonly annotations?: readonly Annotation[];
-}
-
-/**
- * How a finding is shown: `entry` is its line — severity glyph, rule id, text —
- * and the finding it counts as (#767), `note` puts the rule id on a text, and
- * `at` is its annotation. Taking a {@link Verdict} rather than a bare severity is
- * what keeps a finding from printing without its rule. There is no bare glyph to
- * print by hand: a line that is not an entry is not counted.
- */
-function markOf(v: Verdict): {
-  readonly entry: (words: string, o?: EntryDetails) => Said;
-  readonly note: (message: string) => string;
-  readonly at: (message: string, file?: RepoPath, line?: number) => Annotation;
-} {
-  const kind = kindOfSeverity(v.sev);
-  const note = (message: string): string => `[${v.rule}] ${message}`;
-  return {
-    note,
-    at: (message, file, line) => ({
-      level: kind,
-      message: note(message),
-      file,
-      line,
-    }),
-    entry: (words, { count = 1, indent, annotations } = {}) => ({
-      kind: "finding",
-      finding: {
-        rule: v.rule,
-        kind,
-        message: note(words),
-        count,
-        harnesses: v.harnesses,
-        file: v.file,
-      },
-      indent,
-      annotations,
-    }),
-  };
-}
-
-/**
  * One bundle's scan. A stamp's spec path and the repo's `sharedDirs` are read
  * from the run's root.
  */
@@ -3068,101 +2357,52 @@ function uncheckedFence(at: {
   ];
 }
 
-async function checkSpecRefs(
-  excludes: ExcludeSet,
-  config: TestbudConfig | undefined,
-  rules: RuleResolver,
-  selection: HarnessSelection,
-): Promise<readonly Said[]> {
-  // Both rules are resolved per compiled target below (`overrides`). The scan
-  // is skipped only when neither can fire anywhere. `compile-budget` is
-  // reported here only at "error": at its default it is a compile-time
-  // warning, and `lint` printed nothing about size before the rule had a name
-  // — the default output does not change.
-  if (!rules.mayFire("spec-refs") && !rules.mayFire("compile-budget"))
-    return [];
-  const derived: {
-    readonly target: string;
-    readonly specPath: string;
-    readonly findings: SpecCompileFindings;
-  }[] = [];
-  // The sibling agent names, collected on first use: a repo whose specs never
-  // ask for them never pays for the walk.
-  let agentNames: readonly string[] | undefined;
-  const knownAgents = async () =>
-    (agentNames ??= await collectAgentNames(excludes));
-  const derivedFindings = async (
-    spec: AnySpec,
-    specPath: string,
-  ): Promise<SpecCompileFindings | null> => {
-    try {
-      return await specFindings(spec, specPath, {
-        root: excludes.root,
+/** What compiling a spec again says; null where that is `compile`'s to say. */
+async function recompiled(
+  { frame, config, selection }: LintInput,
+  knownAgents: () => Promise<readonly string[]>,
+  specPath: string,
+): ReturnType<SpecRuns["compile"]> {
+  const { root } = frame;
+  const target = specPath.replace(/\.spec\.ts$/, "");
+  const unloaded = (why: string) =>
+    unloadedFenceFindings({ root, target, spec: specPath }, why);
+  const spec = await loadSpec(join(root, specPath));
+  const found = spec
+    ? await specFindings(spec, specPath, {
+        root,
         selection,
         config,
         knownAgents,
-      });
-    } catch {
-      // A spec that will not load is `compile`'s finding, not this one's —
-      // reporting it here would double-report and blame the wrong command.
-      return null;
-    }
-  };
-  for (const specPath of findSpecs(excludes)) {
-    const target = specPath.replace(/\.spec\.ts$/, "");
-    if (!existsSync(target)) continue; // never compiled — `compile` reports it
-    const spec = await loadSpec(specPath);
-    const unloaded = (why: string) =>
-      unloadedFenceFindings(
-        { root: excludes.root, target, spec: specPath },
-        why,
-      );
-    const findings = spec
-      ? ((await derivedFindings(spec, specPath)) ??
-        unloaded("compiling it threw"))
-      : unloaded(specLoadFailureReason() ?? "reason unavailable");
-    if (findings !== null) derived.push({ target, specPath, findings });
-  }
-  const messages = (
-    pick: (f: SpecCompileFindings) => readonly CompileError[],
-  ) =>
-    derived.flatMap((d) =>
-      pick(d.findings).map((e) => ({
-        target: d.target,
-        file: d.target,
-        msg: `${d.target}: ${e.message} (from ${d.specPath})`,
-      })),
-    );
-  const found = graded(
-    rules,
-    "spec-refs",
-    messages((f) => f.errors),
-    (m) => m.target,
-  );
-  const overBudget = graded(
-    rules,
-    "compile-budget",
-    messages((f) => f.budget),
-    (m) => m.target,
-  ).filter((m) => m.sev === "error");
-  const said = (list: typeof found): readonly Said[] =>
-    list.map((f) => {
-      const mark = markOf(f);
-      return mark.entry(f.msg, { annotations: [mark.at(f.msg)] });
-    });
-  return [
-    ...under("\nSpec reference check:\n", said(found)),
-    ...under("\nCompile budget check (compile-budget):\n", said(overBudget)),
-  ];
+      }).catch(() => unloaded("compiling it threw"))
+    : unloaded(specLoadFailureReason() ?? "reason unavailable");
+  const words = (errors: readonly CompileError[]) =>
+    errors.map((e) => e.message);
+  return found === null
+    ? null
+    : { dead: words(found.errors), overBudget: words(found.budget) };
 }
+
+/** The specs of the run, run in the spec host. */
+const specRuns = (run: LintInput): SpecRuns => {
+  const knownAgents = once(() => collectAgentNames(run.excludes));
+  return {
+    load: async (path) => {
+      // TODO(#744): a spec that failed to load is skipped silently.
+      const spec = await loadSpec(join(run.frame.root, path));
+      return spec?._specType === "claude" ? spec : null;
+    },
+    compile: (path) => recompiled(run, knownAgents, path),
+  };
+};
 
 /**
  * The ONE spec-type dispatcher, in the only shape both directions can share:
  * errors, no writing. `compile` reaches its compilers through the
- * `compile*ToFile` wrappers (which write and print); `checkSpecRefs` reaches the
+ * `compile*ToFile` wrappers (which write and print); `recompiled` reaches the
  * SAME compilers through this, because a read must never write.
  *
- * Why it exists (#190): `checkSpecRefs` used to call `compileInstructionFile` directly and
+ * Why it exists (#190): `lint` used to call `compileInstructionFile` directly and
  * skip every other spec type, so a SKILL.md / subagent / railway artifact
  * committed with a since-deleted reference hashed cleanly against its own header
  * forever — `lint` green, `compile` red. Measured on this repo:
@@ -3431,6 +2671,8 @@ interface LintInput extends Omit<BundleRun, "config"> {
   /** The linter rules that are on, each read once. */
   readonly linterRules: () => LinterCoverage;
   readonly guidance: () => Promise<number>;
+  /** What each harness loads at session start, measured once. */
+  readonly loadedAtStart: () => readonly HarnessBundles[];
 }
 
 /** What `lint` was called with. */
@@ -3476,6 +2718,21 @@ function lintHarnesses(
   return { selection, declaredIn: declared.dir };
 }
 
+/** The plugins the run scores, and what each harness loads of them at session start. */
+function scoredPlugins(
+  run: BundleRun,
+  dirs: Parameters<typeof bundleChecks>[1],
+): Pick<LintInput, "checks" | "loadedAtStart"> {
+  const checks = bundleChecks(run, dirs);
+  const places = checks.map(({ bundle: { at, abs } }) => ({ at, abs }));
+  return {
+    checks,
+    loadedAtStart: once(() =>
+      measuredPerHarness(diskView, run.harnesses, places),
+    ),
+  };
+}
+
 /**
  * Everything the parts read. `frame` is ONE for the run (#281): every path a
  * part prints is relative to it, whichever plugin is scored.
@@ -3502,7 +2759,7 @@ function lintInput(call: LintCall): LintInput {
     target,
     selection,
     nested,
-    checks: bundleChecks(run, [target, ...(all ? nested : [])]),
+    ...scoredPlugins(run, [target, ...(all ? nested : [])]),
     files: findInstructionFiles(restArgs, excludes, agentDirs(harnesses)),
     hidden: findHiddenInstructionFiles(frame.root, restArgs, excludes),
     named: restArgs,
@@ -3541,9 +2798,9 @@ function nestedSaid(run: LintInput): readonly Said[] {
   ];
 }
 
-/** The instruction files: each is there, and has the spec its rule asks for. */
+/** The instruction files: each that was named is there. */
 function instructionFilesSaid(run: LintInput): readonly Said[] {
-  const { frame, files, hidden, config } = run;
+  const { frame, files, hidden } = run;
   return [
     plain(
       files.length + hidden.length > 0
@@ -3551,19 +2808,8 @@ function instructionFilesSaid(run: LintInput): readonly Said[] {
         : "No compiled instruction files found.\n",
     ),
     ...checkPaths(frame, files),
-    ...(files.length === 0 ? [] : validateSpecs(frame.root, files, config)),
   ];
 }
-
-/** Rules of one instruction file that say nearly the same. */
-const duplicatesSaid = async (run: LintInput): Promise<readonly Said[]> => [
-  plain("\nDuplicate rule detection:\n"),
-  ...(await findDuplicateRules(
-    run.excludes,
-    run.rules,
-    run.named.length > 0 ? run.files : undefined,
-  )),
-];
 
 /** How many rules of the specs are prose only. */
 async function guidanceSaid(run: LintInput): Promise<readonly Said[]> {
@@ -3597,61 +2843,109 @@ const perPlugin =
   ({ checks }: LintInput): readonly Said[] =>
     checks.flatMap(check);
 
-/** What is loaded at session start, against the limits and the baseline. */
-const contextCreepSaid = (run: LintInput): readonly Said[] =>
-  checkContextCreep({
-    ruleId: ALWAYS_LOADED_RULE,
-    files: repoFiles(run.frame.root),
-    scope: run.frame.bundle(run.target).at,
-    severity: ruleSeverity<unknown>(run.config.rules[ALWAYS_LOADED_RULE]),
-    ...alwaysLoadedLimits(run.config),
-    update: run.update,
-    measure: () =>
-      measuredPerHarness(
-        diskView,
-        run.harnesses,
-        run.checks.map(({ bundle }) => ({ at: bundle.at, abs: bundle.abs })),
-      ),
-  });
+/** What is loaded at session start, and the baseline it is compared with. */
+const loadedAtStart = (run: LintInput) => ({
+  ruleId: ALWAYS_LOADED_RULE,
+  files: repoFiles(run.frame.root),
+  scope: run.frame.bundle(run.target).at,
+  measured: run.loadedAtStart,
+});
 
-/** What is loaded after launch, against the harness's per-file cut. */
-const contextTruncationSaid = (run: LintInput): readonly Said[] =>
-  checkOnDemandLimit({
-    ruleId: ON_DEMAND_RULE,
-    severityAt: (path) => run.rules.severityAt(ON_DEMAND_RULE, path),
-    mayFire: run.rules.mayFire(ON_DEMAND_RULE),
-    scope: run.frame.bundle(run.target).at,
-    measure: () =>
-      run.harnesses.map((h) => ({
-        harness: h.adapter.name,
-        check: measureOnDemand(diskView(run.frame.root), h.adapter, {
-          folderFiles: folderInstructionFiles(run.frame.root, h.adapter.layout),
-          excludes: run.excludes,
-          limit: onDemandLimit(run.config),
-        }),
-      })),
-  });
+/** What `--update-baseline` recorded, before the rules compare with it. */
+const baselineSaid = (run: LintInput): readonly Said[] =>
+  run.update
+    ? updateBaseline(loadedAtStart(run), alwaysLoadedLimits(run.config))
+    : [];
 
-/** Each instruction spec that still uses `keyFiles`. */
-const keyFilesSaid = (run: LintInput): readonly Said[] =>
-  checkDeprecatedKeyFiles({
-    rule: KEY_FILES_RULE,
-    severityAt: (path) => run.rules.severityAt(KEY_FILES_RULE, path),
-    repo: (path) => run.frame.repo(resolve(run.frame.root, path)),
-    find: () =>
-      run.rules.mayFire(KEY_FILES_RULE)
-        ? specsUsingKeyFiles(run.frame.root, run.excludes.globIgnore)
-        : [],
-  });
+/** Whom a file is loaded by; every harness of the run where no layout has a place for it. */
+const loadingIn =
+  (harnesses: NonEmpty<SelectedHarness>) =>
+  (path: string): NonEmpty<string> => {
+    const adapters = mapNonEmpty(harnesses, (h) => h.adapter);
+    const loading = nonEmpty(harnessesLoading(path, adapters)) ?? adapters;
+    return mapNonEmpty(loading, (a) => a.name);
+  };
 
-/** Each `testbud:mcp server#tool` mark, against the MCP config: a read, no server starts (#949). */
-const mcpSaid = (run: LintInput): readonly Said[] =>
-  verifyMarkdownMcpRefs(
-    run,
-    run.files,
-    declaredMcp(
-      diskView(process.cwd()),
-      run.harnesses.map((h) => h.adapter.layout),
+/**
+ * Whether `init` writes a spec for a hand-written instruction file: it would
+ * adopt the file, and the file is no redirect to one that owes the spec itself.
+ * The user's `exclude` is left out: lint's discovery already applied it, so an
+ * excluded file reaches here only when named, and a named file owes its spec.
+ */
+function specOwed({
+  frame: { root },
+  config,
+  rules,
+}: LintInput): RepoSource["owesSpec"] {
+  const adopted = once(() => instructionSpecOwed(root, excludeSet(root, [])));
+  const kindOf = once(() =>
+    lintKindResolver(
+      root,
+      config,
+      (p) =>
+        rules.severityAt(INSTRUCTION_SPEC_RULE, p) !== false && adopted()(p),
+    ),
+  );
+  return (path, text) =>
+    adopted()(path) && kindOf()(path, text).kind !== "redirect";
+}
+
+/** Asks the linters of a run about one rule. */
+const linterRuleIn =
+  ({ frame: { root }, config }: LintInput): RepoSource["linterRule"] =>
+  (name) =>
+    enforceGate(
+      name,
+      checkLinterRule(name, root, {
+        catalogOnly: config.catalogOnly,
+        linters: config.linters,
+        linterRegistry: LINTER_REGISTRY,
+      }),
+      root,
+    );
+
+/** The repository of a run, as its facts read it. */
+const repoSource = (run: LintInput): RepoSource => ({
+  view: diskView(run.frame.root),
+  harnesses: mapNonEmpty(run.harnesses, (h) => h.adapter),
+  excludes: run.excludes,
+  scope: run.frame.bundle(run.target).at,
+  named: run.named.length > 0 ? run.files : null,
+  instructionFiles: run.files.map((f) => run.frame.repo(resolve(f))),
+  owesSpec: specOwed(run),
+  linterRule: linterRuleIn(run),
+  folderFiles: (layout) => folderInstructionFiles(run.frame.root, layout),
+  loadedAtStart: loadedAtStart(run),
+  plugins: run.checks.map((ctx) => ({
+    root: ctx.bundle.abs,
+    layouts: discoveryLayouts(ctx.harnesses),
+    notLoaded: () => notLoadedPaths(ctx.scan()),
+    canRunTypeScript: () => canRunTypeScript(detectNodeCaps(ctx.bundle.abs)),
+    label: ctx.label,
+  })),
+  surfaces: surfacesAsked(RULES.filter((r) => run.rules.mayFire(r.id))),
+  known: ADAPTERS,
+  docs: run.config.orphans,
+  quotedCalls: () =>
+    findDocRefs({
+      basePath: run.frame.root,
+      ignore: run.excludes.globIgnore,
+      linterRegistry: LINTER_REGISTRY,
+    }),
+  linterRules: run.linterRules,
+  runs: specRuns(run),
+});
+
+/** What every rule that is asked once says of the repository. */
+const repositorySaid = async (run: LintInput): Promise<readonly Said[]> =>
+  rulesLog(
+    await askRepository(
+      { rules: RULES, settings: ruleSettings(run.config, run.rules) },
+      {
+        facts: repoFacts(repoSource(run)),
+        at: (path) => run.frame.repo(resolve(run.frame.root, path)),
+        loading: loadingIn(run.harnesses),
+      },
     ),
   );
 
@@ -3664,130 +2958,13 @@ const LINT_PARTS: readonly LintPart[] = [
   namedAnywaySaid,
   nestedSaid,
   instructionFilesSaid,
-  (run) => verifyMarkdownModeRules(run, run.files, run.config),
   (run) => [plain("\nLinter rule coverage:\n"), ...run.linterRules().log],
-  duplicatesSaid,
   guidanceSaid,
   integritySaid,
-  checkCoverageThresholds,
-  orphanDocsSaid,
-  (run) => checkSpecRefs(run.excludes, run.config, run.rules, run.selection),
-  perPlugin(checkUntestedSurfaces),
   perPlugin(checkRuleModules),
-  perPlugin(checkHandWrittenHooks),
-  perPlugin(checkDescriptionBudget),
-  perPlugin(checkDelegationTrifecta),
-  contextCreepSaid,
-  contextTruncationSaid,
-  keyFilesSaid,
-  docRefsSaid,
-  (run) => verifyMarkdownSymbols(run, run.files),
-  mcpSaid,
+  baselineSaid,
+  repositorySaid,
 ];
-
-/**
- * The documents no other document points at. OPT-IN: the `orphans` block of
- * `.testbudrc.json` turns it on, because on a site whose navigation lives in a
- * config file nearly every page would be one.
- */
-function orphanDocsSaid(run: LintInput): readonly Said[] {
-  const { config, rules, excludes } = run;
-  const rule = "orphan-docs";
-  const heading = plain("\nOrphan docs check:\n");
-  const asked = rules.mayFire(rule) ? config.orphans : undefined;
-  if (asked === undefined)
-    return [
-      heading,
-      plain(
-        "  ⊘ not enabled: add an `orphans` block to .testbudrc.json to opt in (scans docs/ by default)",
-      ),
-    ];
-  const found = findOrphanDocs({
-    basePath: excludes.root,
-    include: asked.include,
-    repoExclude: excludes.globIgnore,
-    layouts: ADAPTERS.map((a) => a.layout),
-  });
-  const docs = found.orphans.map((doc) => ({ doc }));
-  const orphans = graded(rules, rule, docs, (o) => o.doc);
-  const report = { ...found, orphans: orphans.map((o) => o.doc) };
-  const text = formatOrphanReport(report, rule, markFor(worstOf(orphans)));
-  return [
-    heading,
-    {
-      kind: "block",
-      text: indented(text.split("\n")),
-      findings: countedPerLevel(rule, orphans, "orphan doc(s)"),
-    },
-  ];
-}
-
-/** Each line two spaces in, as one text. */
-const indented = (lines: readonly string[]): string =>
-  lines.map((line) => `  ${line}`).join("\n");
-
-/** The kind a line that stands for several findings is printed with: the worst. */
-const worstOf = (
-  found: readonly { readonly sev: "error" | "warn" }[],
-): "error" | "warning" =>
-  found.some((f) => f.sev === "error") ? "error" : "warning";
-
-/** One finding per level present, each standing for its count of `what`. */
-const countedPerLevel = (
-  rule: RuleId,
-  found: readonly { readonly sev: "error" | "warn" }[],
-  what: string,
-): readonly PrintedFinding<RuleId>[] =>
-  countsByKind(found).map(({ kind, count }) => ({
-    rule,
-    kind,
-    count,
-    message: `[${rule}] ${String(count)} ${what}`,
-  }));
-
-/** A builder call in a fenced block, at its severity, as GitHub shows it. */
-function docRefAnnotation(
-  { repo, root }: Frame,
-  e: Graded<DocRefReport["errors"][number]>,
-): Annotation {
-  const file = repo(resolve(root, e.file));
-  return markOf(e).at(`${e.kind}("${e.value}") — ${e.message}`, file, e.line);
-}
-
-/**
- * The builder calls in fenced blocks of markdown (`doc-refs`, off by default: a
- * block in prose is a drawing of config, and over two real repositories it had
- * 52 references and no true finding). At `warn` it is printed and not counted.
- */
-function docRefsSaid(run: LintInput): readonly Said[] {
-  const { rules, excludes, frame } = run;
-  const rule = "doc-refs";
-  if (!rules.mayFire(rule)) return [];
-  const found = findDocRefs({
-    basePath: excludes.root,
-    ignore: excludes.globIgnore,
-    linterRegistry: LINTER_REGISTRY,
-  });
-  const errors = graded(rules, rule, found.errors, (e) => e.file);
-  const levels = (["error", "warn"] as const).filter((sev) =>
-    errors.some((e) => e.sev === sev),
-  );
-  const shown = (sev: "error" | "warn"): Said => {
-    const mine = errors.filter((e) => e.sev === sev);
-    const text = formatDocRefReport({ ...found, errors: mine }, sev, rule);
-    return {
-      kind: "block",
-      text: indented(text.split("\n")),
-      findings:
-        sev === "error" ? countedPerLevel(rule, mine, "broken ref(s)") : [],
-      annotations: mine.map((e) => docRefAnnotation(frame, e)),
-    };
-  };
-  return [
-    plain("\nMarkdown code block refs:\n"),
-    ...(levels.length === 0 ? (["error"] as const) : levels).map(shown),
-  ];
-}
 
 /** The one path of a file however it is reached; the path itself when absent. */
 const realFile = (path: string): string =>
@@ -3903,30 +3080,6 @@ function writeJsonOut(
   }
 }
 
-/** The two annotations about the run as a whole: one line per count. */
-const annotationsOfRun = ({ findings }: LintReport): readonly Annotation[] => {
-  const invalid = countOf(findings, SPEC_RULES, ["error"]);
-  const duplicates = countOf(findings, ["duplicate-rules"]);
-  return [
-    ...(invalid > 0
-      ? [
-          {
-            level: "error",
-            message: `${String(invalid)} spec validation failure(s); see lint output`,
-          } as const,
-        ]
-      : []),
-    ...(duplicates > 0
-      ? [
-          {
-            level: "warning",
-            message: `${String(duplicates)} near-duplicate rule pair(s) detected; consider merging`,
-          } as const,
-        ]
-      : []),
-  ];
-};
-
 /** The run's report on stdout: the session line, the JSON, or the summary. */
 function printLintResult(
   reported: LintReport,
@@ -3954,7 +3107,6 @@ function printLintResult(
     console.log(
       `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintExit(reported.totals)))}`,
     );
-    annotationsOfRun(reported).forEach(ghAnnotate);
   }
 }
 
@@ -3973,36 +3125,22 @@ export function summaryText(
     : "clean";
 }
 
-/** One count of the `--summary` line: how many, and what they are. */
-type SummaryPart = readonly [count: number, what: string];
-
 /** What `--summary` counts by name, in its order. */
-function summaryParts(report: LintReport): readonly SummaryPart[] {
-  const { findings, totals, linterRules, guidance } = report;
-  const errors = (...rules: readonly RuleId[]): number =>
-    countOf(findings, rules, ["error"]);
-  const all = (...rules: readonly RuleId[]): number => countOf(findings, rules);
-  return [
-    [totals.fatal, "fatal (a missing path, or a compiled file edited by hand)"],
-    [errors(...SPEC_RULES), "validation errors"],
-    [errors(MARK_RULE), "inline errors"],
-    [all("duplicate-rules"), "duplicates"],
-    [all("orphan-docs"), "orphan docs"],
-    [all(...Object.values(UNTESTED_RULE)), "untested surfaces"],
-    [errors("doc-refs"), "broken doc refs"],
-    [errors(SYMBOL_RULE), "broken symbol refs"],
-    [errors(MCP_MARK_RULE), "broken MCP refs"],
-    [linterRules.enabled - linterRules.documented, "undocumented rules"],
-    [guidance, "guidance (run /strengthen to upgrade)"],
-    [all(ON_DEMAND_RULE), "truncated instruction file(s) (split them)"],
-  ];
-}
+const summaryParts = ({
+  findings,
+  totals,
+  linterRules,
+  guidance,
+}: LintReport): readonly SummaryPart[] => [
+  [totals.fatal, "fatal (a missing path, or a compiled file edited by hand)"],
+  ...summaryOfRules(RULES, findings),
+  [linterRules.enabled - linterRules.documented, "undocumented rules"],
+  [guidance, "guidance (run /strengthen to upgrade)"],
+];
 
 /** Single-line lint summary for SessionStart hooks, and one line per reminder. */
 function printLintSummary(report: LintReport): void {
-  const parts = summaryParts(report)
-    .filter(([count]) => count > 0)
-    .map(([count, what]) => `${String(count)} ${what}`);
+  const parts = summaryWords(summaryParts(report));
   console.log(`testbud: ${summaryText(parts, report.totals.findings)}`);
   remindersIn(report.log).forEach((note) => {
     console.log(`testbud: note — ${note}`);
@@ -7544,167 +6682,6 @@ function checkIntegrityForFiles(
     : [...said, plain("  All compiled files intact.")];
 }
 
-/**
- * The rule that gates each surface kind, one row per kind. `satisfies` makes a
- * missing row a compile error: the nested ternary this replaced ended in the
- * hook rule, so a kind it did not name was gated by `untested-hook` and still
- * compiled.
- */
-const UNTESTED_RULE = {
-  skill: "untested-skill",
-  agent: "untested-subagent",
-  hook: "untested-hook",
-  "output-style": "untested-output-style",
-} as const satisfies Record<SurfaceKind, keyof RulesConfig>;
-
-/**
- * The `untested-*` rules AS THE DETECTOR TAKES THEM: which kinds this repo
- * enabled, and the discovery options merged from whichever of the three rules
- * carries them (`include` / `testExtension` are shared).
- *
- * 🔴 ONE READER, BECAUSE THE SECOND ONE DRIFTED. `testbud lint` read the config
- * here; the PostToolUse nudge (`evalLockNudgeHookCommand`) called the same
- * detector with nothing but `basePath`. Reproduced 2026-08-12 on a two-file
- * fixture: with `"untested-skill": false` lint printed nothing and the nudge
- * still told the agent the skill was untested; with a configured
- * `include: ["**\/*.check.mjs"]` lint printed "all 1 surface(s) have a test"
- * while the nudge said "no test or eval covers it". A nudge contradicting the
- * linter of the same repo, in the same second, teaches people to ignore both.
- */
-function untestedRules(
-  config: TestbudConfig | undefined,
-  rules: RuleResolver,
-): {
-  /**
-   * The severity a kind's rule has for one surface — `overrides` applied, so a
-   * folder turned off is not reported. `false` means not reported there.
-   */
-  readonly severity: (kind: SurfaceKind, path: string) => RuleSeverity;
-  /** True when at least one `untested-*` rule can fire somewhere. */
-  readonly anyEnabled: boolean;
-  /**
-   * The detector options the config asks for. `basePath` and `layout` are the
-   * CALLER's and are excluded from the type, not merely omitted by convention —
-   * `layout` became required on `TestCoverageOptions` when the detector stopped
-   * defaulting it to Claude Code's.
-   */
-  readonly options: UntestedOptions;
-} {
-  const names = Object.values(UNTESTED_RULE);
-  const opts = names.reduce<TestCoverageConfig>(
-    (acc, rule) => ({
-      ...acc,
-      ...ruleOptions<TestCoverageConfig>(config?.rules?.[rule]),
-    }),
-    {},
-  );
-  // A kind is SCANNED when its rule can fire anywhere — an override may turn
-  // it on for one folder while `rules` has it off.
-  const on = (kind: SurfaceKind): boolean => rules.mayFire(UNTESTED_RULE[kind]);
-  return {
-    severity: (kind, path) => rules.severityAt(UNTESTED_RULE[kind], path),
-    anyEnabled: names.some((rule) => rules.mayFire(rule)),
-    options: {
-      skills: on("skill"),
-      agents: on("agent"),
-      hooks: on("hook"),
-      outputStyles: on("output-style"),
-      include: opts.include,
-      // Without this the `testExtension` documented on TestCoverageOptions was a
-      // config key nothing read: a TypeScript-shaped repo got `.ts` suggestions
-      // however the author configured it. A documented key must be a read key, in our own CLI too.
-      testExtension: opts.testExtension,
-    },
-  };
-}
-
-/** The detector options the config may ask for; the caller says where it looks. */
-type UntestedOptions = Omit<TestCoverageOptions, "basePath" | "layout">;
-
-/** The detector's run over one plugin, as the config asks for it. */
-function untestedIn(ctx: BundleCheck, options: UntestedOptions) {
-  const { frame, bundle } = ctx;
-  const view = diskView(frame.root);
-  const found = findUntestedSurfaces(view, {
-    ...options,
-    basePath: bundle.abs,
-    // #281: `include` and every reported path are relative to the
-    // frame root (where `.testbudrc.json` lives), not to the bundle being scored.
-    root: frame.root,
-    ...discoveryLayouts(ctx.harnesses),
-    // The repo-wide `exclude` — passed WHOLE so it carries its own root (#192).
-    excludes: ctx.excludes,
-    canRunTypeScript: canRunTypeScript(detectNodeCaps(bundle.abs)),
-    // The scan's documentation files are not surfaces (#1149).
-    notLoaded: notLoadedPaths(ctx.scan()),
-  });
-  const layouts = ctx.harnesses.map((h) => h.adapter.layout);
-  return { found, files: realFilesOf(view, layouts) };
-}
-
-/**
- * The skills, subagents, hooks and output styles with no test or eval, each at
- * the severity its own kind's rule has at its path. One report shows them all;
- * it holds one finding per rule and level, so each surface keeps its own grade.
- */
-function checkUntestedSurfaces(ctx: BundleCheck): readonly Said[] {
-  const { severity, anyEnabled, options } = untestedRules(
-    ctx.config,
-    ctx.rules,
-  );
-  if (!anyEnabled) return [];
-  const { found, files } = untestedIn(ctx, options);
-  const scanned = coveragePerFile(files, found);
-  const pathsTo = pathsToFile(files, found);
-  const untested = scanned.untested.flatMap((s) => {
-    const sev = severity(s.kind, s.path);
-    return sev === false ? [] : [{ ...s, rule: UNTESTED_RULE[s.kind], sev }];
-  });
-  const rules = unique(untested.map((s) => s.rule));
-  const adapters = ctx.harnesses.map((h) => h.adapter);
-  const findings = rules.flatMap((rule) => {
-    const mine = untested.filter((s) => s.rule === rule);
-    const loading = mine
-      .flatMap(pathsTo)
-      .flatMap((p) => harnessesLoading(p, adapters).map((a) => a.name));
-    return countedPerLevel(rule, mine, "surface(s) with no test or eval").map(
-      (f) => ({ ...f, harnesses: nonEmpty(namesInOrder(loading)) }),
-    );
-  });
-  const report = { ...scanned, untested };
-  const text = formatUntestedReport(report, rules, markFor(worstOf(untested)));
-  return [
-    plain("\nUntested surfaces:\n"),
-    {
-      kind: "block",
-      text: indented([...text.split("\n"), ...copiesNote(files, untested)]),
-      findings,
-      annotations: untested.map((s) =>
-        markOf(s).at(
-          `${s.kind} ${s.path} ships without a test or eval`,
-          ctx.frame.repo(join(ctx.frame.root, s.path)),
-        ),
-      ),
-    },
-  ];
-}
-
-/**
- * A rule about a surface no harness of this repository has: said, never silent,
- * and counted by nobody.
- */
-function notApplicable(
-  ctx: Readonly<Pick<BundleCheck, "harnesses">>,
-  check: string,
-  surface: string,
-): readonly Said[] {
-  const names = ctx.harnesses.map((h) => h.adapter.name).join(", ");
-  return [
-    plain(`\n${check}:\n`),
-    plain(`  – n/a: no selected agent has ${surface} (${names})`),
-  ];
-}
-
 /** Does any harness of this repository have `surface`? */
 const anyHas = (
   { harnesses }: Readonly<Pick<BundleCheck, "harnesses">>,
@@ -7735,20 +6712,6 @@ const checkCompiledUnitIntegrity = (
     return tampered(at, tamperedMessage(at, unit.specFile));
   });
 
-/**
- * The `skill-description-budget` rule: a description so long that the words that
- * trigger the skill are buried.
- */
-function checkDescriptionBudget(ctx: BundleCheck): readonly Said[] {
-  const verdict = ruleVerdict(ctx.config, "skill-description-budget");
-  return verdict === false
-    ? []
-    : under(
-        "\nSkill-description-budget check:\n",
-        labelled(ctx, verdict, ctx.scan().descriptionBudgetIssues),
-      );
-}
-
 /** What the config says of a rule of the set, for the step that runs them. */
 const ruleSettings = (
   config: TestbudConfig | undefined,
@@ -7762,85 +6725,22 @@ const ruleSettings = (
 /** What every rule that is asked per plugin says of this one. */
 function checkRuleModules(ctx: BundleCheck): readonly Said[] {
   return [
-    ...askPlugin(
-      { rules: RULES, settings: ruleSettings(ctx.config, ctx.rules) },
-      {
-        scan: ctx.scan,
-        harnesses: mapNonEmpty(ctx.harnesses, (h) => h.adapter.name),
-        has: (need) => anyHas(ctx, need),
-        at: ctx.bundle.scanned,
-      },
-    ).flatMap((said) => ruleLog(said, ctx.label)),
+    ...rulesLog(
+      askPlugin(
+        { rules: RULES, settings: ruleSettings(ctx.config, ctx.rules) },
+        {
+          scan: ctx.scan,
+          harnesses: mapNonEmpty(ctx.harnesses, (h) => h.adapter.name),
+          has: (need) => anyHas(ctx, need),
+          at: ctx.bundle.scanned,
+        },
+      ),
+      ctx.label,
+    ),
     ...installedSkillsLine(ctx.scan()).map((line) =>
       plain(`\n  ℹ ${ctx.label(line)}`),
     ),
   ];
-}
-
-/**
- * The `delegation-trifecta` rule: a subagent that can leak data only together
- * with what it delegates to.
- */
-function checkDelegationTrifecta(ctx: BundleCheck): readonly Said[] {
-  const rule = "delegation-trifecta";
-  if (!ctx.rules.mayFire(rule)) return [];
-  const risks = ctx.scan().delegationRisks;
-  const at = ctx.bundle.scanned;
-  const found = graded(ctx.rules, rule, risks, (f) => at(f.path)).map((d) => {
-    const message = `${d.finding.name}: ${d.finding.message}`;
-    return markOf(d).entry(`${at(d.path)}: ${message}`, {
-      annotations: [markOf(d).at(message, at(d.path))],
-    });
-  });
-  return under(
-    "\nData-leak-through-delegation check (delegation-trifecta):\n",
-    found,
-  );
-}
-
-/**
- * Apply the `hand-written-hook` rule: one finding per hook line testbud did not
- * write (or wrote and someone edited). testbud never parses such a line, so it
- * cannot say what it runs; the finding names it and points at compiled hooks.
- */
-function checkHandWrittenHooks(ctx: BundleCheck): readonly Said[] {
-  const verdict = ruleVerdict(ctx.config, "hand-written-hook");
-  const heading = "Hand-written hooks";
-  if (verdict === false) return [];
-  if (!anyHas(ctx, "shellHooks"))
-    return notApplicable(ctx, heading, "shell hooks");
-  return under(
-    `\n${heading}:\n`,
-    labelled(
-      ctx,
-      verdict,
-      ctx.scan().handWrittenHooks.map(held(handWrittenHookMessage)),
-    ),
-  );
-}
-
-/** What `say` says of one fact, with the harnesses the fact holds for. */
-const held =
-  <T>(say: (fact: T) => string) =>
-  (fact: Held<T>): HeldMessage => ({
-    message: say(fact),
-    harnesses: fact.harnesses,
-  });
-
-/** One threshold's line: held, or under it. */
-const thresholdSaid = (verdict: Verdict, ok: boolean, line: string): Said =>
-  ok ? plain(`  ✓ ${line}`) : markOf(verdict).entry(line);
-
-/** How many linter rules an instruction file names, against the threshold. */
-function linterRulesSaid(
-  verdict: Verdict,
-  { enabled, documented }: CoverageTotals,
-  threshold: number | undefined,
-): readonly Said[] {
-  if (threshold === undefined) return [];
-  const pct = enabled > 0 ? Math.round((documented / enabled) * 100) : 100;
-  const line = `linterRules: ${String(pct)}% (threshold: ${String(threshold)}%)`;
-  return [thresholdSaid(verdict, pct >= threshold, line)];
 }
 
 /**
@@ -7855,42 +6755,6 @@ async function instructionSpecs(
   return loaded.filter(
     (s): s is InstructionFileSpec => s?._specType === "claude",
   );
-}
-
-/** How many scripts of package.json the specs name, against the threshold. */
-async function scriptsSaid(
-  verdict: Verdict,
-  excludes: ExcludeSet,
-  threshold: number | undefined,
-): Promise<readonly Said[]> {
-  if (threshold === undefined) return [];
-  const metric = computeScriptCoverage(
-    process.cwd(),
-    threshold,
-    [...(await instructionSpecs(excludes))],
-    excludes.globIgnore,
-  );
-  const line =
-    metric.unreadable === undefined
-      ? `scripts: ${String(metric.percent)}% (threshold: ${String(threshold)}%)`
-      : `scripts: package.json does not parse (${metric.unreadable})`;
-  return [thresholdSaid(verdict, metric.passing, line)];
-}
-
-/** The configured coverage thresholds. */
-async function checkCoverageThresholds({
-  config,
-  excludes,
-  linterRules,
-}: LintInput): Promise<readonly Said[]> {
-  const verdict = ruleVerdict(config, "coverage");
-  const wanted = ruleOptions<CoverageThresholds>(config.rules.coverage);
-  if (verdict === false || wanted === undefined) return [];
-  return [
-    plain("\nCoverage thresholds:\n"),
-    ...linterRulesSaid(verdict, linterRules(), wanted.linterRules),
-    ...(await scriptsSaid(verdict, excludes, wanted.scripts)),
-  ];
 }
 
 /** How many rules of the instruction specs are prose only. */
@@ -9912,7 +8776,7 @@ export async function evalLockEditNudge(
   // 🔴 THE SAME CONFIG `testbud lint` READS. This used to pass `basePath` alone,
   // so a repo that had switched `untested-skill` off, or pointed `include` at
   // its own test names, got a nudge asserting the opposite of what its own
-  // linter said (see `untestedRules`). A rule the author DISABLED must not come
+  // linter said (`surfacesAsked`, `optionsUnder`). A rule the author DISABLED must not come
   // back through a hook; a test the author CONFIGURED must count here too.
   //
   // The disable travels inside `options` — a kind whose rule is off arrives as
@@ -9926,8 +8790,12 @@ export async function evalLockEditNudge(
   // into a failed edit: the nudge not firing is the cheaper failure. The verbs
   // throw on the same config; what is CHECKED is identical.
   const config = loadConfig(cwd, { onInvalid });
-  const nudgeRules = ruleResolver(config.rules, config.overrides);
-  const { options } = untestedRules(config, nudgeRules);
+  const severities = ruleResolver(config.rules, config.overrides);
+  const settings = ruleSettings(config, severities);
+  const options = {
+    ...optionsUnder(testDiscoveryOptions, { rules: RULES, settings }),
+    ...surfacesAsked(RULES.filter((r) => severities.mayFire(r.id))),
+  };
   // 🔴 THE SAME LAYOUT `testbud lint` RESOLVES, for the same reason as the config
   // above. This used to pass `basePath` alone, so the detector fell back to the
   // Claude Code layout: in a Codex repo whose surfaces live at
@@ -9964,7 +8832,7 @@ export async function evalLockEditNudge(
   // The same per-path answer `lint` gives: no untested nudge for a skill whose
   // folder an `overrides` entry turned `untested-skill` off for.
   const untestedHere =
-    nudgeRules.severityAt("untested-skill", frame.repo(edited)) !== false;
+    severities.severityAt("untested-skill", frame.repo(edited)) !== false;
   const msg =
     (untestedHere
       ? await skillTestNudge(diskView(cwd), frame.repo(edited), {
@@ -10028,46 +8896,26 @@ export async function refsEditNudge(
   // Root first: the config read below is anchored on it, and reading the config
   // from the process's directory is how a disabled rule comes back to life.
   // A hook rail — see `evalLockNudgeHookCommand` for why it warns, not throws.
-  // Resolved at the edited file's own path, so an `overrides` entry that turns
-  // `unmarked-refs` off for a folder is honoured at edit time too.
-  const refsConfig = loadConfig(cwd, { onInvalid });
-  const severity = ruleResolver(
-    refsConfig.rules,
-    refsConfig.overrides,
-  ).severityAt("unmarked-refs", relative(cwd, resolve(cwd, file)));
-  if (severity === false) return NO_NUDGE;
-  const target = relative(cwd, resolve(cwd, file)) || file;
-  let markdown: string;
-  try {
-    markdown = readFileSync(resolve(cwd, file), "utf-8");
-  } catch {
-    return NO_NUDGE;
-  }
-  const issues = await collectRefIssues(markdown, dirname(resolve(cwd, file)));
-  switch (refsHookAction(issues.length, severity)) {
-    case "ok":
-      return NO_NUDGE;
-    case "block":
-      return {
-        kind: "block",
-        reason: [
-          `testbud: fix the code references in ${target}:`,
-          ...issues.map((m) => `  ✗ ${m}`),
-        ].join("\n"),
-      };
-    case "nudge":
-      return {
-        kind: "context",
-        text:
-          `testbud: ${target} has reference(s) that won't be verified unless they ` +
-          `are testbud marks:\n` +
-          issues.map((m) => `  - ${m}`).join("\n") +
-          `\nExpress references as marks (\`enforce()\` / \`file()\` / \`cmd()\` / a ` +
-          `\`testbud:symbol\` span / an inline \`<!-- testbud:enforce -->\` comment) so ` +
-          `\`testbud lint\` can check them — or add \`<!-- testbud:ignore -->\` if it ` +
-          `is prose, not a reference.`,
-      };
-  }
+  const config = loadConfig(cwd, { onInvalid });
+  const full = resolve(cwd, file);
+  const text = readTextOrUndefined(full);
+  if (text === undefined) return NO_NUDGE;
+  const target = relative(cwd, full) || file;
+  // Each rule at the edited file's own path, so an `overrides` entry that turns
+  // one off for a folder is honoured at edit time too.
+  const on = ruleResolver(config.rules, config.overrides);
+  return refsNudge(
+    target,
+    await askEdit(
+      { rules: RULES, settings: ruleSettings(config, on) },
+      {
+        facts: editedText(target, text, dirname(full)),
+        at: (path) => frameAt(cwd).repo(resolve(cwd, path)),
+        loading: () =>
+          mapNonEmpty<HarnessAdapter, string>(ADAPTERS, (a) => a.name),
+      },
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------

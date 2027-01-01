@@ -13,7 +13,7 @@ and needs no model.
 | **Default**  | `warn`                               |
 | **Surface**  | instruction-file specs (`*.spec.ts`) |
 | **Bucket**   | heuristic-behavioral                 |
-| **Detector** | `findDuplicateRules`                 |
+| **Detector** | `findSimilarRules`                   |
 
 ## What it checks
 

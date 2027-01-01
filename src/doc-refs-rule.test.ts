@@ -89,9 +89,8 @@ describe("the doc-refs rule", () => {
       out.includes("Markdown code block refs"),
       "warn must still print the section",
     );
-    assert.match(out, /broken ref\(s\)/, "warn must still name the finding");
     assert.ok(
-      /ℹ \[doc-refs\] 1 broken ref\(s\)/.test(out),
+      /ℹ \[doc-refs\] \S+:\d+: cmd\("npm run nope"\)/.test(out),
       `warn must not claim the hard marker, got:\n${out}`,
     );
     assert.equal(exitCode, 0, "warn must never change the exit code");
@@ -100,7 +99,7 @@ describe("the doc-refs rule", () => {
   it('gates at "error", with the hard marker and exit 2', () => {
     const { out, exitCode } = lintWith({ "doc-refs": "error" });
     assert.ok(
-      /✗ \[doc-refs\] 1 broken ref\(s\)/.test(out),
+      /✗ \[doc-refs\] \S+:\d+: cmd\("npm run nope"\)/.test(out),
       `error must use the hard marker, got:\n${out}`,
     );
     assert.match(

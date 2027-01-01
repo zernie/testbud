@@ -22,7 +22,7 @@ const row = (kind: string): string =>
   `node "$CLAUDE_PROJECT_DIR"/node_modules/testbud/dist/hook-entry.js claude-code ${kind} || true`;
 
 const REFS_RULE =
-  RULES.find((r) => r.detector === "collectRefIssues")?.id ?? "";
+  RULES.find((r) => r.detector === "unmarkedCodeRefs")?.id ?? "";
 const STAMP =
   "<!-- testbud:sha256:0123abcd compiled from CLAUDE.md.spec.ts -->";
 

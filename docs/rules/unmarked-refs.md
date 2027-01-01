@@ -35,7 +35,7 @@ up and wants the floor enforced locally.
 
 ## What it checks
 
-For the edited instruction file, two things (both via `collectRefIssues` in
+For the edited instruction file, two things (both via `unmarkedCodeRefs` in
 `src/core/refs.ts`):
 
 - **Unmarked linter-rule references** — a backticked **slash-scoped name with no

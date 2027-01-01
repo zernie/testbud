@@ -79,7 +79,7 @@ test("lint asks for a test of the agent, not of the documentation file", () => {
   // Only the untested-surface lines: the harness line may name any file in
   // Claude Code's own directory as its evidence, the README included.
   const out = cli("lint");
-  const asked = out.split("\n").filter((l) => l.includes(": add e.g. "));
+  const asked = out.split("\n").filter((l) => l.includes("; add e.g. "));
   assert.ok(
     asked.some((l) => l.includes(AGENT)),
     out,

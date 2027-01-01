@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { findOrphanDocs, formatOrphanReport } from "./orphans.js";
+import { findOrphanDocs } from "./orphans.js";
 import { makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 import type { PluginLayout } from "./layout.js";
 import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
@@ -334,31 +334,5 @@ describe("findOrphanDocs()", () => {
     } finally {
       cleanupTmpDir(dir);
     }
-  });
-});
-
-describe("formatOrphanReport()", () => {
-  it("reports a clean state succinctly", () => {
-    const out = formatOrphanReport({
-      include: ["docs/**/*.md"],
-      totalDocs: 3,
-      referencedDocs: ["docs/a.md", "docs/b.md", "docs/c.md"],
-      orphans: [],
-    });
-    assert.match(out, /no orphan docs/);
-  });
-
-  it("lists orphans when present", () => {
-    const out = formatOrphanReport({
-      include: ["docs/**/*.md"],
-      totalDocs: 2,
-      referencedDocs: ["docs/a.md"],
-      orphans: ["docs/b.md"],
-    });
-    assert.match(out, /1 orphan/);
-    assert.match(out, /docs\/b\.md/);
-    // Points the user at both escape hatches when something is flagged.
-    assert.match(out, /testbud-disable orphan-docs/);
-    assert.match(out, /overrides/);
   });
 });

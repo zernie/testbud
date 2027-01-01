@@ -164,3 +164,9 @@ export function instructionSpecState(
   if (REQUIRE_INSTRUCTIONS_SPEC_DISABLE_RE.test(content)) return "opted-out";
   return kind.kind === "redirect" ? "redirect" : "hand-written";
 }
+
+/** The spec a file's stamp names, wherever in the file the stamp stands. */
+export const specFileInStamp = (content: string): string | undefined =>
+  /<!--\s*testbud:sha256:[a-f0-9]+\s+compiled from (.+)-->/
+    .exec(content)?.[1]
+    .trim();

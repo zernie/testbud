@@ -21,7 +21,6 @@ import { resolve } from "node:path";
 
 import { langForFile, fileDefinesSymbol, notCheckedReason } from "./symbols.js";
 import { fencedLineFlags } from "./markdown.js";
-import type { RuleSeverity } from "./types.js";
 
 const SPAN = /`([^`\n]+)`/g;
 
@@ -155,45 +154,4 @@ export function unmarkedCodeRefs(markdown: string): Span[] {
     if (SYMBOL_MARK.test(span.text)) return false; // already a testbud:symbol mark
     return isCodeShaped(span.text);
   });
-}
-
-/**
- * The reference issues in an instruction file, as one human-readable line each:
- * a `testbud:symbol` mark whose symbol is missing, plus every unmarked
- * code-shaped span that ought to be a mark. The shared detector behind both the
- * `testbud refs` CLI and the PostToolUse refs-hook.
- */
-export async function collectRefIssues(
-  markdown: string,
-  basePath: string,
-): Promise<string[]> {
-  const out: string[] = [];
-  for (const b of await verifySymbolRefs(markdown, basePath)) {
-    out.push(`line ${String(b.line)}: ${b.reason}`);
-  }
-  for (const u of unmarkedCodeRefs(markdown)) {
-    out.push(
-      `line ${String(u.line)}: \`${u.text}\` is an unmarked linter-rule ` +
-        `reference — mark it as \`enforce("${u.text}")\` (typed spec) or ` +
-        `\`<!-- testbud:enforce ${u.text} -->\` (markdown) so lint can verify ` +
-        `it exists and is enabled, or add <!-- testbud:ignore --> if it is prose`,
-    );
-  }
-  return out;
-}
-
-/** What the refs-hook should do given the issue count and configured severity. */
-export type RefsHookAction = "ok" | "nudge" | "block";
-
-/**
- * Map detected issues + the `unmarked-refs` rule severity to a hook action:
- * no issues or `false` → ok, `"error"` → block (exit 2), anything else
- * (`"warn"`, the default) → a non-blocking nudge.
- */
-export function refsHookAction(
-  issueCount: number,
-  severity: RuleSeverity,
-): RefsHookAction {
-  if (issueCount === 0 || severity === false) return "ok";
-  return severity === "error" ? "block" : "nudge";
 }

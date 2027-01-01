@@ -15,3 +15,18 @@ export function once<T>(f: () => T): () => T {
     return box.value.v;
   };
 }
+
+/**
+ * `f`, run once for each argument. `A` is plain data, and two arguments that
+ * hold the same are one: a caller may build its argument anew for every call.
+ */
+export function oncePer<A, T>(f: (a: A) => T): (a: A) => T {
+  const seen = new Map<string, () => T>();
+  return (a) => {
+    const key = JSON.stringify(a);
+    const known = seen.get(key) ?? once(() => f(a));
+    // eslint-disable-next-line functional/immutable-data -- the cells above, private to this closure.
+    seen.set(key, known);
+    return known();
+  };
+}

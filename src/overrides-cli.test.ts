@@ -124,7 +124,7 @@ describe("require-instructions-spec under testbud:recommended", () => {
     assert.notEqual(r.code, 0, r.out);
     assert.match(
       r.out,
-      /✗ \[require-instructions-spec\] No spec file found for "pkg\/CLAUDE\.md"/,
+      /✗ \[require-instructions-spec\] pkg\/CLAUDE\.md:1: No spec file found for "pkg\/CLAUDE\.md"/,
     );
     assert.doesNotMatch(r.out, /No spec file found for "notes\/CLAUDE\.md"/);
     assert.ok(
@@ -169,8 +169,8 @@ describe("an override reproduces each removed per-rule `exclude`", () => {
       },
     );
     const r = lint(dir);
-    assert.match(r.out, /skill skills\/live\/SKILL\.md/);
-    assert.doesNotMatch(r.out, /skill skills\/legacy\/SKILL\.md/);
+    assert.match(r.out, /skills\/live\/SKILL\.md: skill ships/);
+    assert.doesNotMatch(r.out, /skills\/legacy\/SKILL\.md: skill ships/);
   });
 
   it("orphan-docs: a folder turned off is not reported; its sibling is", () => {

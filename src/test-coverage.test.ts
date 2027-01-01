@@ -26,11 +26,12 @@ import {
   coverageEvidenceCounts,
   findUntestedSurfaces,
   coverageCaveats,
-  formatUntestedReport,
   skillTestNudge,
   evalTierQuestion,
   suggestedTestPath,
+  type UntestedReport,
 } from "./test-coverage.js";
+import { coverageRemarks } from "./coverage-remarks.js";
 import { isEvalScript } from "./coverage-evidence.js";
 import { SCRIPT_EXTS } from "./adapters/claude-code/run-scripts.js";
 import { surfaceSha } from "./coverage-artifact.js";
@@ -71,6 +72,12 @@ function inMap(
     },
   );
 }
+
+/** What `lint` says beside the findings, as one text. */
+const remarksOf = (report: UntestedReport): string =>
+  coverageRemarks(report)
+    .map(({ kind, message }) => (kind === "holds" ? `✓ ${message}` : message))
+    .join("\n");
 
 /** A repo-relative path, minted the one way the CLI mints them. */
 const at = (dir: string, rel: string): RepoPath =>
@@ -532,18 +539,14 @@ test("per-surface kind toggles disable scanning", () => {
   cleanupTmpDir(dir);
 });
 
-test("formatUntestedReport: clean vs flagged, suggestedTestPath", () => {
+test("coverageRemarks: clean vs flagged, suggestedTestPath", () => {
   const dir = makePluginDir("tc-fmt");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   const flagged = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
     basePath: dir,
   });
-  const text = formatUntestedReport(flagged);
-  assert.ok(text.includes("1 surface(s) with no test"));
-  assert.ok(text.includes("skills/foo/foo.eval.mjs"));
-  // The footer points at include for an external test loop (issue #113).
-  assert.ok(text.includes("include"));
+  assert.ok(remarksOf(flagged).startsWith("Two gaps"));
   assert.equal(
     suggestedTestPath(flagged.untested[0]),
     "skills/foo/foo.eval.mjs",
@@ -554,7 +557,7 @@ test("formatUntestedReport: clean vs flagged, suggestedTestPath", () => {
     layout: claudeCodeLayout,
     basePath: dir,
   });
-  assert.ok(formatUntestedReport(clean).startsWith("✓"));
+  assert.ok(remarksOf(clean).startsWith("✓"));
   cleanupTmpDir(dir);
 });
 
@@ -712,7 +715,7 @@ test("a clean UNION still says when nothing has measured firing", () => {
   const dir = makePluginDir("cov-clean-noeval");
   write(dir, "skills/a/SKILL.md", skill("a"));
   write(dir, "skills/a/a.harness.mjs", "// deterministic only\n");
-  const harnessOnly = formatUntestedReport(
+  const harnessOnly = remarksOf(
     findUntestedSurfaces(diskView(dir), {
       layout: claudeCodeLayout,
       basePath: dir,
@@ -724,7 +727,7 @@ test("a clean UNION still says when nothing has measured firing", () => {
 
   // Add the eval and the caveat disappears — a plain ✓, nothing left unasked.
   write(dir, "skills/a/a.eval.mjs", "// real model\n");
-  const both = formatUntestedReport(
+  const both = remarksOf(
     findUntestedSurfaces(diskView(dir), {
       layout: claudeCodeLayout,
       basePath: dir,
@@ -735,20 +738,18 @@ test("a clean UNION still says when nothing has measured firing", () => {
   cleanupTmpDir(dir);
 });
 
-test("formatUntestedReport names the two gaps SEPARATELY (no test/eval slash)", () => {
+test("coverageRemarks names the two gaps SEPARATELY (no test/eval slash)", () => {
   const dir = makePluginDir("cov-tier-fmt");
   write(dir, "skills/a/SKILL.md", skill("a"));
   write(dir, "skills/a/a.harness.mjs", "// deterministic only\n");
   write(dir, "skills/b/SKILL.md", skill("b"));
-  const text = formatUntestedReport(
+  const text = remarksOf(
     findUntestedSurfaces(diskView(dir), {
       layout: claudeCodeLayout,
       basePath: dir,
     }),
   );
-  // Only `b` is in the union list…
-  assert.ok(text.includes("1 surface(s) with no test"));
-  // …but the breakdown says 1 needs a harness and 2 need firing measured, with
+  // Only `b` is in the union list, but the breakdown says 1 needs a harness and 2 need firing measured, with
   // the cost of each named. One number could not have said that.
   assert.ok(
     text.includes(
@@ -882,7 +883,7 @@ test("provenance is reported, and says placement is not proof of a run", () => {
   const dir = makePluginDir("cov-provenance");
   write(dir, "skills/covered/SKILL.md", skill("covered"));
   write(dir, "skills/covered/covered.eval.mjs", "assert.ok(true);\n");
-  const report = formatUntestedReport(
+  const report = remarksOf(
     findUntestedSurfaces(diskView(dir), {
       layout: claudeCodeLayout,
       basePath: dir,
@@ -1303,7 +1304,7 @@ test("a test still carrying `testbud:covers` is named, with what changed", () =>
   assert.deepEqual(report.legacyCoversFiles, [
     ".claude/skills/foo/foo.harness.mjs",
   ]);
-  const text = formatUntestedReport(report);
+  const text = remarksOf(report);
   assert.match(text, /retired/);
   // Printed even though this repo is at ZERO untested — a repo can lose the tier
   // and still be clean, and would then never hear about it.
@@ -1320,7 +1321,7 @@ test("…and a repo that never used the marker hears nothing about it", () => {
     basePath: dir,
   });
   assert.deepEqual(report.legacyCoversFiles, []);
-  assert.doesNotMatch(formatUntestedReport(report), /retired/);
+  assert.doesNotMatch(remarksOf(report), /retired/);
   cleanupTmpDir(dir);
 });
 
@@ -1429,7 +1430,7 @@ test("execution OUTRANKS colocation, and the report words them differently", () 
     colocated: 1,
     configured: 0,
   });
-  const text = formatUntestedReport(r);
+  const text = remarksOf(r);
   // "measured by a run" and "there is a file with a matching name" are two
   // different facts. A reader who cannot tell them apart has the old number.
   assert.match(text, /1 MEASURED BY A RUN/);
@@ -1459,7 +1460,7 @@ test("a run against OLDER text grants nothing, and says so out loud", () => {
   );
   // Silently counting it is the PIPELINE-STATUS disease — a tick against a
   // document somebody rewrote afterwards.
-  assert.match(formatUntestedReport(r), /BEFORE their current/);
+  assert.match(remarksOf(r), /BEFORE their current/);
   cleanupTmpDir(dir);
 });
 
@@ -1509,7 +1510,7 @@ test("a record whose HARNESS was deleted grants nothing — and that is the perm
   // Not "measured, but not this version" either: the surface was never edited,
   // so calling it stale would name the wrong file.
   assert.deepEqual(after.staleRuns ?? [], []);
-  assert.doesNotMatch(formatUntestedReport(after), /MEASURED BY A RUN/);
+  assert.doesNotMatch(remarksOf(after), /MEASURED BY A RUN/);
   cleanupTmpDir(dir);
 });
 
@@ -1593,7 +1594,7 @@ test("a stale run is reported even when the repo is at ZERO untested", () => {
     basePath: dir,
   });
   assert.equal(r.untested.length, 0);
-  assert.match(formatUntestedReport(r), /BEFORE their current/);
+  assert.match(remarksOf(r), /BEFORE their current/);
   cleanupTmpDir(dir);
 });
 
@@ -1651,7 +1652,7 @@ test("an executed HARNESS does not silence `firing was never measured`", () => {
   });
   assert.equal(r.harness.untested.length, 0);
   assert.equal(r.evals.untested.length, 1);
-  assert.match(formatUntestedReport(r), /no `\*\.eval\.mjs`|never measured/);
+  assert.match(remarksOf(r), /no `\*\.eval\.mjs`|never measured/);
   cleanupTmpDir(dir);
 });
 
@@ -1675,7 +1676,7 @@ test("NO artifact ⇒ byte-for-byte the old behaviour, including the report text
     colocated: 1,
     configured: 0,
   });
-  const text = formatUntestedReport(r);
+  const text = remarksOf(r);
   assert.doesNotMatch(text, /MEASURED BY A RUN/);
   assert.doesNotMatch(text, /BEFORE their current/);
   cleanupTmpDir(dir);
@@ -1920,12 +1921,12 @@ test("coverageCaveats collects the qualifiers, and is empty when there are none"
   // Everything the lint renderer shows about caveats comes from here.
   for (const line of withMarker)
     assert.ok(
-      formatUntestedReport(
+      remarksOf(
         findUntestedSurfaces(diskView(dirty), {
           layout: claudeCodeLayout,
           basePath: dirty,
         }),
-      ).includes(line),
+      ).includes(line.trim()),
     );
   cleanupTmpDir(dirty);
 
@@ -1966,7 +1967,7 @@ test("a `<surface>.test.*` beside an UNTESTED surface is named, with the reason"
       surface: ".claude/skills/foo/SKILL.md",
     },
   ]);
-  const text = formatUntestedReport(report);
+  const text = remarksOf(report);
   assert.match(text, /foo\.test\.mjs/);
   assert.match(text, /vitest\/jest/);
   cleanupTmpDir(dir);
@@ -2017,7 +2018,7 @@ test("…and nothing at all in a repo with no such file", () => {
   });
   assert.equal(report.untested.length, 1);
   assert.deepEqual(report.retiredTestNames, []);
-  assert.doesNotMatch(formatUntestedReport(report), /vitest\/jest/);
+  assert.doesNotMatch(remarksOf(report), /vitest\/jest/);
   cleanupTmpDir(dir);
 });
 

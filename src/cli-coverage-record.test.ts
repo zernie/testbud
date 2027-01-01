@@ -267,7 +267,7 @@ test("a DELETED harness stops granting coverage — the case no re-run can withd
     /MEASURED BY A RUN/,
     "nothing in this tree executes the hook any more",
   );
-  assert.match(after, /no test or eval/);
+  assert.match(after, /without a test or eval/);
 });
 
 test("…and putting the harness back restores the credit, without re-running it", () => {
@@ -648,7 +648,7 @@ test("under bundles: all, a run over a NESTED bundle's hook is recorded and cred
   // Precondition: before any run, lint names the nested hook, in the repo frame.
   assert.match(
     testbudLint(),
-    /hook plugins\/p\/\.testbud\/hooks\/n\.hook\.mjs: add e\.g\./,
+    /plugins\/p\/\.testbud\/hooks\/n\.hook\.mjs: hook ships without a test or eval; add e\.g\./,
   );
 
   write(
@@ -659,7 +659,7 @@ test("under bundles: all, a run over a NESTED bundle's hook is recorded and cred
   assert.deepEqual(recorded(), ["plugins/p/.testbud/hooks/n.hook.mjs"]);
   assert.doesNotMatch(
     testbudLint(),
-    /hook plugins\/p\/\.testbud\/hooks\/n\.hook\.mjs: add e\.g\./,
+    /plugins\/p\/\.testbud\/hooks\/n\.hook\.mjs: hook ships without a test or eval; add e\.g\./,
     "the record must be READ back for the nested bundle too",
   );
 });

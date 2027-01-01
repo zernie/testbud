@@ -5,7 +5,7 @@
  *
  * `core/test-file-ext.test.ts` already proves the decision itself (config beats
  * detection, nonsense is ignored). What was missing is the wiring, and that is
- * where it broke: `TestCoverageConfig` carried no `testExtension` key and
+ * where it broke: the config type carried no `testExtension` key and
  * `checkUntestedSurfaces` forwarded only `include`/`exclude`, so the option
  * documented as coming from `.testbudrc.json` was read by nothing and every
  * TypeScript-shaped repo got `.ts` suggestions whatever its author configured.
@@ -49,7 +49,9 @@ function lint(): string {
 
 /** The suggested test path out of the untested-surfaces finding. */
 function suggestion(out: string): string {
-  const line = out.split("\n").find((l) => l.includes("SKILL.md: add e.g. "));
+  const line = out
+    .split("\n")
+    .find((l) => /SKILL\.md: skill .* add e\.g\. /.test(l));
   assert.ok(line, `no untested-skill suggestion in:\n${out}`);
   return line.slice(line.indexOf("add e.g. ") + "add e.g. ".length).trim();
 }

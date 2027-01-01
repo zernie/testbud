@@ -28,6 +28,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { identity, sortBy } from "remeda";
 
+import type { RuleSpec } from "./core/rule.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
 import { RULE_SET } from "./rules/index.js";
@@ -35,9 +36,10 @@ import { makePluginDir } from "./testing/plugin-dir.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
-/** The rules that are modules: `lint` prints all of them in one loop. */
-const MODULE_IDS = RULE_SET.rules.flatMap((r) =>
-  "findings" in r ? [`[${r.id}]`] : [],
+/** The rules that annotate a finding at its file. */
+const MODULES: readonly RuleSpec[] = RULE_SET.rules;
+const MODULE_IDS = MODULES.flatMap((r) =>
+  r.printed?.annotated === undefined ? [`[${r.id}]`] : [],
 );
 const isFromModule = (msg: string): boolean =>
   MODULE_IDS.some((tag) => msg.includes(tag));

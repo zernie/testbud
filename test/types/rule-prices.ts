@@ -65,8 +65,8 @@ export const kindless = defineRule({
 export const chargesByHand = defineRule({
   ...base,
   weights: { broken: { price: "fence" } },
-  // @ts-expect-error -- the table alone prices a finding.
   findings: () => [
+    // @ts-expect-error -- the table alone prices a finding.
     { ...at, weighedAs: "broken" as const, price: "fence" as const },
   ],
 });
@@ -147,3 +147,6 @@ export const readsTooMuch = defineRule({
   // @ts-expect-error -- one plugin's scan does not hold the repository.
   findings: (scan) => scan.specs(),
 });
+
+// @ts-expect-error -- a rule that did not go through `defineRule` is not shipped.
+export const undeclared: ShippedRule = { ...silent, weights: "free" };

@@ -12,6 +12,7 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
+import { hookByHandMessage, type HookByHand } from "./core/hook-by-hand.js";
 import { groupBy, pick, pickBy, unique, uniqueBy } from "remeda";
 
 import type { NotLoadedSurface } from "./core/read-surface.js";
@@ -238,8 +239,6 @@ import {
   detectOwnTestSignal,
   remapFindingPaths,
   collectVocabularyNotes,
-  handWrittenHookMessage,
-  type HandWrittenHook,
   type StaleHook,
 } from "./scan-core.js";
 import {
@@ -280,7 +279,7 @@ import type {
 } from "./scan-report.js";
 
 // Re-export the pure detectors (and their public types: SurfaceClassifier,
-// SkillScanContext, handWrittenHookMessage, ...) that
+// SkillScanContext, hookByHandMessage, ...) that
 // moved to the node-free `./scan-core.js`, so every existing consumer of
 // `./scan.js` is unchanged — one detector, no drift.
 export * from "./scan-core.js";
@@ -593,7 +592,7 @@ export interface HarnessScan {
    * `hook-script-exists` finding: a static reader cannot tell what a
    * hand-written line runs or whether it swallows its own failure.
    */
-  readonly handWrittenHooks: readonly HandWrittenHook[];
+  readonly handWrittenHooks: readonly HookByHand[];
   /**
    * Compiled lines that are no longer the line `compile` writes (edited, or
    * compiled by another version). `hook-script-exists` reports them.
@@ -2201,12 +2200,10 @@ function onDemandHead(
 }
 
 /** Every hand-written hook, by name: none of them can be checked statically. */
-function handWrittenLines(
-  hooks: readonly HandWrittenHook[],
-): readonly string[] {
+function handWrittenLines(hooks: readonly HookByHand[]): readonly string[] {
   return hooks.length === 0
     ? []
-    : [...hooks.map((h) => `ℹ ${handWrittenHookMessage(h)}`), ""];
+    : [...hooks.map((h) => `ℹ ${hookByHandMessage(h)}`), ""];
 }
 
 /**

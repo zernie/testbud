@@ -18,6 +18,7 @@ import noHarnessNames from "./eslint-rules/no-harness-names.mjs";
 import harnessScope from "./eslint-rules/harness-scope.mjs";
 import noGroupNames from "./eslint-rules/no-group-names.mjs";
 import noRuleIds from "./eslint-rules/no-rule-ids.mjs";
+import ruleOwnFile from "./eslint-rules/rule-own-file.mjs";
 import noKitNames from "./eslint-rules/no-kit-names.mjs";
 import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
@@ -253,6 +254,7 @@ const local = {
     "no-harness-names": noHarnessNames,
     "harness-scope": harnessScope,
     "no-rule-ids": noRuleIds,
+    "rule-own-file": ruleOwnFile,
     "no-group-names": noGroupNames,
     "no-kit-names": noKitNames,
     "no-linter-names": noLinterNames,
@@ -472,7 +474,7 @@ const harnessScopeFences = [
 /**
  * THE RULE LAYER (`src/rules/`): a rule is a module `src/rules/<id>.ts`
  * implementing core's `RuleSpec`; `index.ts` + `groups.ts` assemble the set,
- * which only the composition roots import and hand to core. Three fences hold
+ * which only the composition roots import and hand to core. Four fences hold
  * it, each with planted violations in `eslint-rules/fences.corpus.test.ts` and
  * `packages/eslint-config/index.test.ts`:
  *
@@ -483,6 +485,8 @@ const harnessScopeFences = [
  *   I3     `boundaries`          core/app ✗→ rule, rule → core only, only the
  *                                root → the ruleset (`layers()`'s rules slot)
  *   I4     `local/no-group-names` generic code never names a rule group
+ *   I11    `local/rule-own-file`  a rule is defined in its own module only, and
+ *                                the set lists imported names
  *
  * Today's sites are grandfathered in eslint-suppressions.json; zero is #390.
  */
@@ -586,6 +590,20 @@ const ruleIdFences = [
     rules: { "local/no-rule-ids": ["error", ruleIdOptions(own, true)] },
   })),
 ];
+
+/** Where a rule is defined; each block gives its files their `role`. */
+const ruleHomeFences = [
+  { role: "elsewhere", files: ["src/**/*.ts"] },
+  { role: "module", files: [`${RULES_DIR}/*.ts`] },
+  { role: "set", files: [`${RULES_DIR}/index.ts`] },
+  { role: "elsewhere", files: [`${RULES_DIR}/{groups,prices}.ts`] },
+].map(({ role, files }) => ({
+  files,
+  // Core declares `defineRule`; tests define fixture rules.
+  ignores: [TEST_FILES, "src/core/rule.ts"],
+  plugins: { local },
+  rules: { "local/rule-own-file": ["error", { role }] },
+}));
 
 /** No generic file names a rule group; the rule layer and tests may. */
 /**
@@ -1449,6 +1467,8 @@ export default [
         "error",
         ...Object.keys(SIZE_LIMITS),
         "sonarjs/*",
+        // A comment must not define a rule outside its module.
+        "local/rule-own-file",
       ],
       "@eslint-community/eslint-comments/no-unlimited-disable": "error",
     },
@@ -1524,6 +1544,7 @@ export default [
   ...harnessFences,
   ...harnessScopeFences,
   ...ruleIdFences,
+  ...ruleHomeFences,
   groupNameFence,
   kitNameFence,
   linterNameFence,

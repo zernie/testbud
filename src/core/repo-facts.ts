@@ -2,6 +2,7 @@
  * What a rule that is not about one plugin reads: the repository as a whole, or
  * the file an agent has just edited. Part of the rule port (`./rule.ts`).
  */
+import type { Remark } from "./finding.js";
 import type { Held } from "./held.js";
 import type { NonEmpty } from "./harness-evidence.js";
 
@@ -18,7 +19,7 @@ export interface RepoFacts {
   readonly loadedAfterLaunch: () => readonly LoadedAfterLaunch[];
   /** Every spec of an instruction file, skill or subagent. */
   readonly specs: () => readonly SpecFile[];
-  /** The instruction files and skills the run checks. */
+  /** The instruction files and skills the run checks, but those the asking rule is off for. */
   readonly instructionFiles: () => readonly InstructionText[];
   /** The documents of the folders the config names; `off` when it names none. */
   readonly docs: () =>
@@ -30,24 +31,15 @@ export interface RepoFacts {
         readonly total: number;
         readonly include: readonly string[];
       };
-  /** Every testbud builder call quoted in a fenced block that does not resolve. */
-  readonly quotedCalls: () => readonly (Place & {
-    readonly call: string;
-    readonly value: string;
-    readonly why: string;
-  })[];
+  /** The testbud builder calls quoted in fenced blocks, and those that do not resolve. */
+  readonly quotedCalls: () => QuotedCalls;
   /** The config files that declare MCP servers and do not parse. */
   readonly unparsedMcpConfigs: () => readonly string[];
   /** Every skill, subagent, hook and output style with no test or eval. */
-  readonly untested: (o: TestDiscovery) => readonly Held<{
-    readonly path: string;
-    readonly surface: "skill" | "agent" | "hook" | "output-style";
-    /** The test file to add. */
-    readonly suggestedTest: string;
-  }>[];
+  readonly untested: (o: TestDiscovery) => UntestedSurfaces;
   /** What is loaded at session start, against the limits and the baseline as read. */
   readonly alwaysLoaded: (o: LoadLimits) => readonly {
-    readonly is: "over" | "fine" | "remind";
+    readonly is: "over" | "fine" | "note" | "remind";
     readonly text: string;
     readonly harnesses?: NonEmpty<string>;
   }[];
@@ -62,15 +54,46 @@ export interface RepoFacts {
   >;
 }
 
-/** A file, and the line when it is known. */
-interface Place {
-  readonly path: string;
-  readonly line?: number;
+/** The surfaces with no test, and what is said of the count beside them. */
+export interface UntestedSurfaces {
+  readonly untested: readonly Held<{
+    readonly path: string;
+    readonly surface: "skill" | "agent" | "hook" | "output-style";
+    /** The test file to add. */
+    readonly suggestedTest: string;
+  }>[];
+  readonly notes: readonly Remark[];
+}
+
+/** What reading the testbud calls in fenced blocks gave, and what was left out. */
+export interface QuotedCalls {
+  readonly filesScanned: number;
+  /** Files and blocks their author marked to be left alone. */
+  readonly filesIgnored: number;
+  readonly blocksIgnored: number;
+  /** Calls with a placeholder for a value. */
+  readonly placeholders: number;
+  /** Calls nothing here can check: no linter installed, no package.json. */
+  readonly unverified: number;
+  readonly refs: readonly unknown[];
+  /** The calls that do not resolve. */
+  readonly errors: readonly {
+    readonly file: string;
+    readonly line: number;
+    readonly kind: string;
+    readonly value: string;
+    readonly message: string;
+  }[];
 }
 
 /** Where the tests of a surface are looked for, as the config says it. */
 export interface TestDiscovery {
+  /** Globs of test files that count as coverage. */
   readonly include?: readonly string[];
+  /**
+   * Which extension the suggested test path takes, where it should not be the
+   * one the repository is found to use (`core/test-file-ext.ts`).
+   */
   readonly testExtension?: string;
 }
 
@@ -94,11 +117,16 @@ export interface LoadedAfterLaunch {
   } | null;
 }
 
+/** The compression distance under which two rules of one spec likely say the same. */
+export const NEAR_DUPLICATE = 0.3;
+
 /** One spec. What needs it loaded or compiled is asked for, file by file. */
 export interface SpecFile {
   readonly path: string;
   /** The file it compiles to, whether or not that file exists. */
   readonly target: string;
+  /** Whether the run is about the file it compiles to: a run can name the files it is for. */
+  readonly asked: boolean;
   readonly source: () => string;
   /** What compiling it again says, or null where nothing was ever compiled from it. */
   readonly compiled: () => Promise<{
@@ -106,7 +134,7 @@ export interface SpecFile {
     readonly dead: readonly string[];
     readonly overBudget: readonly string[];
   } | null>;
-  /** Each pair of its rules that say nearly the same, nearest first. */
+  /** Each pair of its rules nearer than {@link NEAR_DUPLICATE}, nearest first. */
   readonly similarRules: () => Promise<
     readonly {
       readonly a: string;
@@ -119,15 +147,23 @@ export interface SpecFile {
 /** An instruction file or a skill, its text, and what its marks point at. */
 export interface InstructionText {
   readonly path: string;
-  readonly surface: "instruction" | "skill";
+  /** `other`: a subagent, or a file only the command line names. */
+  readonly surface: "instruction" | "skill" | "other";
   readonly text: string;
-  /** Whether a spec stands behind it; `owed`: none does, and one should. */
+  /** The spec its text comes from, beside it or named by its stamp; none: it is written by hand. */
+  readonly compiledFrom?: string;
+  /**
+   * Whether a spec stands behind it. `owed`: none does, and one should; `gone`:
+   * its stamp names one that is not there.
+   */
   readonly spec:
-    | { readonly kind: "present" | "not-owed" }
-    | { readonly kind: "owed"; readonly why: string }
+    | { readonly kind: "present" | "not-owed" | "owed" }
     | { readonly kind: "gone"; readonly spec: string };
   /** Each testbud mark that names a linter rule, a file or a command. */
-  readonly marks: () => readonly CheckedMark[];
+  readonly marks: () => readonly (CheckedMark & {
+    /** What it names; null where the mark itself does not parse. */
+    readonly to: "rule" | "file" | "command" | null;
+  })[];
   /** Each `path.ext#symbol` mark. */
   readonly symbols: () => Promise<readonly CheckedMark[]>;
   /** Each mark that names a tool of an MCP server. */

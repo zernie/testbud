@@ -168,8 +168,8 @@ const n = (x: number): string => x.toLocaleString("en-US");
 
 /** One over-limit file, as a finding line: the file, its size, the cut, the loss. */
 export function formatOnDemandOver(
-  f: OnDemandFile,
-  check: Extract<OnDemandCheck, { kind: "checked" }>,
+  f: Pick<OnDemandFile, "path" | "size">,
+  check: Pick<OnDemandFileLimit, "unit" | "limit">,
 ): string {
   return `${f.path} is ${n(f.size)} ${check.unit}, over the per-file cut of ${n(check.limit)}: the model gets only the start`;
 }

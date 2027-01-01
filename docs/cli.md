@@ -1048,9 +1048,7 @@ npx testbud lint --update-baseline
 ```
 
 The total is counted from the finding lines the run printed: every `✗` line is
-an error, every `⚠` line a warning, and nothing else carries those marks. A line
-that stands for several findings says so (`⚠ 3 surface(s) with no test`) and
-adds that number. A `?` line is a reference the run could not check: it is
+an error, every `⚠` line a warning, and nothing else carries those marks. A `?` line is a reference the run could not check: it is
 neither a pass nor a finding, and the total shows it apart (`2 not checked`).
 A `✗` line that is not a finding is **fatal**: a compiled file edited by hand
 ([integrity](spec-format.md#hash-verification)) or a path argument that does not exist. Fatal
@@ -1064,8 +1062,8 @@ testbud hash.
 **The JSON shape.** `--json` (and `--json-out=<file>`) carries the same records
 the log prints. Every finding names the rule that produced it, so a consumer
 filters `findings` by `rule` rather than reading a field per check; `harnesses`
-names the harnesses it holds for; `count` is how many findings the line stands
-for. `notes` are the lines `--summary` adds
+names the harnesses it holds for; `count` is always 1, kept for consumers that
+add it up. `notes` are the lines `--summary` adds
 (a baseline to record or migrate).
 
 ```json
@@ -1076,23 +1074,23 @@ for. `notes` are the lines `--summary` adds
     {
       "rule": "mark-refs",
       "kind": "error",
-      "message": "[mark-refs] line 3: eslint/no-consol does not exist — did you mean eslint/no-console?",
+      "message": "[mark-refs] CLAUDE.md:3: eslint/no-consol does not exist — did you mean eslint/no-console?",
       "harnesses": ["claude-code"],
       "count": 1
     },
     {
       "rule": "untested-skill",
       "kind": "warning",
-      "message": "[untested-skill] 2 surface(s) with no test or eval",
+      "message": "[untested-skill] skills/release/SKILL.md: skill ships without a test or eval; add e.g. skills/release/release.eval.mjs",
       "harnesses": ["claude-code", "codex"],
-      "count": 2
+      "count": 1
     }
   ],
   "fatal": [],
   "totals": {
-    "findings": 3,
+    "findings": 2,
     "errors": 1,
-    "warnings": 2,
+    "warnings": 1,
     "unchecked": 0,
     "fatal": 0
   },

@@ -14,8 +14,6 @@ import {
   symbolRefs,
   verifySymbolRefs,
   unmarkedCodeRefs,
-  collectRefIssues,
-  refsHookAction,
 } from "./refs.js";
 
 test("inlineSpans skips fenced code blocks (R1)", () => {
@@ -138,43 +136,4 @@ test("testbud:ignore-file opts the whole file out", () => {
   const md =
     "<!-- testbud:ignore-file -->\nEnforce `eslint/no-console` freely.\n";
   assert.equal(unmarkedCodeRefs(md).length, 0);
-});
-
-test("collectRefIssues lists unmarked rule refs with enforce() guidance", async () => {
-  const issues = await collectRefIssues(
-    "Enforce `eslint/no-console` here.\n",
-    ".",
-  );
-  assert.equal(issues.length, 1);
-  assert.match(
-    issues[0] ?? "",
-    /`eslint\/no-console` is an unmarked linter-rule/,
-  );
-  assert.match(issues[0] ?? "", /enforce\("eslint\/no-console"\)/);
-});
-
-test("collectRefIssues is empty for identifiers, paths, prose, and ignored spans", async () => {
-  assert.deepEqual(
-    await collectRefIssues("Call `runHook` before commit.\n", "."),
-    [],
-  );
-  assert.deepEqual(
-    await collectRefIssues("See `src/config.ts` and `docs/x.md`.\n", "."),
-    [],
-  );
-  assert.deepEqual(
-    await collectRefIssues(
-      "Use `eslint/no-console`. <!-- testbud:ignore -->\n",
-      ".",
-    ),
-    [],
-  );
-});
-
-test("refsHookAction maps issue-count + severity to ok/nudge/block", () => {
-  assert.equal(refsHookAction(0, "warn"), "ok"); // nothing to say
-  assert.equal(refsHookAction(0, "error"), "ok");
-  assert.equal(refsHookAction(3, false), "ok"); // rule off
-  assert.equal(refsHookAction(3, "warn"), "nudge"); // default
-  assert.equal(refsHookAction(1, "error"), "block"); // opt-in
 });

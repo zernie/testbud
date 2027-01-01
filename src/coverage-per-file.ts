@@ -87,6 +87,6 @@ export function copiesNote(
   return copied === 0
     ? []
     : [
-        `ℹ ${String(copied)} of these exist in several copies. If a tool writes them, put the test beside the source it copies from: the next sync can delete one put beside a copy.`,
+        `${String(copied)} of these exist in several copies. If a tool writes them, put the test beside the source it copies from: the next sync can delete one put beside a copy.`,
       ];
 }

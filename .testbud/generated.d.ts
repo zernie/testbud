@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 377 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, n, sonarjs, todo-plz). */
+  /** 378 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, n, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -103,6 +103,7 @@ declare module "testbud/generated" {
     | "local/no-rule-ids"
     | "local/no-skill-format"
     | "local/one-git-door"
+    | "local/rule-own-file"
     | "max-depth"
     | "max-lines"
     | "max-lines-per-function"
@@ -521,6 +522,7 @@ declare module "testbud/spec" {
       | "local/no-rule-ids"
       | "local/no-skill-format"
       | "local/one-git-door"
+      | "local/rule-own-file"
       | "max-depth"
       | "max-lines"
       | "max-lines-per-function"

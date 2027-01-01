@@ -5,6 +5,7 @@
 import { omit } from "remeda";
 import { describe, expect, it, vi } from "vitest";
 
+import { repoFacts, unasked } from "../testing/repo-facts.test-support.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
 import {
   finding,
@@ -16,7 +17,6 @@ import {
 } from "../testing/rule-set.test-support.js";
 import { RuleFailedError } from "./apply-rules.js";
 import { testDiscoveryOptions } from "./config-schema.js";
-import type { RepoFacts } from "./repo-facts.js";
 import { defineRule, type RuleSpec } from "./rule.js";
 import {
   askEdit,
@@ -31,32 +31,17 @@ const plugin: PluginRead = {
   has: () => true,
   at: repoPath,
 };
-const unread = (): never => {
-  throw new Error("nobody asked for that");
-};
-const facts: RepoFacts = {
-  loadedAfterLaunch: unread,
-  specs: unread,
-  instructionFiles: unread,
-  docs: () => ({ kind: "off" }),
-  quotedCalls: unread,
-  unparsedMcpConfigs: unread,
-  untested: unread,
-  alwaysLoaded: unread,
-  linterRules: unread,
-  scripts: unread,
-};
+const facts = repoFacts({ docs: () => ({ kind: "off" }) });
 const repository = { facts, at: repoPath, loading: () => ["one"] as const };
 const edited = {
   ...repository,
   facts: {
     path: "a.md",
     text: "words",
-    symbols: unread,
+    symbols: unasked,
     unmarked: () => [{ line: 1, text: "x" }],
   },
 };
-const row = defineRule({ ...POLICY, id: "row" });
 const perPlugin = pluginRule({ findings: () => [finding("p.md")] });
 const once = onceRule({
   id: "once",
@@ -68,11 +53,11 @@ const onEdit = defineRule({
   runs: "on-edit",
   findings: ({ path }) => [finding(path)],
 });
-const ALL: readonly RuleSpec[] = [row, perPlugin, once, onEdit];
+const ALL: readonly RuleSpec[] = [perPlugin, once, onEdit];
 const on = { rules: ALL, settings: settings("warn") };
 
 describe("each moment asks its own rules", () => {
-  it("per plugin, once and on an edit, a row by nobody", async () => {
+  it("per plugin, once and on an edit", async () => {
     const ran = [
       askPlugin(on, plugin),
       await askRepository(on, repository),
@@ -101,9 +86,45 @@ describe("each moment asks its own rules", () => {
   });
 });
 
+describe("a rule that is off for one file", () => {
+  const off = settings("warn", { "off.md": false });
+  const text = (path: string) => ({
+    path,
+    surface: "instruction" as const,
+    text: "",
+    compiledFrom: undefined,
+    spec: { kind: "not-owed" as const },
+    marks: () => [],
+    symbols: () => Promise.resolve([]),
+    mcpTools: () => [],
+  });
+
+  it("does not see it among the instruction files", async () => {
+    const rules = [
+      onceRule({
+        findings: ({ instructionFiles }) =>
+          instructionFiles().map(({ path }) => finding(path)),
+      }),
+    ];
+    const instructionFiles = () => [text("off.md"), text("on.md")];
+    const ran = await askRepository(
+      { rules, settings: off },
+      { ...repository, facts: { ...facts, instructionFiles } },
+    );
+    expect(ran[0]?.said).toMatchObject([{ found: { path: "on.md" } }]);
+  });
+
+  it("is not asked when that file is edited", async () => {
+    const facts = { ...edited.facts, path: "off.md" };
+    expect(
+      await askEdit({ rules: [onEdit], settings: off }, { ...edited, facts }),
+    ).toEqual([]);
+  });
+});
+
 describe("a rule that cannot be broken here", () => {
   it("says so, and is not asked", () => {
-    const needy = pluginRule({ needs: "subagents", findings: unread });
+    const needy = pluginRule({ needs: "subagents", findings: unasked });
     const ran = askPlugin(
       { ...on, rules: [needy] },
       { ...plugin, has: () => false },
@@ -121,8 +142,8 @@ describe("a rule that throws", () => {
   // Guards: a rule that could not look reading as a repository that is clean.
   it("ends the run under its own name, whenever it runs", async () => {
     const broken = [
-      pluginRule({ findings: unread }),
-      onceRule({ findings: unread }),
+      pluginRule({ findings: unasked }),
+      onceRule({ findings: unasked }),
     ];
     const run = { rules: broken, settings: on.settings };
     expect(() => askPlugin(run, plugin)).toThrow(RuleFailedError);

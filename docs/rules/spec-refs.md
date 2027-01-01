@@ -1,7 +1,7 @@
 # `spec-refs`
 
-A compiled instruction file whose `.spec.ts` references a file, script or symbol
-that no longer exists.
+A compiled instruction file whose `.spec.ts` is gone, or references a file,
+script or symbol that no longer exists.
 
 ```json
 { "rules": { "spec-refs": "error" } }
@@ -20,6 +20,10 @@ For every `<file>.spec.ts` whose compiled `<file>` exists, the spec's references
 are re-derived and validated exactly as `compile` validates them: `file()` paths
 against the filesystem, `cmd()` against `package.json` scripts, `enforce()`
 against the real linter catalogs.
+
+A compiled file also names the spec it came from. Where that spec no longer
+exists, nothing can rebuild the file or check its references, so that is a
+finding too.
 
 ## Why the integrity hash is not enough
 

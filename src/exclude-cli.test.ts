@@ -245,7 +245,7 @@ describe("exclude e2e — control: `exclude: []` makes every row FIRE", () => {
     assert.notEqual(r.code, 0);
     assert.match(
       r.out,
-      /\[require-instructions-spec\] No spec file found for ".*vendored\/CLAUDE\.md"/,
+      /\[require-instructions-spec\] \S+ No spec file found for ".*vendored\/CLAUDE\.md"/,
       "row 2",
     );
     assert.match(
@@ -256,7 +256,7 @@ describe("exclude e2e — control: `exclude: []` makes every row FIRE", () => {
     assert.match(r.out, /skills\/demo\/SKILL\.md/, "row 7");
     assert.match(
       r.out,
-      /vendored\/docs\/refs\.md:\d+ file\("does-not-exist\.md"\)/,
+      /vendored\/docs\/refs\.md:\d+: file\("does-not-exist\.md"\)/,
       "row 4",
     );
     assert.match(r.out, /vendored\/docs\/lonely\.md/, "row 5");
@@ -289,9 +289,12 @@ describe("exclude e2e — control: `exclude: []` makes every row FIRE", () => {
  * The barrel is `cli-main.ts`, not `cli.ts`: `cli.ts` was reduced to a dispatcher
  * shim in #216 so a compiled hook stops loading the verbs to decide allow/deny.
  * Reading the shim here would scan a 90-line file with no walks in it and pass
- * vacuously — the exact failure mode this gate exists to prevent.
+ * vacuously — the exact failure mode this gate exists to prevent. The facts of
+ * the rules asked once are read in the two modules beside it.
  */
-const CLI_SRC = readFileSync(join(import.meta.dirname, "cli-main.ts"), "utf-8");
+const CLI_SRC = ["cli-main.ts", "markdown-facts.ts", "repo-facts.ts"]
+  .map((file) => readFileSync(join(import.meta.dirname, file), "utf-8"))
+  .join("\n");
 
 function argsOfCalls(name: string): string[] {
   const out: string[] = [];
@@ -321,7 +324,7 @@ describe("exclude — every options-object detector call in cli.ts carries the E
   const cases: [string, RegExp][] = [
     // The function face, never a pattern list: a list is correct only for a
     // glob rooted AT the repo root, and #281 was two walks that were not.
-    ["findDocRefs", /ignore:\s*excludes\.globIgnore/],
+    ["findDocRefs", /ignore:\s*run\.excludes\.globIgnore/],
     ["findOrphanDocs", /repoExclude:\s*excludes\.globIgnore/],
     // The whole ExcludeSet: it carries its own root into a nested bundle.
     ["findUntestedSurfaces", /\bexcludes\b/],

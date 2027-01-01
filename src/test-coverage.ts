@@ -98,10 +98,8 @@ import {
   countEvidence,
   declaredSurfaceName,
   evidenceFor,
-  formatEvidence,
   hookSurfaces,
   unmeasuredHookLines,
-  unmeasuredHooksNote,
   isColocatedTest,
   isEvalScript,
   prepareTest,
@@ -400,7 +398,7 @@ export interface TestCoverageOptions {
    * From `.testbudrc.json` it arrives as `rules["untested-skill"][1].testExtension`
    * (or the `-subagent` / `-hook` twin — the three share their options). The
    * previous wording here said only "from `.testbudrc.json`", which read as a
-   * promise the CLI did not keep: `TestCoverageConfig` had no such key and
+   * promise the CLI did not keep: the config had no such key and
    * `checkUntestedSurfaces` forwarded only `include`/`exclude`, so a configured
    * `mjs` was silently ignored on any TypeScript-shaped repo.
    */
@@ -1356,7 +1354,6 @@ export function evalTierQuestion(
   }
 }
 
-/** Format an untested-surface report as human-readable text. */
 /**
  * One line for a repo that followed the OLD advice, and nothing for everyone else.
  *
@@ -1469,8 +1466,8 @@ function retiredTestNameNote(report: CoverageNotes): string[] {
  * not quite what it looks like", in one list, built once.
  *
  * 🔴 THIS EXISTS BECAUSE A CAVEAT COULD BE PRINTED BY ONE COMMAND AND NOT THE
- * OTHER, AND WAS. Both notes below were added to `formatUntestedReport` (the
- * `lint` renderer) and neither reached `audit`, which assembles its own fact
+ * OTHER, AND WAS. Both notes below were added to the
+ * `lint` renderer and neither reached `audit`, which assembles its own fact
  * block from the same {@link UntestedReport}. Measured 2026-08-18 on a fixture
  * whose only harness carried the retired `testbud:covers` marker: `lint` named
  * the file, `audit` printed `Untested surfaces: 0` and nothing else. The
@@ -1488,79 +1485,4 @@ export function coverageCaveats(report: CoverageNotes): readonly string[] {
     ...legacyCoversNote(report),
     ...retiredTestNameNote(report),
   ];
-}
-
-export function formatUntestedReport(
-  report: UntestedReport,
-  /** Ids of the rules that raised the findings, shown after the mark. */
-  ruleIds: readonly string[] = [],
-  /** The finding line's glyph — the caller's severity's (`✗` at "error"). */
-  mark = "⚠",
-): string {
-  // Every coverage number is printed WITH its provenance. "28 covered" and
-  // "28 covered, all of it a name appearing in a file" are different facts, and
-  // the detector used to be able to say only the first.
-  const provenance = formatEvidence(coverageEvidenceCounts(report));
-  if (report.untested.length === 0) {
-    const tail = report.exempt > 0 ? ` (${String(report.exempt)} exempt)` : "";
-    const legacy = [
-      ...unmeasuredHooksNote(report.unmeasuredHookLines),
-      ...coverageCaveats(report),
-    ];
-    const ok =
-      `✓ all ${String(report.total)} surface(s) have a test or eval${tail}` +
-      (provenance ? `\n  ${provenance}` : "") +
-      (legacy.length ? `\n${legacy.join("\n")}` : "");
-    // A clean UNION can still hide a whole unanswered question: every surface may
-    // have a deterministic harness and NOTHING may ever have measured that a
-    // skill fires. The gate is unchanged (still the union), but the ✓ must not
-    // read as "firing verified" when nothing asked.
-    const unevaluated = report.evals.untested.length;
-    return unevaluated === 0
-      ? ok
-      : `${ok}\n  …but ${String(unevaluated)} of them have no \`*.eval.mjs\`, so ` +
-          `nothing has measured whether they actually fire (a harness can't tell you that).`;
-  }
-  const lines = [
-    [
-      mark,
-      ...ruleIds.map((id) => `[${id}]`),
-      `${String(report.untested.length)} surface(s) with no test or eval:`,
-    ].join(" "),
-  ];
-  for (const s of report.untested) {
-    lines.push(
-      `    ${s.kind} ${s.path}: add e.g. ${suggestedTestPath(s, report.testExt)}`,
-    );
-  }
-  // Name the two gaps SEPARATELY — they lead to different work at wildly
-  // different cost. "add a test/eval" is one sentence for two prescriptions three
-  // orders of magnitude apart; a reader can't tell whether it's ten minutes or a
-  // model budget.
-  lines.push(
-    `  Two gaps, two costs: ${String(report.harness.untested.length)} with no ` +
-      `deterministic harness (free, every push) · ` +
-      `${String(report.evals.untested.length)} never measured with a real model ` +
-      `(paid, run on a schedule).`,
-  );
-  // What the surfaces that DID pass are resting on.
-  if (provenance) lines.push(`  ${provenance}`);
-  lines.push(...unmeasuredHooksNote(report.unmeasuredHookLines));
-  lines.push(...coverageCaveats(report));
-  // Already testing these another way (a promptfoo suite, a home-grown evals
-  // file)? Two shapes are accepted, and the message names BOTH — it used to
-  // name only `include`, which does not by itself make a centralized suite
-  // count, so a reader who followed it exactly saw the number not move (#175.2).
-  // See docs/rules/untested-skill.md.
-  lines.push(
-    `  Testing these another way (promptfoo / a home-grown eval loop)? Either ` +
-      `put the file NEXT TO the surface and name it after it ` +
-      `(\`<surface>/<surface>.eval.mjs\`), or, for a centralized layout, point ` +
-      `\`include\` at it USING THE \`{surface}\` placeholder, e.g. ` +
-      `\`"tests/{surface}/evals/promptfooconfig*.yaml"\`. An \`include\` entry ` +
-      `WITHOUT \`{surface}\` widens what counts as a test file but never says ` +
-      `which surface it covers, so it credits nothing on its own. ` +
-      `See docs/rules/untested-skill.md.`,
-  );
-  return lines.join("\n");
 }

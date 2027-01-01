@@ -2011,7 +2011,7 @@ describe("the flag registry and the help text can't drift apart", () => {
 /**
  * 🔴 A COVERAGE CAVEAT THAT ONLY `lint` PRINTS IS A CAVEAT NOBODY READS.
  *
- * `formatUntestedReport` (the `lint` renderer) gained two qualifier lines — the
+ * The `lint` renderer gained two qualifier lines — the
  * retired `testbud:covers` marker, and a run record older than the text it
  * measured. `audit` assembles its own fact block from the SAME report and
  * carried neither, so the note that exists to explain a silent migration was
@@ -2090,12 +2090,10 @@ describe("a newly added coverage caveat reaches audit through the shared list", 
 
 // One answer to "is this rule on?" (`applyRules`): `audit` shows what a rule
 // found only when the config turns the rule on — the answer `lint` gets. The
-// rule is found by the scan field it declares, not by spelling its id.
+// rule is found by its detector, not by spelling its id.
 describe("audit → a rule that is off shows nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "testbud-audit-off-"));
-  const hookRule = RULES.find(
-    (r) => "legacy" in r && r.legacy.scanField === "handWrittenHooks",
-  );
+  const hookRule = RULES.find((r) => r.detector.includes("handWritten:"));
   const withRule = async (severity: string): Promise<string> => {
     writeFileSync(
       join(dir, ".testbudrc.json"),

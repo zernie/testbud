@@ -147,8 +147,8 @@ const lint = async (): Promise<string> =>
 const untested = async (): Promise<readonly string[]> =>
   (await lint())
     .split("\n")
-    .filter((l) => l.includes("SKILL.md: add e.g."))
-    .map((l) => l.trim().split(" ")[1] ?? l);
+    .filter((l) => l.includes("; add e.g. "))
+    .map((l) => l.trim().split(" ")[2] ?? l);
 
 beforeEach(() => {
   dir = makeTmpDir("sync-tools");

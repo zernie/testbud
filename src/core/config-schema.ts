@@ -120,6 +120,59 @@ export const testDiscoveryOptions = z
   })
   .strict();
 
+/** The least share, in percent, of each kind that the specs must declare. */
+export const declaredShareOptions = z
+  .object({
+    /** Min % of enabled linter rules with `enforce()` declarations. */
+    linterRules: z.number().optional(),
+    /** Min % of npm scripts documented in spec commands. */
+    scripts: z.number().optional(),
+  })
+  .strict();
+
+/**
+ * What may load at session start. `limits` overrides the harness's own limit
+ * for a part, in the harness's unit (characters for Claude Code, bytes for Codex): `instructions` (the selected
+ * output style counts with them) and `skill-listing`. A part left out keeps
+ * the harness's number. Going over a limit is a finding the baseline store can
+ * accept; `max` is the opt-in ABSOLUTE ceiling on the scored instructions that
+ * no baseline lifts. Each value is a positive integer: `0` would put every
+ * repository with an instruction file over, and `"40000"` is a string the
+ * author meant as a number.
+ */
+export const loadLimitOptions = z
+  .object({
+    max: z.number().int().positive().optional(),
+    limits: z
+      .object({
+        instructions: z.number().int().positive().optional(),
+        "skill-listing": z.number().int().positive().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** `limit`: the harness's per-file cut, in its unit; a positive integer. */
+export const perFileCutOptions = z
+  .object({ limit: z.number().int().positive().optional() })
+  .strict();
+
+/**
+ * The size budgets of a compiled file, in characters. Each one left out keeps
+ * its built-in default; `0` turns that one budget off.
+ */
+export const sizeBudgetOptions = z
+  .object({
+    /** One `commands` description. */
+    maxEntryChars: z.number().optional(),
+    /** One named prose section. */
+    maxSectionChars: z.number().optional(),
+    /** The whole rendered Rules section. */
+    maxRulesChars: z.number().optional(),
+  })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Overrides — per-path severities (`./overrides.ts`)
 // ---------------------------------------------------------------------------

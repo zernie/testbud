@@ -40,3 +40,7 @@ export function declaredMcp(
   const files = unique(read.flatMap((r) => Object.values(r.declaredIn)));
   return { kind: "declared", servers: new Set(names), files };
 }
+
+/** The config files that do not parse. */
+export const unparsedIn = (mcp: DeclaredMcp): readonly string[] =>
+  mcp.kind === "malformed" ? mcp.files : [];

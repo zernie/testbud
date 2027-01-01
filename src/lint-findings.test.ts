@@ -7,7 +7,6 @@ import { frameFor } from "./core/frame.js";
 import {
   annotationLine,
   countOf,
-  countsByKind,
   fatalIn,
   findingsIn,
   findingTotals,
@@ -18,22 +17,30 @@ import {
   remindersIn,
   summaryLine,
   type LogEntry,
+  type PrintedFinding,
 } from "./lint-findings.js";
 
 const repo = (path: string) => frameFor("/r", "/r").repo(`/r/${path}`);
 
-test("totals fold the lines' counts by kind; unchecked is not a finding", () => {
+const found = (rule: string, kind: PrintedFinding["kind"]): PrintedFinding => ({
+  rule,
+  kind,
+  message: `[${rule}] ${kind}`,
+  count: 1,
+});
+
+test("the totals count the findings by kind; unchecked is not a finding", () => {
   const t = findingTotals([
-    { rule: "r", kind: "error", message: "a", count: 1 },
-    { rule: "r", kind: "warning", message: "b", count: 3 },
-    { rule: "r", kind: "unchecked", message: "c", count: 2 },
+    found("r", "error"),
+    found("r", "warning"),
+    found("r", "warning"),
+    found("r", "unchecked"),
   ]);
-  // Guards: a line carrying a count adds that count.
   assert.deepEqual(t, {
-    findings: 4,
+    findings: 3,
     errors: 1,
-    warnings: 3,
-    unchecked: 2,
+    warnings: 2,
+    unchecked: 1,
     fatal: 0,
   });
 });
@@ -47,16 +54,15 @@ test("the summary shows the unchecked bucket only when there is one", () => {
 /** One entry of every kind, each with an annotation. */
 const note = (message: string) =>
   [{ level: "notice", message, file: repo("a.md"), line: 2 }] as const;
-const found = (
-  rule: string,
-  kind: "error" | "warning" | "unchecked",
-  count = 1,
-) => ({ rule, kind, message: `[${rule}] ${kind}`, count });
 const LOG: readonly LogEntry[] = [
   plain("heading"),
   { kind: "finding", finding: found("a", "error"), annotations: note("one") },
-  { kind: "finding", finding: found("a", "unchecked"), indent: "" },
-  { kind: "block", text: "a table", findings: [found("b", "warning", 4)] },
+  { kind: "finding", finding: found("a", "unchecked") },
+  {
+    kind: "block",
+    text: "a table",
+    findings: [found("b", "warning"), found("b", "warning")],
+  },
   { kind: "fatal", message: "tampered" },
   { kind: "fatal", message: "gone", indent: "\n" },
   { kind: "refusal", finding: found("c", "error") },
@@ -65,12 +71,13 @@ const LOG: readonly LogEntry[] = [
 
 test("each output is read off the one log", () => {
   assert.deepEqual(
-    findingsIn(LOG).map((f) => [f.rule, f.kind, f.count]),
+    findingsIn(LOG).map((f) => [f.rule, f.kind]),
     [
-      ["a", "error", 1],
-      ["a", "unchecked", 1],
-      ["b", "warning", 4],
-      ["c", "error", 1],
+      ["a", "error"],
+      ["a", "unchecked"],
+      ["b", "warning"],
+      ["b", "warning"],
+      ["c", "error"],
     ],
   );
   assert.deepEqual(
@@ -86,7 +93,7 @@ test("the human log marks a line by its kind, and holds annotations only on GitH
   const words = [
     "heading",
     "  ✗ [a] error",
-    "? [a] unchecked",
+    "  ? [a] unchecked",
     "a table",
     "  ✗ tampered",
     "\n✗ gone",
@@ -104,7 +111,7 @@ test("an annotation at no file names none", () => {
 
 test("a rule's count is its findings, never what could not be checked", () => {
   const all = findingsIn(LOG);
-  assert.equal(countOf(all, ["a", "b"]), 5);
+  assert.equal(countOf(all, ["a", "b"]), 3);
   assert.equal(countOf(all, ["a", "b"], ["error"]), 1);
 });
 
@@ -117,17 +124,4 @@ test("the run ends by its totals: an error or a fatal result, nothing else", () 
   const totals = findingTotals([], fatalIn(LOG));
   assert.equal(totals.findings, 0);
   assert.match(summaryLine(totals, 2), /2 fatal/);
-});
-
-test("a grouped line keeps each item's own severity: one count per kind present", () => {
-  // Guards: an override that sets one surface to error and another to warn
-  // counts one error and one warning, not two errors.
-  assert.deepEqual(countsByKind([{ sev: "error" }, { sev: "warn" }]), [
-    { kind: "error", count: 1 },
-    { kind: "warning", count: 1 },
-  ]);
-  assert.deepEqual(countsByKind([{ sev: "warn" }, { sev: "warn" }]), [
-    { kind: "warning", count: 2 },
-  ]);
-  assert.deepEqual(countsByKind([]), []);
 });

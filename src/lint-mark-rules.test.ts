@@ -70,7 +70,7 @@ const MARK_FIXTURES: ReadonlyArray<{
   readonly files: Readonly<Record<string, string>>;
 }> = [
   {
-    detector: "verifyMarkdownModeRules",
+    detector: "parseInlineRules",
     files: {
       "CLAUDE.md": "# Rules\n\n<!-- testbud:file docs/nowhere.md -->\n",
     },

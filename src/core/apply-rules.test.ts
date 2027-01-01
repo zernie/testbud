@@ -64,16 +64,11 @@ const found = (s: ScanInput["skills"][number]) => ({
   subject: s.name,
   message: "found",
 });
-const listed = defineRule({
+const elsewhere = defineRule({
   ...fixture,
-  id: "fixture-listed",
-  group: "graded",
-  weights: "free",
-  legacy: { scanField: "items" },
-});
-const rowOnly = defineRule({
-  ...fixture,
-  id: "fixture-row",
+  runs: "once",
+  findings: () => [],
+  id: "fixture-once",
   group: "graded",
   weights: "free",
 });
@@ -97,15 +92,11 @@ const priced = defineRule({
     skills: scan.skills.filter((s) => firesAt(s.path)),
   }),
 });
-const SET = setOf(listed, rowOnly, ungraded, priced);
+const SET = setOf(elsewhere, ungraded, priced);
 
 const ALPHA = { ...CLEAN_SKILL, name: "alpha", path: "skills/alpha/SKILL.md" };
 const BETA = { ...CLEAN_SKILL, name: "beta", path: "legacy/beta/SKILL.md" };
-const SCAN = {
-  ...ruleInput({ skills: [ALPHA] }),
-  items: ["a", "b"],
-  counted: ["x"],
-};
+const SCAN = ruleInput({ skills: [ALPHA] });
 const TWO = { ...SCAN, skills: [ALPHA, BETA] };
 const switchOf = (...on: readonly RuleSpec[]) => {
   const ids = on.map((r) => r.id);
@@ -119,30 +110,6 @@ const NOT_IN_LEGACY = {
   mayFire: () => true,
   firesAt: (_rule: string, path: string) => !path.startsWith("legacy/"),
 };
-
-describe("applyRules — an off rule's scan field", () => {
-  it("is emptied when the rule cannot fire", () => {
-    expect(applyRules(SET, switchOf(), SCAN).items).toEqual([]);
-  });
-
-  it("is kept when the rule can fire anywhere", () => {
-    expect(applyRules(SET, switchOf(listed), SCAN).items).toEqual(["a", "b"]);
-  });
-
-  it("a field no rule declares stays as scanned", () => {
-    expect(applyRules(SET, switchOf(), SCAN).counted).toEqual(["x"]);
-  });
-
-  it("a declared field that is not a list is left alone", () => {
-    const odd = { ...SCAN, items: "not a list" };
-    expect(applyRules(SET, switchOf(), odd).items).toBe("not a list");
-  });
-
-  it("the scan it was handed is not mutated", () => {
-    applyRules(SET, switchOf(), SCAN);
-    expect(SCAN.items).toEqual(["a", "b"]);
-  });
-});
 
 describe("applyRules — ungraded groups", () => {
   it("an ungraded group's rule that is on reports in its group's block, under the group's label", () => {
@@ -170,7 +137,7 @@ describe("applyRules — ungraded groups", () => {
   });
 
   it("no block at all when no rule of an ungraded group is on", () => {
-    expect(applyRules(SET, switchOf(rowOnly), SCAN).ungraded).toEqual([]);
+    expect(applyRules(SET, switchOf(elsewhere), SCAN).ungraded).toEqual([]);
   });
 });
 
@@ -216,7 +183,7 @@ describe("applyRules — a priced rule", () => {
   });
 
   it("a free rule that is off is never named", () => {
-    const out = applyRules(setOf(rowOnly, ungraded), switchOf(), SCAN);
+    const out = applyRules(setOf(elsewhere, ungraded), switchOf(), SCAN);
     expect(out.notCounted).toEqual([]);
   });
 });
@@ -226,6 +193,8 @@ describe("applyRules — the prices of a run", () => {
     const dear = defineRule({
       ...fixture,
       id: "fixture-dear",
+      runs: "once",
+      findings: () => [],
       group: "graded",
       weights: { broken: { price: "dear" } },
     });

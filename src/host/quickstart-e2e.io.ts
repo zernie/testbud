@@ -151,7 +151,7 @@ export async function runAsync(
 }
 
 /**
- * The pty driver: runs its argv at a terminal, copies what it prints, and presses Enter whenever
+ * The pty driver: runs its argv at a terminal, copies what it prints, and presses `key` whenever
  * the output stops at a yes/no question or at one of `init`'s (`(full)`, `(both)`), so it takes
  * every default. A question of any other shape is never answered: the command runs into its
  * timeout and fails with its transcript.
@@ -178,24 +178,26 @@ while True:
         sys.stdout.flush()
         seen += data
         if QUESTION.search(ANSI.sub(b"", seen)):
-            os.write(fd, b"\r")
+            os.write(fd, b"KEY")
             seen = b""
 _, status = os.waitpid(pid, 0)
 sys.exit(os.waitstatus_to_exitcode(status))
 `;
 
-/** `argv` run at a terminal that presses Enter at every question (needs python3 on PATH). */
-export const atTerminal = (argv: readonly string[]): readonly string[] => [
-  "python3",
-  "-I",
-  "-c",
-  PTY_DRIVER,
-  ...argv,
-];
+const KEYS = {
+  enter: PTY_DRIVER.replace("KEY", String.raw`\r`),
+  "ctrl-d": PTY_DRIVER.replace("KEY", String.raw`\x04`),
+};
+
+/** `argv` run at a terminal that presses `key` at every question (needs python3 on PATH). */
+export const atTerminal = (
+  argv: readonly string[],
+  key: keyof typeof KEYS = "enter",
+): readonly string[] => ["python3", "-I", "-c", KEYS[key], ...argv];
 
 /** `argv` as the user typed it: without the pty driver around it. */
 export const typed = (argv: readonly string[]): string =>
-  argv.filter((a) => a !== PTY_DRIVER).join(" ");
+  argv.filter((a) => a !== KEYS.enter && a !== KEYS["ctrl-d"]).join(" ");
 
 /**
  * Links in `dir` to everything on PATH except `hidden`, and `dir` back, to use as a PATH: a

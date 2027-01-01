@@ -12,13 +12,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
 import type { PackageManager } from "nypm";
-import { stdinFor, type Audience } from "../core/audience.js";
+import type { Audience } from "../core/audience.js";
 import {
   yarnMajor,
   type InstallStep,
   type ManagerFacts,
 } from "../core/package-install.js";
 import { inherited, tryGit } from "./git.io.js";
+import { stdinFor } from "./keyboard.io.js";
 
 /** A step that runs something. */
 export type RunnableStep = Exclude<InstallStep, { kind: "none" }>;

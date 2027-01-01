@@ -323,6 +323,7 @@ into the harness's settings ([install](install.md)).
 which layers, CI, and the skills + hooks. Run by an agent, in CI, or with piped input
 (no TTY), or with `--yes` or `--no-interactive`, it skips the prompts and applies the defaults. The package manager it starts cannot ask either. So
 "set up testbud" from a Claude Code / Codex prompt Just Works without hanging.
+Ctrl-D or Ctrl-C at a question stops `init` with exit 2.
 
 ### `init` flags
 

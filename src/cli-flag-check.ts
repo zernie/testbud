@@ -39,7 +39,7 @@
  */
 
 import type { Verb } from "./cli-commands.js";
-import { OPT_OUT_FLAGS } from "./core/audience.js";
+import { OPT_OUT_FLAGS } from "./ask-policy.js";
 
 /**
  * A known flag. `--foo` is a bare switch; `--foo=` takes a value with `=`

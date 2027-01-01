@@ -7,7 +7,6 @@
  * they read — `src/adapters/claude-code/model-access.test.ts`.
  */
 import { describe, it, expect } from "vitest";
-import { NOBODY, type Person } from "./core/audience.js";
 import {
   decideExecute,
   formatExecuteSkip,
@@ -17,58 +16,49 @@ import {
   staleMeasureWarning,
   type ExecuteEnv,
 } from "./scan-trigger-suggest.js";
+import { sidesOf } from "./testing/decision.test-support.js";
 
 describe("decideExecute", () => {
-  const person: Person = { kind: "person", ask: () => Promise.resolve("") };
-  // The default: an interactive human, something executable present, no sticky.
   const base: ExecuteEnv = {
     hasExecutable: true,
-    audience: person,
     declined: false,
+    disclosure: "Run them? [y/N] ",
   };
 
-  it("ASKS at a TTY when there's something to run and no remembered no", () => {
-    // Guards: the interactive default is a question, never a run.
-    expect(decideExecute(base)).toEqual({ kind: "ask", person });
-  });
-
-  it("nothing executable → skip 'nothing' (a clean read, no nudge)", () => {
-    expect(decideExecute({ ...base, hasExecutable: false })).toEqual({
-      kind: "skip",
-      reason: "nothing",
+  it("asks a person with the disclosure, and only a yes runs anything", async () => {
+    const decision = decideExecute(base);
+    expect(await sidesOf(decision, "y")).toEqual({
+      unattended: "headless",
+      attended: "run",
+      asked: [base.disclosure],
     });
+    // Guards: a bare Enter is a no, and it is the person's own no (remembered).
+    expect((await sidesOf(decision)).attended).toBe("declined");
   });
 
-  it("nobody to ask stays a read → skip 'headless'", () => {
-    expect(decideExecute({ ...base, audience: NOBODY })).toEqual({
-      kind: "skip",
-      reason: "headless",
-    });
-  });
-
-  it("headless never executes, and a declined config changes nothing there", () => {
-    // Guards: headless is decided before any remembered choice is read.
+  it("a remembered no is honoured without asking, and headless stays headless", async () => {
+    // Guards: "headless" wins over the remembered choice, so an unattended run
+    // is told about the testing API rather than about a setting.
     expect(
-      decideExecute({ ...base, audience: NOBODY, declined: true }),
-    ).toEqual({
-      kind: "skip",
-      reason: "headless",
-    });
+      await sidesOf(decideExecute({ ...base, declined: true }), "y"),
+    ).toEqual({ unattended: "headless", attended: "remembered-no", asked: [] });
   });
 
-  it("a remembered no is honoured, and nothing ever runs without a fresh yes", () => {
-    // Guards: a no stays sticky, so a declined human is not re-asked.
-    expect(decideExecute({ ...base, declined: true })).toEqual({
-      kind: "skip",
-      reason: "remembered-no",
-    });
-    // Guards: no input makes the audit execute without asking (a yes is never remembered).
-    for (const declined of [false, true])
-      for (const audience of [NOBODY, person])
-        expect(decideExecute({ ...base, declined, audience }).kind).not.toBe(
-          "run",
-        );
-  });
+  it.each([false, true])(
+    "nothing executable → 'nothing', a clean read (declined: %s)",
+    async (declined) => {
+      const decision = decideExecute({
+        ...base,
+        declined,
+        hasExecutable: false,
+      });
+      expect(await sidesOf(decision, "y")).toEqual({
+        unattended: "nothing",
+        attended: "nothing",
+        asked: [],
+      });
+    },
+  );
 });
 
 describe("staleMeasureWarning", () => {

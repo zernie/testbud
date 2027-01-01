@@ -2,14 +2,15 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { NOBODY, type Person } from "./core/audience.js";
 import { projectHome } from "./core/layout-lists.js";
+import { sidesOf } from "./testing/decision.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 import {
   parseSetupArgs,
   defaultPlan,
-  setupAudience,
+  flagsSettleSetup,
+  SETUP_WIZARD,
   resolvePlan,
   planPluginInstall,
   globalInstallToRun,
@@ -30,7 +31,6 @@ import {
   type AskFn,
   type WorkflowRewrite,
   sandboxInitStep,
-  type SandboxInitFacts,
 } from "./setup-plan.js";
 import type { SandboxAvailability } from "./core/confinement.js";
 import { configFor } from "./core/config-schema.js";
@@ -98,7 +98,6 @@ test("parseSetupArgs reads flags", () => {
   assert.equal(p.gha, false);
   assert.equal(p.plugin, false);
   assert.equal(p.strict, true);
-  assert.equal(p.yes, true);
   assert.equal(p.warnOnly, false);
 });
 
@@ -441,22 +440,22 @@ test("globalInstallToRun: linked skills replace the global install", () => {
   assert.equal(globalInstallToRun({ global: PLUGIN }, false), PLUGIN);
 });
 
-const person: Person = { kind: "person", ask: () => Promise.resolve("") };
-
-test("setupAudience: the person, unless the flags already settled the setup", () => {
-  const who = (...args: readonly string[]) =>
-    setupAudience(parseSetupArgs(args), person);
-  assert.equal(who(), person);
-  assert.equal(setupAudience(parseSetupArgs([]), NOBODY), NOBODY);
+test("flagsSettleSetup: `--ci-only`, a target or every choice pinned", () => {
+  const settles = (...args: readonly string[]) =>
+    flagsSettleSetup(parseSetupArgs([...args]));
+  assert.equal(settles(), false);
+  assert.equal(settles("--lint"), false);
   // Guards: `init --ci-only` at a terminal asking to install sandbox packages.
-  assert.equal(who("--ci-only"), NOBODY);
-  assert.equal(who("--target=CLAUDE.md"), NOBODY);
-  assert.equal(who("--lint", "--test", "--no-gha", "--no-plugin"), NOBODY);
+  assert.equal(settles("--ci-only"), true);
+  assert.equal(settles("--target=CLAUDE.md"), true);
+  assert.equal(settles("--lint", "--test", "--no-gha", "--no-plugin"), true);
 });
 
-test("parseSetupArgs: every opt-out flag means take the defaults", () => {
-  for (const flag of ["--yes", "-y", "--no-interactive"])
-    assert.equal(parseSetupArgs([flag]).yes, true, flag);
+test("SETUP_WIZARD: with nobody there, no answers at all rather than the Enter ones", async () => {
+  const { unattended, attended } = await sidesOf(SETUP_WIZARD);
+  // Guards: an unattended init turning on the strict rules a person accepts with Enter.
+  assert.equal(unattended, undefined);
+  assert.equal(attended?.strict, true);
 });
 
 // --- mergeProjectConfig: what `testbud init` writes to .testbudrc.json ---
@@ -1022,92 +1021,76 @@ const NO_PACKAGES: SandboxAvailability = {
   missing: [{ kind: "packages", names: ["bwrap", "socat"] }],
 };
 
-function initFacts(
-  over: Partial<SandboxInitFacts> & { availability?: SandboxAvailability },
-): SandboxInitFacts {
-  const availability = over.availability ?? NO_PACKAGES;
-  return {
-    release: { os: "linux", distro: "ubuntu", root: false },
-    audience: person,
+const sandboxStep = (
+  availability: SandboxAvailability,
+  distro: "ubuntu" | "unknown" = "ubuntu",
+) =>
+  sandboxInitStep({
+    release: { os: "linux", distro, root: false },
     probe: () => availability,
-    ...over,
-  };
-}
+  });
 
-test("sandboxInitStep: headless never asks, it prints the cure", () => {
-  const step = sandboxInitStep(initFacts({ audience: NOBODY }));
-  // Guards: smooth adoption — an agent, CI or piped init never hangs on a question.
-  assert.equal(step.kind, "print");
-  if (step.kind !== "print") return;
-  assert.ok(step.lines.some((l) => l.includes("apt-get install")));
-});
-
-test("sandboxInitStep: at a terminal, missing packages are one question", () => {
-  const step = sandboxInitStep(initFacts({}));
-  assert.equal(step.kind, "ask");
-  if (step.kind !== "ask") return;
+test("sandboxInitStep: missing packages are one question, and only a yes installs", async () => {
+  const step = sandboxStep(NO_PACKAGES);
+  const yes = await sidesOf(step, "y");
   // Guards: a yes runs exactly the distro's package command, nothing else.
-  assert.deepEqual(step.commands, ["sudo apt-get install -y bubblewrap socat"]);
-  assert.deepEqual(step.printed, []);
+  assert.deepEqual(yes.attended, {
+    kind: "install",
+    commands: ["sudo apt-get install -y bubblewrap socat"],
+  });
+  assert.equal(yes.asked.length, 1);
+  assert.deepEqual((await sidesOf(step)).attended, {
+    kind: "print",
+    lines: [],
+  });
+  // Guards: an agent, CI or piped init never installs; it prints the cure.
+  assert.equal(step.unattended.kind, "print");
+  assert.match(JSON.stringify(step.unattended), /apt-get install/);
 });
 
-test("sandboxInitStep: machine-wide AppArmor and sysctl changes are only printed", () => {
-  const step = sandboxInitStep(
-    initFacts({
-      availability: {
-        kind: "unusable",
-        missing: [
-          { kind: "packages", names: ["socat"] },
-          { kind: "userns-apparmor" },
-          { kind: "userns-sysctl", knob: "user.max_user_namespaces" },
-        ],
-      },
+test("sandboxInitStep: machine-wide AppArmor and sysctl changes are said before the question, never run", async () => {
+  const { attended, asked } = await sidesOf(
+    sandboxStep({
+      kind: "unusable",
+      missing: [
+        { kind: "packages", names: ["socat"] },
+        { kind: "userns-apparmor" },
+        { kind: "userns-sysctl", knob: "user.max_user_namespaces" },
+      ],
     }),
+    "y",
   );
-  assert.equal(step.kind, "ask");
-  if (step.kind !== "ask") return;
   // Guards: only package installs are ever run for the user.
-  assert.ok(step.commands.every((c) => c.includes("apt-get install")));
-  assert.ok(step.printed.some((l) => l.includes("apparmor")));
-  assert.ok(step.printed.some((l) => l.includes("sysctl")));
+  assert.deepEqual(attended, {
+    kind: "install",
+    commands: ["sudo apt-get install -y socat"],
+  });
+  assert.match(asked[0] ?? "", /apparmor[\s\S]*sysctl[\s\S]*Install it now/);
 });
 
-test("sandboxInitStep: nothing runnable means no question, even at a terminal", () => {
+test("sandboxInitStep: nothing runnable means no question, even at a terminal", async () => {
   // Guards: an unknown distro has no package command to run, so init only prints.
-  assert.equal(
-    sandboxInitStep(
-      initFacts({ release: { os: "linux", distro: "unknown", root: false } }),
-    ).kind,
-    "print",
-  );
-  assert.equal(
-    sandboxInitStep(
-      initFacts({
-        availability: {
-          kind: "unusable",
-          missing: [{ kind: "userns-apparmor" }],
-        },
-      }),
-    ).kind,
-    "print",
-  );
+  for (const step of [
+    sandboxStep(NO_PACKAGES, "unknown"),
+    sandboxStep({ kind: "unusable", missing: [{ kind: "userns-apparmor" }] }),
+  ]) {
+    const { attended, asked } = await sidesOf(step, "y");
+    assert.equal(attended.kind, "print");
+    assert.deepEqual(asked, []);
+  }
 });
 
 test("sandboxInitStep: usable, or macOS without a probe, is one ready line", () => {
-  assert.equal(
-    sandboxInitStep(initFacts({ availability: { kind: "usable" } })).kind,
-    "ready",
-  );
+  assert.equal(sandboxStep({ kind: "usable" }).unattended.kind, "ready");
   const probes: number[] = [];
   const mac = sandboxInitStep({
     release: { os: "darwin" },
-    audience: person,
     probe: () => {
       probes.push(1);
       return NO_PACKAGES;
     },
   });
-  assert.equal(mac.kind, "ready");
+  assert.equal(mac.unattended.kind, "ready");
   // Guards: macOS always has Seatbelt, so init does not start a probe there.
   assert.equal(probes.length, 0);
 });

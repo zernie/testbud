@@ -19,7 +19,8 @@ import {
 } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
-import { collectHarnessAnswer, type AskFn } from "./setup-plan.js";
+import { settled, type Ask, type Decision } from "./core/decision.js";
+import { askOr, collectHarnessAnswer } from "./setup-plan.js";
 
 /** The harnesses `init` sets up, or the line to print instead of writing. */
 export type InitHarnesses =
@@ -105,9 +106,9 @@ function fromNoAnswer(evidence: HarnessEvidence, cwd: string): InitHarnesses {
 async function fromQuestion(
   evidence: HarnessEvidence,
   cwd: string,
-  ask: AskFn,
+  ask: Ask,
 ): Promise<InitHarnesses> {
-  const answer = await collectHarnessAnswer(ask, {
+  const answer = await collectHarnessAnswer(askOr(ask), {
     known: ADAPTERS.map((a) => a.name),
     defaults: enterDefaults(evidence).map((a) => a.name),
     normalize: normalizeHarnessName,
@@ -125,17 +126,17 @@ async function fromQuestion(
 /**
  * Which harnesses to set up: the flag's list, else an EXISTING
  * `.testbudrc.json#harnesses`, else the repository's OWN files — at a terminal
- * (`ask`) as the pre-selected answer to one question, headless as the answer.
+ * as the pre-selected answer to one question, headless as the answer.
  * With no own files, headless refuses: a shared file never chooses.
  */
-export async function initHarnesses(
+export function initHarnesses(
   input: HarnessSelectionInput,
-  ask?: AskFn,
-): Promise<InitHarnesses> {
+): Decision<InitHarnesses> {
   const pinned = pinnedHarnesses(input);
-  if (pinned !== undefined) return pinned;
+  if (pinned !== undefined) return settled(pinned);
   const evidence = harnessEvidenceAt(input.root);
-  return ask === undefined
-    ? fromEvidence(evidence, input.root)
-    : fromQuestion(evidence, input.root, ask);
+  return {
+    unattended: fromEvidence(evidence, input.root),
+    attended: (ask) => fromQuestion(evidence, input.root, ask),
+  };
 }

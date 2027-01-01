@@ -9,6 +9,7 @@ import nodePlugin from "eslint-plugin-n";
 import globals from "globals";
 
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import experimentalName from "./eslint-rules/experimental-name.mjs";
 import frameMint from "./eslint-rules/frame-mint.mjs";
@@ -627,31 +628,58 @@ const gitDoorFence = {
   rules: { "local/one-git-door": "error" },
 };
 
-/**
- * One module asks the person at the keyboard, and only after the flags allow it
- * (#1712). `n/no-restricted-import`, because ESLint's own import ban does not see
- * `import("node:readline")`, which is how the CLI used to load it.
- */
-const promptDoorFence = {
-  files: ["src/**/*.ts"],
-  ignores: [TEST_FILES, "src/host/keyboard.io.ts"],
-  plugins: { n: nodePlugin },
-  rules: {
-    "n/no-restricted-import": [
-      "error",
-      [
-        {
-          name: ["node:readline", "node:readline/promises"].flatMap((m) => [
-            m,
-            m.replace("node:", ""),
-          ]),
-          message:
-            "Ask through a `Person` from `audienceAtTerminal` (src/host/keyboard.io.ts): it exists only when the flags, the output format and the terminal allow a question.",
-        },
-      ],
-    ],
-  },
+const READLINE_BAN = {
+  name: ["node:readline", "node:readline/promises"].flatMap((m) => [
+    m,
+    m.replace("node:", ""),
+  ]),
+  message:
+    "Ask through a `Decision` (src/core/decision.ts): `attended` is handed `ask`, and `unattended` says what happens with nobody there.",
 };
+
+/** The files that know who is at the keyboard. */
+const AUDIENCE_BAN = {
+  name: ["src/core/audience.ts", "src/host/keyboard.io.ts"].map((file) =>
+    fileURLToPath(new URL(file, import.meta.url)),
+  ),
+  message:
+    "Return a `Decision` (src/core/decision.ts) instead of looking at who is there: only src/cli-main.ts settles it.",
+};
+
+/**
+ * One module asks the person at the keyboard, and only the composition root
+ * knows whether there is one (#1712): a deciding function returns a `Decision`.
+ * `n/no-restricted-import`, because ESLint's own import ban does not see
+ * `import("node:readline")`, which is how the CLI used to load it. Two blocks,
+ * because flat config replaces a rule's options instead of merging them.
+ */
+const KNOWS_THE_AUDIENCE = ["src/cli-main.ts", "src/host/**"];
+const promptDoorFence = [
+  {
+    files: ["src/**/*.ts"],
+    ignores: [TEST_FILES, "src/core/audience.ts", ...KNOWS_THE_AUDIENCE],
+    plugins: { n: nodePlugin },
+    rules: {
+      "n/no-restricted-import": ["error", [READLINE_BAN, AUDIENCE_BAN]],
+    },
+  },
+  {
+    files: KNOWS_THE_AUDIENCE,
+    ignores: [TEST_FILES, "src/host/keyboard.io.ts"],
+    plugins: { n: nodePlugin },
+    rules: { "n/no-restricted-import": ["error", [READLINE_BAN]] },
+  },
+];
+
+const KEYBOARD_TO_A_CHILD =
+  'This hands the keyboard to the program it starts, which may then ask with nobody there (#1712): use `stdinFor(audience)` (src/host/keyboard.io.ts), or "ignore" for stdin.';
+
+/** `stdio` that gives a started program this process's stdin. */
+const INHERITED_STDIN = [
+  'Property[key.name="stdio"][value.value="inherit"]',
+  'Property[key.name="stdio"] > ArrayExpression > Literal:first-child[value="inherit"]',
+  'Property[key.name="stdio"] > ArrayExpression > Literal:first-child[value=0]',
+].map((selector) => ({ selector, message: KEYBOARD_TO_A_CHILD }));
 
 /**
  * A program started by bare name runs whatever `PATH` finds first, so shipped
@@ -1054,7 +1082,7 @@ export default [
     files: ["src/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", { paths: ONE_COLLECTION_LIBRARY }],
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS],
+      "no-restricted-syntax": ["error", AS_UNKNOWN_AS, ...INHERITED_STDIN],
     },
   },
   // Zod is deprecated: a runtime schema is Effect Schema (rule
@@ -1308,13 +1336,23 @@ export default [
       "src/test-coverage.ts",
     ],
     rules: {
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS, ...DISCOVERY_SELECTORS],
+      "no-restricted-syntax": [
+        "error",
+        AS_UNKNOWN_AS,
+        ...INHERITED_STDIN,
+        ...DISCOVERY_SELECTORS,
+      ],
     },
   },
   {
     files: ["src/cli-main.ts", "src/adapters/claude-code/run-scripts.ts"],
     rules: {
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS, ...DISCOVERY_SELECTORS],
+      "no-restricted-syntax": [
+        "error",
+        AS_UNKNOWN_AS,
+        ...INHERITED_STDIN,
+        ...DISCOVERY_SELECTORS,
+      ],
     },
   },
   {
@@ -1323,6 +1361,7 @@ export default [
       "no-restricted-syntax": [
         "error",
         AS_UNKNOWN_AS,
+        ...INHERITED_STDIN,
         ...DISCOVERY_SELECTORS,
         // #263: the CLI reads harness facts off the adapter, never off its name.
         HARNESS_DECISION_SELECTOR,
@@ -1352,6 +1391,7 @@ export default [
       "no-restricted-syntax": [
         "error",
         AS_UNKNOWN_AS,
+        ...INHERITED_STDIN,
         {
           selector: 'MemberExpression[property.name="ungraded"]',
           message:
@@ -1484,7 +1524,7 @@ export default [
   kitNameFence,
   linterNameFence,
   gitDoorFence,
-  promptDoorFence,
+  ...promptDoorFence,
   toolLookupFence,
   skillFormatFence,
   resultFence,

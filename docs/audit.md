@@ -371,6 +371,9 @@ here to answer", so the checks are skipped. There is no flag that runs them.
 For automation, test the harness through the [testing API](harness-testing.md)
 and [evals](evals.md) (`triggerRate`), which exist for exactly that.
 
+Ctrl-D or Ctrl-C at a question stops the command with exit 2. It is not saved as
+a no.
+
 ### Changing your answer
 
 Only a no is saved, in the `.testbudrc.json` at the project root, even when you

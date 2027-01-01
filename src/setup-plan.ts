@@ -10,12 +10,7 @@
  */
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import {
-  NOBODY,
-  optedOutOfQuestions,
-  type Audience,
-  type Person,
-} from "./core/audience.js";
+import { saysYes, settled, type Ask, type Decision } from "./core/decision.js";
 import type { Missing, SandboxAvailability } from "./core/confinement.js";
 import type { PluginInstall, PluginSource } from "./core/harness-install.js";
 import { projectHome } from "./core/layout-lists.js";
@@ -91,7 +86,6 @@ export interface ParsedSetupArgs {
    * It previews the run the other flags select, never prompts, and never
    * reaches a writer: `setup` returns before its first one. */
   dryRun: boolean;
-  yes: boolean;
   /** `--force` — rewrite a stale CI workflow in place. */
   force: boolean;
   /** Lint pillar — `--lint` → true, `--no-lint` → false, absent → undefined. */
@@ -154,7 +148,6 @@ export function parseSetupArgs(args: readonly string[]): ParsedSetupArgs {
     strict: args.includes("--strict"),
     warnOnly: args.includes("--warn-only"),
     dryRun: args.includes("--dry-run"),
-    yes: optedOutOfQuestions(args),
     force: args.includes("--force"),
     lint: boolFlag(args, "lint"),
     test: boolFlag(args, "test"),
@@ -293,21 +286,18 @@ function recommendedExtends(
 }
 
 /**
- * Who `init` may ask, for the wizard and every later question of the run: the
- * person at the terminal, unless their flags already settled the setup
- * (`--target`, `--ci-only`, or every choice pinned).
+ * Whether the flags already settled the setup (`--target`, `--ci-only`, or every
+ * choice pinned), so `init` asks a person nothing either. The package manager it
+ * runs may still ask its own questions.
  */
-export function setupAudience(
-  parsed: ParsedSetupArgs,
-  audience: Audience,
-): Audience {
+export function flagsSettleSetup(parsed: ParsedSetupArgs): boolean {
   // `--ci-only` is an explicit setup-shape choice (the CLI equal of the wizard's
   // "gate" answer), so it settles the fork — never prompt over it.
-  if (parsed.target || parsed.ciOnly) return NOBODY;
+  if (parsed.target || parsed.ciOnly) return true;
   const pillarsPinned = parsed.lint !== undefined || parsed.test !== undefined;
-  const allPinned =
-    pillarsPinned && parsed.gha !== undefined && parsed.plugin !== undefined;
-  return allPinned ? NOBODY : audience;
+  return (
+    pillarsPinned && parsed.gha !== undefined && parsed.plugin !== undefined
+  );
 }
 
 /** Interactive answers (only the fields the prompts cover). */
@@ -321,6 +311,12 @@ export type SetupAnswers = Partial<
 /** Ask one question with a default — injected so the interactive Q&A is pure +
  *  unit-testable (a fake `ask` scripts answers; no TTY, no readline). */
 export type AskFn = (question: string, def: string) => Promise<string>;
+
+/** `ask` with a default for a bare Enter. */
+export const askOr =
+  (ask: Ask): AskFn =>
+  async (question, def) =>
+    (await ask(question)) || def;
 
 const isYesAnswer = (s: string): boolean => /^y(es)?$/i.test(s);
 
@@ -420,6 +416,12 @@ export async function collectSetupAnswers(ask: AskFn): Promise<SetupAnswers> {
   };
 }
 
+/** The wizard as a decision: no answers at all (not a default one) when nobody is there. */
+export const SETUP_WIZARD: Decision<SetupAnswers, undefined> = {
+  unattended: undefined,
+  attended: (ask) => collectSetupAnswers(askOr(ask)),
+};
+
 /**
  * Apply the pillar flags. A positive flag (`--lint` and/or `--test`) is an
  * explicit SELECTION — enable exactly the named pillars. Otherwise default to
@@ -470,21 +472,15 @@ export function gateOnlyInvitation(plan: SetupPlan): string | null {
  */
 export type SandboxInitStep =
   | { readonly kind: "ready"; readonly line: string }
-  | {
-      readonly kind: "ask";
-      readonly question: string;
-      readonly person: Person;
-      /** The package commands a yes runs, in order. */
-      readonly commands: readonly string[];
-      /** What a yes does not fix, printed either way. */
-      readonly printed: readonly string[];
-    }
+  /** A person said yes: the package commands to run, in order. */
+  | { readonly kind: "install"; readonly commands: readonly string[] }
   | { readonly kind: "print"; readonly lines: readonly string[] };
+
+/** Nobody there: nothing is installed without a yes. */
+type UnattendedSandboxStep = Exclude<SandboxInitStep, { kind: "install" }>;
 
 export interface SandboxInitFacts {
   readonly release: OsRelease;
-  /** Who may be asked ({@link setupAudience}). */
-  readonly audience: Audience;
   /** Probes the sandbox; not called on macOS, where Seatbelt is always there. */
   readonly probe: () => SandboxAvailability;
 }
@@ -517,26 +513,43 @@ export function sandboxCureLines(
   ];
 }
 
+/** The install question: what a yes does not fix, what is missing, the commands. */
+function installQuestion(
+  installs: readonly Missing[],
+  rest: readonly Missing[],
+  release: OsRelease,
+): string {
+  return [
+    ...sandboxCureLines(rest, release),
+    `The sandbox that confines hook tests and evals needs: ${installs.map(describeMissing).join("; ")}. Install it now?`,
+    ...indented(installs.flatMap((m) => cureFor(m, release))),
+    "[y/N] ",
+  ].join("\n");
+}
+
 /** `init`'s sandbox step for this machine. */
-export function sandboxInitStep(f: SandboxInitFacts): SandboxInitStep {
-  if (f.release.os === "darwin") return { kind: "ready", line: SANDBOX_READY };
+export function sandboxInitStep(
+  f: SandboxInitFacts,
+): Decision<SandboxInitStep, UnattendedSandboxStep> {
+  if (f.release.os === "darwin")
+    return settled({ kind: "ready", line: SANDBOX_READY });
   const a = f.probe();
-  if (a.kind === "usable") return { kind: "ready", line: SANDBOX_READY };
+  if (a.kind === "usable")
+    return settled({ kind: "ready", line: SANDBOX_READY });
   const installs = a.missing.filter((m) => runnable(m, f.release));
   const rest = a.missing.filter((m) => !runnable(m, f.release));
-  if (f.audience.kind === "nobody" || installs.length === 0)
-    return { kind: "print", lines: sandboxCureLines(a.missing, f.release) };
+  const cure: UnattendedSandboxStep = {
+    kind: "print",
+    lines: sandboxCureLines(a.missing, f.release),
+  };
+  if (installs.length === 0) return settled(cure);
   const commands = installs.flatMap((m) => cureFor(m, f.release));
   return {
-    kind: "ask",
-    question: [
-      `The sandbox that confines hook tests and evals needs: ${installs.map(describeMissing).join("; ")}. Install it now?`,
-      ...indented(commands),
-      "[y/N] ",
-    ].join("\n"),
-    person: f.audience,
-    commands,
-    printed: sandboxCureLines(rest, f.release),
+    unattended: cure,
+    attended: async (ask) =>
+      (await saysYes(ask, installQuestion(installs, rest, f.release)))
+        ? { kind: "install", commands }
+        : { kind: "print", lines: [] },
   };
 }
 

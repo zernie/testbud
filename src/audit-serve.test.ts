@@ -6,7 +6,6 @@
  * routes dispatch correctly.
  */
 import { describe, it, expect } from "vitest";
-import { NOBODY, type Person } from "./core/audience.js";
 import {
   tokenOk,
   originOk,
@@ -17,6 +16,7 @@ import {
   serveAudit,
   type ServeSession,
 } from "./audit-serve.js";
+import { sidesOf } from "./testing/decision.test-support.js";
 
 const SESSION: ServeSession = {
   token: "a".repeat(32),
@@ -118,44 +118,35 @@ describe("decideServe — routing + the CSRF/traversal guards", () => {
 });
 
 describe("decideServeGate", () => {
-  const person: Person = { kind: "person", ask: () => Promise.resolve("") };
   const base = {
     serveFlag: false,
     noServeFlag: false,
-    audience: person,
     ownRepo: true,
     adoptableCount: 2,
   };
-  it("asks at a TTY with adoptable surfaces (the default)", () => {
-    expect(decideServeGate(base)).toEqual({ kind: "ask", person });
+
+  it("asks a person once; a no, and nobody there, both skip", async () => {
+    const yes = await sidesOf(decideServeGate(base), "y");
+    expect(yes).toMatchObject({ attended: "serve", unattended: "skip" });
+    expect(yes.asked).toHaveLength(1);
+    expect((await sidesOf(decideServeGate(base))).attended).toBe("skip");
   });
-  it("--serve forces serve, --no-serve forces skip", () => {
-    expect(decideServeGate({ ...base, serveFlag: true })).toEqual({
-      kind: "serve",
-    });
-    expect(decideServeGate({ ...base, noServeFlag: true })).toEqual({
-      kind: "skip",
-    });
-  });
-  it("with nobody to ask, never asks; --serve still serves, asked for by name", () => {
-    // Guards: `audit --no-interactive` waiting on a question (#1712).
-    const unattended = { ...base, audience: NOBODY };
-    expect(decideServeGate(unattended)).toEqual({ kind: "skip" });
-    expect(decideServeGate({ ...unattended, serveFlag: true })).toEqual({
-      kind: "serve",
-    });
-  });
-  it("a foreign repo never serves — even with --serve (writes specs → own repo only)", () => {
-    expect(decideServeGate({ ...base, ownRepo: false })).toEqual({
-      kind: "skip",
-    });
-    expect(
-      decideServeGate({ ...base, ownRepo: false, serveFlag: true }),
-    ).toEqual({ kind: "skip" });
-  });
-  it("nothing adoptable → skip the prompt", () => {
-    expect(decideServeGate({ ...base, adoptableCount: 0 })).toEqual({
-      kind: "skip",
+
+  it.each([
+    ["--serve, with or without a person", { serveFlag: true }, "serve"],
+    ["--no-serve", { noServeFlag: true, serveFlag: true }, "skip"],
+    ["a foreign repo (serve writes specs)", { ownRepo: false }, "skip"],
+    [
+      "a foreign repo, even with --serve",
+      { ownRepo: false, serveFlag: true },
+      "skip",
+    ],
+    ["nothing adoptable", { adoptableCount: 0 }, "skip"],
+  ])("is settled without a question by %s", async (_by, over, gate) => {
+    expect(await sidesOf(decideServeGate({ ...base, ...over }), "y")).toEqual({
+      unattended: gate,
+      attended: gate,
+      asked: [],
     });
   });
 });

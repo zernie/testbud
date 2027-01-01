@@ -1385,7 +1385,7 @@
   },
   "src/cli-main.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 17
+      "count": 15
     },
     "complexity": {
       "count": 22
@@ -1394,13 +1394,13 @@
       "count": 75
     },
     "functional/no-let": {
-      "count": 57
+      "count": 56
     },
     "functional/no-loop-statements": {
       "count": 79
     },
     "functional/prefer-immutable-types": {
-      "count": 144
+      "count": 143
     },
     "local/no-group-names": {
       "count": 3
@@ -1427,13 +1427,13 @@
       "count": 72
     },
     "max-params": {
-      "count": 25
+      "count": 23
     },
     "max-statements": {
       "count": 59
     },
     "no-console": {
-      "count": 315
+      "count": 314
     },
     "no-restricted-globals": {
       "count": 123

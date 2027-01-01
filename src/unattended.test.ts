@@ -5,7 +5,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { afterAll, expect, it, type TestContext } from "vitest";
+import { afterAll, describe, expect, it, type TestContext } from "vitest";
 import type { PluginLayout } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { onPath } from "./host/install-e2e.io.js";
@@ -33,7 +33,7 @@ type Files = Readonly<Record<string, string>>;
 function atKeyboard(
   ctx: Readonly<TestContext>,
   files: Files,
-  args: readonly string[],
+  typed: { readonly args: readonly string[]; readonly key?: "ctrl-d" },
 ): Promise<Ran> {
   if (python === null) ctx.skip("NOT MEASURED: no python3 to make a terminal");
   const cwd = makeTmpDir("unattended");
@@ -42,17 +42,25 @@ function atKeyboard(
     mkdirSync(dirname(join(cwd, rel)), { recursive: true });
     writeFileSync(join(cwd, rel), text, { mode: 0o755 });
   }
-  return runAsync(atTerminal([process.execPath, CLI, ...args]), {
-    cwd,
-    env: {
-      ...process.env,
-      PATH: [join(cwd, "bin"), process.env.PATH].join(delimiter),
-      TERM: "xterm",
-      NO_COLOR: "1",
+  return runAsync(
+    atTerminal([process.execPath, CLI, ...typed.args], typed.key),
+    {
+      cwd,
+      env: {
+        ...process.env,
+        PATH: [join(cwd, "bin"), process.env.PATH].join(delimiter),
+        TERM: "xterm",
+        NO_COLOR: "1",
+      },
+      timeoutMs: TIMEOUT,
     },
-    timeoutMs: TIMEOUT,
-  });
+  );
 }
+
+/** Two evals that would leave a mark if they ever ran; neither starts a model. */
+const EVALS: Files = Object.fromEntries(
+  ["a", "b"].map((n) => [`${n}.eval.mjs`, 'console.log("EVAL RAN");\n']),
+);
 
 /** A project with an instruction file and one skill, where this harness reads them. */
 const projectOf = (layout: Readonly<PluginLayout>): Files => ({
@@ -67,16 +75,30 @@ sharedSuite("at a terminal", ({ name, layout }) => {
   const init = ["init", harness, "--no-install"];
 
   it("audit offers the live report", { timeout: TIMEOUT }, async (ctx) => {
-    const ran = await atKeyboard(ctx, files, audit);
+    const ran = await atKeyboard(ctx, files, { args: audit });
     expect(ran.out).toContain("Open the live report");
     expect(ran.status).toBe(0);
   });
 
   it("init asks how to set up", { timeout: TIMEOUT }, async (ctx) => {
-    const ran = await atKeyboard(ctx, files, init);
+    const ran = await atKeyboard(ctx, files, { args: init });
     expect(ran.out).toMatch(QUESTION);
     expect(ran.status).toBe(0);
   });
+
+  it.for([
+    { command: "audit", args: audit },
+    { command: "init", args: init },
+  ])(
+    "$command: leaving at a question is a failure that says so",
+    { timeout: TIMEOUT },
+    async ({ args }, ctx) => {
+      const ran = await atKeyboard(ctx, files, { args, key: "ctrl-d" });
+      // Guards: Ctrl-D ending the command with exit 0 and nothing done.
+      expect(ran.out).toContain("stopped at a question");
+      expect(ran.status).toBe(2);
+    },
+  );
 
   it.for([
     { command: "audit --no-interactive", args: [...audit, "--no-interactive"] },
@@ -86,10 +108,37 @@ sharedSuite("at a terminal", ({ name, layout }) => {
       args: [...init, "--no-interactive"],
     },
   ])("$command asks nothing", { timeout: TIMEOUT }, async ({ args }, ctx) => {
-    const ran = await atKeyboard(ctx, files, args);
+    const ran = await atKeyboard(ctx, files, { args });
     // Guards: an unattended run that waits for an answer nobody will give.
     expect(ran.out).not.toMatch(QUESTION);
     expect(ran.status).toBe(0);
+  });
+});
+
+describe("eval over several files", () => {
+  it(
+    "asks at a terminal, and Enter runs none",
+    { timeout: TIMEOUT },
+    async (ctx) => {
+      const ran = await atKeyboard(ctx, EVALS, { args: ["eval"] });
+      expect(ran.out).toMatch(QUESTION);
+      expect(ran.out).not.toContain("EVAL RAN");
+    },
+  );
+
+  it("is refused with nobody there", { timeout: TIMEOUT }, async () => {
+    const cwd = makeTmpDir("unattended-eval");
+    dirs.push(cwd);
+    for (const [rel, text] of Object.entries(EVALS))
+      writeFileSync(join(cwd, rel), text);
+    const ran = await runAsync([process.execPath, CLI, "eval"], {
+      cwd,
+      env: process.env,
+      timeoutMs: TIMEOUT,
+    });
+    // Guards: every paid eval in the tree started by a CI job nobody watches.
+    expect(ran.out).not.toContain("EVAL RAN");
+    expect(ran.status).toBe(2);
   });
 });
 
@@ -113,7 +162,7 @@ sharedSuite("a package manager that asks", ({ name, layout }) => {
     "$by: the package manager may ask: $asked",
     { timeout: TIMEOUT },
     async ({ args, asked }, ctx) => {
-      const ran = await atKeyboard(ctx, asking, args);
+      const ran = await atKeyboard(ctx, asking, { args });
       expect(ran.out).toContain("Installing testbud: yarn");
       // Guards: a program `init` starts waiting for an answer nobody will give.
       expect(ran.out.includes("Proceed?")).toBe(asked);

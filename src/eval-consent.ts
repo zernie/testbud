@@ -2,23 +2,14 @@
  * May a `test` / `eval` invocation run the scripts it found? The question is the
  * same for every harness, so it lives outside the adapter that runs them. Pure.
  */
-import type { Audience, Person } from "./core/audience.js";
+import { saysYes, settled, type Decision } from "./core/decision.js";
 
 /**
- * What a `test`/`eval` invocation should do about actually RUNNING the discovered
- * scripts:
- * - `run`     — proceed.
- * - `confirm` — interactive human, no explicit intent: ask before firing `count`.
- * - `refuse`  — headless, no explicit intent: don't silently fire the whole tree.
+ * What a `test`/`eval` invocation does about actually RUNNING the scripts it
+ * found. A person's no is `aborted`; `refused` is nobody there to say yes, so the
+ * whole tree is never fired silently.
  */
-export type RunScriptsDecision =
-  | { readonly kind: "run" }
-  | {
-      readonly kind: "confirm";
-      readonly count: number;
-      readonly person: Person;
-    }
-  | { readonly kind: "refuse"; readonly count: number };
+export type RunScriptsDecision = Decision<"run" | "aborted", "run" | "refused">;
 
 export interface RunScriptsEnv {
   /** `test` is free/deterministic → always runs. `eval` spends model quota. */
@@ -27,8 +18,6 @@ export interface RunScriptsEnv {
   readonly explicitTargets: boolean;
   /** How many script files the discovery matched. */
   readonly matchedCount: number;
-  /** Who can answer. */
-  readonly audience: Audience;
   /** `--all` — opt in to running the whole discovered set without a prompt. */
   readonly all: boolean;
   /** `--yes` / `--no-interactive`: for an eval, "run them all without asking". */
@@ -64,8 +53,16 @@ export function decideRunScripts(o: RunScriptsEnv): RunScriptsDecision {
   const free = o.kind === "test" || o.lockCheck;
   // A bounded no-target run (0 = no-op, 1 = a single obviously-intended eval) is
   // not the footgun; the footgun is fanning out over the whole tree.
-  if (askedForByName || free || o.matchedCount <= 1) return { kind: "run" };
-  if (o.audience.kind === "nobody")
-    return { kind: "refuse", count: o.matchedCount };
-  return { kind: "confirm", count: o.matchedCount, person: o.audience };
+  if (askedForByName || free || o.matchedCount <= 1) return settled("run");
+  return {
+    unattended: "refused",
+    attended: async (ask) =>
+      (await saysYes(
+        ask,
+        `About to run ${String(o.matchedCount)} eval file(s) against the real model on your ` +
+          "subscription (uses your Claude quota). Continue? [y/N] ",
+      ))
+        ? "run"
+        : "aborted",
+  };
 }

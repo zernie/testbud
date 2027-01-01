@@ -20,7 +20,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import { stdinFor, type Audience } from "../core/audience.js";
+import type { Audience } from "../core/audience.js";
+import { stdinFor } from "./keyboard.io.js";
 import {
   ciSandboxSetup,
   type CiSandboxFacts,

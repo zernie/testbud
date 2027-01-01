@@ -10,11 +10,10 @@
  * ANOTHER directory: the config read is the cwd's, so an answer about
  * `../other` written here would decide this repository's harness for good.
  *
- * The decision is pure and the IO (the question, the write) is injected, so
- * the whole path is unit-tested without a terminal.
+ * The decision is pure: the caller settles it and makes the write.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { Audience, Person } from "./core/audience.js";
+import { settled, type Decision } from "./core/decision.js";
 import {
   harnessRefusal,
   normalizeHarnessName,
@@ -24,35 +23,16 @@ import {
 
 /** What the run looks like, as far as asking is concerned. */
 export interface HarnessPromptContext {
-  /** Who can answer. */
-  readonly audience: Audience;
   /** The audited directory, absolute. */
   readonly target: string;
   /** The directory whose `.testbudrc.json` this run reads, absolute. */
   readonly cwd: string;
 }
 
-/** Ask, or refuse with the fix: asking is only for a person, about the cwd. */
-export function decideHarnessPrompt(
-  ctx: HarnessPromptContext,
-):
-  | { readonly kind: "ask"; readonly person: Person }
-  | { readonly kind: "refuse" } {
-  return ctx.audience.kind === "person" && ctx.target === ctx.cwd
-    ? { kind: "ask", person: ctx.audience }
-    : { kind: "refuse" };
-}
-
 /** The outcome: a harness to run with (and remembered), or the fix line. */
 export type HarnessChoice =
   | { readonly kind: "chosen"; readonly adapter: HarnessAdapter }
   | { readonly kind: "refused"; readonly message: string };
-
-/** The IO the choice needs. */
-export interface HarnessChoiceIo {
-  /** Record `harnesses: { <name>: {} }` in `<configDir>/.testbudrc.json`. */
-  readonly remember: (configDir: string, harness: string) => void;
-}
 
 /** The question: why it is asked, and the candidates. */
 function harnessQuestion(sel: NeedsChoice): string {
@@ -65,30 +45,29 @@ function harnessQuestion(sel: NeedsChoice): string {
 }
 
 /**
- * Settle a `needs-choice` selection: ask (when {@link decideHarnessPrompt}
- * says so) and remember the answer in the cwd's config, or refuse. Enter
- * declines, and so does a name that is no candidate: nothing is written and the
- * fix is returned. No question when only an unsupported tool's files are here:
- * no answer to it would find anything to check.
+ * Decide a `needs-choice` selection. Unattended it is refused with the fix line,
+ * and so is a person auditing another directory. Enter declines, and so does a
+ * name that is no candidate. No question when only an unsupported tool's files
+ * are here: no answer to it would find anything to check. The caller remembers a
+ * `chosen` harness in the cwd's config.
  */
-export async function chooseHarness(
+export function chooseHarness(
   sel: NeedsChoice,
   ctx: HarnessPromptContext,
-  io: HarnessChoiceIo,
-): Promise<HarnessChoice> {
+): Decision<HarnessChoice> {
   const refused: HarnessChoice = {
     kind: "refused",
     message: harnessRefusal(sel, { target: ctx.target, cwd: ctx.cwd }),
   };
-  const decision = decideHarnessPrompt(ctx);
-  if (onlyUnsupported(sel) || decision.kind === "refuse") return refused;
-  const answer = await decision.person.ask(harnessQuestion(sel));
-  const adapter = sel.candidates.find(
-    (a) => a.name === normalizeHarnessName(answer),
-  );
-  if (adapter === undefined) return refused;
-  io.remember(ctx.cwd, adapter.name);
-  return { kind: "chosen", adapter };
+  if (onlyUnsupported(sel) || ctx.target !== ctx.cwd) return settled(refused);
+  return {
+    unattended: refused,
+    attended: async (ask) => {
+      const answer = normalizeHarnessName(await ask(harnessQuestion(sel)));
+      const adapter = sel.candidates.find((a) => a.name === answer);
+      return adapter === undefined ? refused : { kind: "chosen", adapter };
+    },
+  };
 }
 
 /**

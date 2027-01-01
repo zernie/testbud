@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { markRefs } from "./mark-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -157,18 +158,7 @@ export const RULES = [
   }),
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
-  defineRule({
-    id: "mark-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A testbud:enforce, testbud:file or testbud:cmd mark in an instruction file names a linter rule that exists and is on, a file that exists, a command that runs.",
-    detector: "verifyMarkdownModeRules",
-    weights: "free",
-  }),
+  markRefs,
   defineRule({
     id: "symbol-refs",
     group: "structural",

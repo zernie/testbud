@@ -12,6 +12,7 @@
  * not through the report verb. The IO (prompt / run / remember) lives in the CLI;
  * this is the pure decision + helpers.
  */
+import { saysYes, settled, type Decision } from "./core/decision.js";
 
 // 🔴 `ModelEnv` / `hasModelAccess` / `isMeteredAccess` USED TO LIVE HERE, and
 // their whole body was ONE harness's environment variables (`ANTHROPIC_API_KEY`,
@@ -30,47 +31,44 @@ export type ExecuteSkipReason =
   | "remembered-no"; // a sticky .testbudrc choice said no
 
 /**
- * What `audit` should do about the EXECUTING checks (battery + live MCP +
- * trigger-rate), as ONE bundle:
- * - `ask`  — interactive human + something to run + no remembered no: ask on
- *            this run. There is no `run`: a yes is never remembered.
- * - `skip` — stay a deterministic read; the `reason` drives a one-line nudge.
+ * What `audit` does about the EXECUTING checks (live MCP + trigger-rate), as ONE
+ * bundle. `run` and `declined` are a person's own answers, so neither can be the
+ * outcome of an unattended run: that one is always a skip.
  */
-export type ExecuteDecision =
-  | { readonly kind: "ask" }
-  | { readonly kind: "skip"; readonly reason: ExecuteSkipReason };
+export type ExecuteDecision = Decision<
+  "run" | "declined" | ExecuteSkipReason,
+  ExecuteSkipReason
+>;
 
 export interface ExecuteEnv {
   /** Is there ANY executable surface — runnable hooks, an own-repo MCP server, or
    *  a model-invocable skill? Nothing to run → never ask, never nudge. */
   readonly hasExecutable: boolean;
-  /** Both stdin AND stdout are a terminal (a human who can answer + wait). */
-  readonly isTTY: boolean;
-  /** `--json` — machine output; stays a read even at a TTY (never prompt). */
-  readonly json: boolean;
-  /** `--no-interactive` / `--yes` — explicit agent/CI mode (never prompt). */
-  readonly noInteractive: boolean;
   /** `.testbudrc.json` says `audit.measure: false`: the human declined before.
    *  A `true` there is not an input — see `staleMeasureWarning`. */
   readonly declined: boolean;
+  /** The consent question: what a yes runs and what it costs. */
+  readonly disclosure: string;
 }
 
 /**
- * Decide what `audit` does with the executing checks. Total + pure; the first
- * matching rule wins. There is NO execution flag — `audit` is a local report, so
- * the executing checks need a human to consent:
- *  1. nothing executable → skip "nothing" (a clean read; no nudge)
- *  2. headless (`--json` / `--no-interactive` / non-TTY — an agent, a pipe, CI) →
- *     skip "headless" (no one to ask; automation uses the `testbud` testing API)
- *  3. remembered no → skip "remembered-no"
- *  4. interactive human → ask (a no is remembered, a yes is not)
+ * Decide what `audit` does with the executing checks. Total + pure. There is NO
+ * execution flag — `audit` is a local report, so they need a human to consent:
+ *  1. nothing executable → "nothing" (a clean read; no nudge)
+ *  2. nobody there (`--json` / `--no-interactive` / no terminal — an agent, a
+ *     pipe, CI) → "headless" (automation uses the `testbud` testing API)
+ *  3. a person who said no before → "remembered-no"
+ *  4. a person → asked (a no is remembered, a yes is not)
  */
 export function decideExecute(o: ExecuteEnv): ExecuteDecision {
-  if (!o.hasExecutable) return { kind: "skip", reason: "nothing" };
-  if (o.json || o.noInteractive || !o.isTTY)
-    return { kind: "skip", reason: "headless" };
-  if (o.declined) return { kind: "skip", reason: "remembered-no" };
-  return { kind: "ask" };
+  if (!o.hasExecutable) return settled("nothing");
+  return {
+    unattended: "headless",
+    attended: async (ask) => {
+      if (o.declined) return "remembered-no";
+      return (await saysYes(ask, o.disclosure)) ? "run" : "declined";
+    },
+  };
 }
 
 /**

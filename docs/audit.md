@@ -371,6 +371,9 @@ here to answer", so the checks are skipped. There is no flag that runs them.
 For automation, test the harness through the [testing API](harness-testing.md)
 and [evals](evals.md) (`triggerRate`), which exist for exactly that.
 
+Ctrl-D or Ctrl-C at a question stops the command, and the exit code is not 0. It
+is not saved as a no.
+
 ### Changing your answer
 
 Only a no is saved, in the `.testbudrc.json` at the project root, even when you
@@ -537,12 +540,12 @@ If no off-the-shelf rule fits, the **custom-rule** lane can synthesize a checker
 | `--no-html`                                                                     | do not write the HTML report                                                                                                                                                             |
 | `--no-json`                                                                     | do not write `testbud-report.json`                                                                                                                                                       |
 | `--out=<dir>`                                                                   | write both report files to `<dir>` instead of `.testbud/report/` (that folder is yours to ignore or commit)                                                                              |
-| `--no-open`                                                                     | do not open the HTML report in a browser                                                                                                                                                 |
+| `--no-open`                                                                     | do not open a browser, for the HTML report or the live one                                                                                                                               |
 | `--serve` / `--no-serve`                                                        | start (or never offer) the **live** report: a loopback-only server whose buttons run `testbud init` for you. Your own repo only. At a terminal with surfaces to adopt, `audit` offers it |
 | `--single`                                                                      | audit a root that holds many plugins as **one** harness, instead of ranking its members                                                                                                  |
 | `--harness=<name>`                                                              | override harness detection (`claude-code`, `codex`)                                                                                                                                      |
 | `--preset=<name>`                                                               | add `recommended` or `experimental` rules for this run. Experimental findings print in a separate, ungraded block                                                                        |
-| `--no-interactive`, `--yes`                                                     | never prompt (the executing checks are skipped)                                                                                                                                          |
+| `--no-interactive`, `--yes`                                                     | ask nothing: no executing checks, no offer of the live report. `--serve` still starts it                                                                                                 |
 | `--capability-diff=<before>` (`--fail-on-widen`)                                | did this version widen what your agents can do? See [capability diff](cli.md#capability-diff-audit-after---capability-diffbefore)                                                        |
 | `--prompts=<file>`, `--model=`, `--concurrency=`, `--min-prompts=`, `--trials=` | tune the skill trigger-rate check, used only when it runs. `--prompts` is a curated set (skill name → `{ prompts, irrelevant }`). The last three apply only with it                      |
 

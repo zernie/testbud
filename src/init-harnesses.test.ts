@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADAPTERS, resolveHarnessSelection } from "./adapter-registry.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { everyReader } from "./harness-selection.js";
+import { sidesOf } from "./testing/decision.test-support.js";
 import { initHarnesses, type InitHarnesses } from "./init-harnesses.js";
 import { readerOf } from "./third-harness.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
@@ -45,26 +46,23 @@ describe("initHarnesses", () => {
       declared: { [agents.name]: {}, [md.name]: {} },
     },
     { what: "one declared", files: BOTH, declared: { [agents.name]: {} } },
-  ])(
-    "$what: init sets up what every command reads",
-    async ({ files, declared }) => {
-      const input = { root: repo(...files), declared };
-      // Guards: init and lint each answering "which harnesses" their own way (#1438).
-      expect(chosenBy(await initHarnesses(input))).toEqual(
-        everyReader(resolveHarnessSelection(input)).map((h) => h.adapter.name),
-      );
-    },
-  );
+  ])("$what: init sets up what every command reads", ({ files, declared }) => {
+    const input = { root: repo(...files), declared };
+    // Guards: init and lint each answering "which harnesses" their own way (#1438).
+    expect(chosenBy(initHarnesses(input).unattended)).toEqual(
+      everyReader(resolveHarnessSelection(input)).map((h) => h.adapter.name),
+    );
+  });
 
-  it("a flag may name several, in any order", async () => {
+  it("a flag may name several, in any order", () => {
     const flag = [...every].reverse().join(",");
-    expect(chosenBy(await initHarnesses({ root: repo(), flag }))).toEqual(
+    expect(chosenBy(initHarnesses({ root: repo(), flag }).unattended)).toEqual(
       every,
     );
   });
 
-  it("no files of its own, and nobody to ask: refused, naming every candidate", async () => {
-    const answer = await initHarnesses({ root: repo() });
+  it("no files of its own, and nobody to ask: refused, naming every candidate", () => {
+    const answer = initHarnesses({ root: repo() }).unattended;
     expect(answer.kind).toBe("refused");
     for (const name of every)
       expect(JSON.stringify(answer)).toContain(`--harness=${name}`);
@@ -72,13 +70,11 @@ describe("initHarnesses", () => {
 
   it("at a terminal Enter takes what the files say, and an unknown answer writes nothing", async () => {
     const root = repo(...BOTH);
-    const enter = await initHarnesses({ root }, (_, def) =>
-      Promise.resolve(def),
-    );
+    const decision = initHarnesses({ root });
+    const { attended: enter, asked } = await sidesOf(decision);
+    expect(asked).toHaveLength(1);
     expect(chosenBy(enter)).toEqual(every);
-    const unknown = await initHarnesses({ root }, () =>
-      Promise.resolve("nobody"),
-    );
+    const { attended: unknown } = await sidesOf(decision, "nobody");
     expect(unknown.kind).toBe("refused");
   });
 });

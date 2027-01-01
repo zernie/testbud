@@ -16,6 +16,7 @@ import {
   serveAudit,
   type ServeSession,
 } from "./audit-serve.js";
+import { sidesOf } from "./testing/decision.test-support.js";
 
 const SESSION: ServeSession = {
   token: "a".repeat(32),
@@ -120,30 +121,33 @@ describe("decideServeGate", () => {
   const base = {
     serveFlag: false,
     noServeFlag: false,
-    json: false,
-    isTTY: true,
     ownRepo: true,
     adoptableCount: 2,
   };
-  it("asks at a TTY with adoptable surfaces (the default)", () => {
-    expect(decideServeGate(base)).toBe("ask");
+
+  it("asks a person once; a no, and nobody there, both skip", async () => {
+    const yes = await sidesOf(decideServeGate(base), "y");
+    expect(yes).toMatchObject({ attended: "serve", unattended: "skip" });
+    expect(yes.asked).toHaveLength(1);
+    expect((await sidesOf(decideServeGate(base))).attended).toBe("skip");
   });
-  it("--serve forces serve, --no-serve forces skip", () => {
-    expect(decideServeGate({ ...base, serveFlag: true })).toBe("serve");
-    expect(decideServeGate({ ...base, noServeFlag: true })).toBe("skip");
-  });
-  it("headless never serves (no TTY or --json)", () => {
-    expect(decideServeGate({ ...base, isTTY: false })).toBe("skip");
-    expect(decideServeGate({ ...base, json: true })).toBe("skip");
-  });
-  it("a foreign repo never serves — even with --serve (writes specs → own repo only)", () => {
-    expect(decideServeGate({ ...base, ownRepo: false })).toBe("skip");
-    expect(decideServeGate({ ...base, ownRepo: false, serveFlag: true })).toBe(
+
+  it.each([
+    ["--serve, with or without a person", { serveFlag: true }, "serve"],
+    ["--no-serve", { noServeFlag: true, serveFlag: true }, "skip"],
+    ["a foreign repo (serve writes specs)", { ownRepo: false }, "skip"],
+    [
+      "a foreign repo, even with --serve",
+      { ownRepo: false, serveFlag: true },
       "skip",
-    );
-  });
-  it("nothing adoptable → skip the prompt", () => {
-    expect(decideServeGate({ ...base, adoptableCount: 0 })).toBe("skip");
+    ],
+    ["nothing adoptable", { adoptableCount: 0 }, "skip"],
+  ])("is settled without a question by %s", async (_by, over, gate) => {
+    expect(await sidesOf(decideServeGate({ ...base, ...over }), "y")).toEqual({
+      unattended: gate,
+      attended: gate,
+      asked: [],
+    });
   });
 });
 

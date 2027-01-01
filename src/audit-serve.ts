@@ -36,6 +36,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { saysYes, settled, type Decision } from "./core/decision.js";
 
 /** A per-run server session: the secret token + the adopt allowlist. */
 export interface ServeSession {
@@ -159,32 +160,37 @@ export function newToken(): string {
   return randomBytes(16).toString("hex");
 }
 
-/** Whether `audit` should start the live adoption server. */
-export type ServeGate = "serve" | "skip" | "ask";
+/** Whether `audit` starts the live adoption server. */
+export type ServeGate = "serve" | "skip";
 
 /**
  * The pure serve-gate decision (option B). A plain `audit` stays a terminating,
- * headless-safe read; the live server is only ever offered/started INTERACTIVELY
- * and OWN-REPO (it writes specs — never into a stranger's dir):
- *   - `--no-serve`, a foreign repo, or `--json`/headless → skip (never serve).
- *   - `--serve` → serve (force, skip the prompt).
- *   - a TTY with adoptable surfaces → ask once ("open the live report?").
- *   - a TTY with nothing to adopt → skip (no point).
+ * headless-safe read; the live server is only ever offered INTERACTIVELY and
+ * OWN-REPO (it writes specs — never into a stranger's dir):
+ *   - `--no-serve` or a foreign repo → skip (never serve).
+ *   - `--serve` → serve: asked for by name, so nobody has to be there.
+ *   - nothing to adopt → skip.
+ *   - adoptable surfaces → a person is asked once; with nobody there, skip.
  */
 export function decideServeGate(o: {
   serveFlag: boolean;
   noServeFlag: boolean;
-  json: boolean;
-  isTTY: boolean;
   ownRepo: boolean;
   adoptableCount: number;
-}): ServeGate {
-  if (o.noServeFlag) return "skip";
-  if (!o.ownRepo) return "skip"; // serve writes specs → own repo only
-  if (o.serveFlag) return "serve";
-  if (o.json || !o.isTTY) return "skip"; // headless never serves
-  if (o.adoptableCount === 0) return "skip"; // nothing to adopt
-  return "ask";
+}): Decision<ServeGate> {
+  if (o.noServeFlag || !o.ownRepo) return settled("skip"); // serve writes specs → own repo only
+  if (o.serveFlag) return settled("serve");
+  if (o.adoptableCount === 0) return settled("skip");
+  return {
+    unattended: "skip",
+    attended: async (ask) =>
+      (await saysYes(
+        ask,
+        "\nOpen the live report to create specs with one click? [y/N] ",
+      ))
+        ? "serve"
+        : "skip",
+  };
 }
 
 /** The outcome of running an adopt action, reported back to the report UI. */

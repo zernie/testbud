@@ -12,12 +12,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
 import type { PackageManager } from "nypm";
+import type { Audience } from "../core/audience.js";
 import {
   yarnMajor,
   type InstallStep,
   type ManagerFacts,
 } from "../core/package-install.js";
 import { inherited, tryGit } from "./git.io.js";
+import { stdinFor } from "./keyboard.io.js";
 
 /** A step that runs something. */
 export type RunnableStep = Exclude<InstallStep, { kind: "none" }>;
@@ -146,6 +148,10 @@ export type InstallOutcome =
   | { readonly kind: "done" }
   | { readonly kind: "failed"; readonly why: string };
 
+/** nypm composes the command for `pm` in `dir` and runs nothing. */
+const composeOnly = (packageManager: Readonly<PackageManager>, cwd: string) =>
+  ({ cwd, packageManager, corepack: false, dry: true }) as const;
+
 /** The argv a step runs, composed by nypm without running it. */
 async function stepArgv(
   step: Readonly<RunnableStep>,
@@ -153,7 +159,7 @@ async function stepArgv(
   dir: string,
 ): Promise<readonly [string, string[]]> {
   const nypm = await import("nypm");
-  const options = { cwd: dir, packageManager: pm, corepack: false, dry: true };
+  const options = composeOnly(pm, dir);
   const { exec } = await (step.kind === "add"
     ? nypm.addDependency(`testbud@${step.spec}`, {
         ...options,
@@ -167,6 +173,12 @@ async function stepArgv(
     : [exec.command, exec.args];
 }
 
+/** Where a manager runs, and who can answer what it asks. */
+export interface RunPlace {
+  readonly dir: string;
+  readonly audience: Audience;
+}
+
 /**
  * Run one step through the package manager, its output on the terminal.
  *
@@ -178,23 +190,25 @@ async function stepArgv(
 export async function runStep(
   step: Readonly<RunnableStep>,
   pm: Readonly<PackageManager>,
-  dir: string,
+  at: RunPlace,
 ): Promise<InstallOutcome> {
-  return runArgv(await stepArgv(step, pm, dir), dir);
+  return runArgv(await stepArgv(step, pm, at.dir), at);
 }
 
 /** Run one composed command in `dir`, its output on the terminal (see {@link runStep}). */
 async function runArgv(
   [command, args]: readonly [string, readonly string[]],
-  dir: string,
+  { dir, audience }: RunPlace,
 ): Promise<InstallOutcome> {
   const { x } = await import("tinyexec");
-  const stdin = process.stdin.isTTY ? "inherit" : "ignore";
   try {
     await x(command, [...args], {
       nodePath: false,
       throwOnError: true,
-      nodeOptions: { cwd: dir, stdio: [stdin, "inherit", "inherit"] },
+      nodeOptions: {
+        cwd: dir,
+        stdio: [stdinFor(audience), "inherit", "inherit"],
+      },
     });
     return { kind: "done" };
   } catch (e) {
@@ -212,11 +226,11 @@ async function runArgv(
  */
 export async function swapLegacyPackage(
   pm: Readonly<PackageManager>,
-  dir: string,
+  at: RunPlace,
   want: Readonly<{ spec: string; dev: boolean; legacyName: string }>,
 ): Promise<InstallOutcome> {
   const nypm = await import("nypm");
-  const options = { cwd: dir, packageManager: pm, corepack: false, dry: true };
+  const options = composeOnly(pm, at.dir);
   const argv = (r: Readonly<Awaited<ReturnType<typeof nypm.addDependency>>>) =>
     r.exec === undefined ? null : ([r.exec.command, r.exec.args] as const);
   const add = argv(
@@ -228,6 +242,6 @@ export async function swapLegacyPackage(
   const remove = argv(await nypm.removeDependency(want.legacyName, options));
   if (add === null || remove === null)
     return { kind: "failed", why: `nypm composed no command for ${pm.name}` };
-  const added = await runArgv(add, dir);
-  return added.kind === "done" ? runArgv(remove, dir) : added;
+  const added = await runArgv(add, at);
+  return added.kind === "done" ? runArgv(remove, at) : added;
 }

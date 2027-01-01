@@ -540,7 +540,7 @@
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
@@ -1373,7 +1373,7 @@
   },
   "src/cli-main.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 15
+      "count": 13
     },
     "complexity": {
       "count": 15
@@ -1382,13 +1382,13 @@
       "count": 52
     },
     "functional/no-let": {
-      "count": 38
+      "count": 36
     },
     "functional/no-loop-statements": {
       "count": 47
     },
     "functional/prefer-immutable-types": {
-      "count": 96
+      "count": 95
     },
     "local/no-hand-rolled-result": {
       "count": 1
@@ -1412,16 +1412,16 @@
       "count": 52
     },
     "max-params": {
-      "count": 11
+      "count": 9
     },
     "max-statements": {
       "count": 38
     },
     "no-console": {
-      "count": 278
+      "count": 277
     },
     "no-restricted-globals": {
-      "count": 127
+      "count": 112
     },
     "sonarjs/cognitive-complexity": {
       "count": 33

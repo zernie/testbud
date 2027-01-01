@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 377 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 378 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, n, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -110,6 +110,7 @@ declare module "testbud/generated" {
     | "max-nested-callbacks"
     | "max-params"
     | "max-statements"
+    | "n/no-restricted-import"
     | "no-async-promise-executor"
     | "no-case-declarations"
     | "no-class-assign"
@@ -528,6 +529,7 @@ declare module "testbud/spec" {
       | "max-nested-callbacks"
       | "max-params"
       | "max-statements"
+      | "n/no-restricted-import"
       | "no-async-promise-executor"
       | "no-case-declarations"
       | "no-class-assign"

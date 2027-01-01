@@ -47,4 +47,9 @@ export const HOOK_RUNTIME_KINDS = [
 ] as const;
 
 export type Verb = (typeof VERBS)[number];
+
+/** Whether `word` is one of {@link VERBS}. */
+export const isVerb = (word: string): word is Verb =>
+  VERBS.some((v) => v === word);
+
 export type HookRuntimeKind = (typeof HOOK_RUNTIME_KINDS)[number];

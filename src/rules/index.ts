@@ -21,7 +21,7 @@ import {
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
-import { defineRule, type RuleSet, type RuleSpec } from "../core/rule.js";
+import type { RuleSet, RuleSpec } from "../core/rule.js";
 import type { ChargedKind, Weights } from "../core/weight-by-kind.js";
 import { RULE_GROUPS, type RuleGroupName } from "./groups.js";
 import { PRICES, type PriceId } from "./prices.js";
@@ -65,6 +65,12 @@ import { coverage } from "./coverage.js";
 import { compileBudget } from "./compile-budget.js";
 import { contextCreep } from "./context-creep.js";
 import { deprecatedKeyFiles } from "./deprecated-key-files.js";
+import { markRefs } from "./mark-refs.js";
+import { symbolRefs } from "./symbol-refs.js";
+import { mcpRefs } from "./mcp-refs.js";
+import { orphanDocs } from "./orphan-docs.js";
+import { docRefs } from "./doc-refs.js";
+import { unmarkedRefs } from "./unmarked-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -94,56 +100,10 @@ export type ShippedRule = RuleSpec &
 /** Every rule, in the config schema's key order. */
 export const RULES = [
   specRefs,
-  // The twins of `spec-refs`: the same references, declared by a mark in the
-  // markdown instead of a builder in a spec (read in spec-managed files too, #974).
-  defineRule({
-    id: "mark-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A testbud:enforce, testbud:file or testbud:cmd mark in an instruction file names a linter rule that exists and is on, a file that exists, a command that runs.",
-    detector: "verifyMarkdownModeRules",
-    weights: "free",
-  }),
-  defineRule({
-    id: "symbol-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A file-qualified symbol reference (path.ext#symbol) in an instruction file names a file that defines that symbol.",
-    detector: "verifySymbolRefs",
-    weights: "free",
-  }),
-  defineRule({
-    id: "mcp-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A testbud:mcp server#tool mark in an instruction file names a tool its declared MCP server lists.",
-    detector: "verifyMcpRefs",
-    weights: "free",
-  }),
-  defineRule({
-    id: "orphan-docs",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["docs"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "Opt-in: a doc in a configured dir (default docs/) that no other .md references.",
-    detector: "findOrphanDocs",
-    weights: "free",
-  }),
+  markRefs,
+  symbolRefs,
+  mcpRefs,
+  orphanDocs,
   duplicateRules,
   requireInstructionsSpec,
   requireSkillSpec,
@@ -152,17 +112,7 @@ export const RULES = [
   untestedSubagent,
   untestedHook,
   untestedOutputStyle,
-  defineRule({
-    id: "unmarked-refs",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "Code-shaped refs in an instruction file are marked (verifiable).",
-    detector: "collectRefIssues",
-    weights: "free",
-  }),
+  unmarkedRefs,
   skillFrontmatter,
   skillMissingFence,
   subagentToolContract,
@@ -190,20 +140,7 @@ export const RULES = [
   delegationTrifecta,
   hookBlockIneffective,
   hookMatcher,
-  defineRule({
-    id: "doc-refs",
-    // OFF for a measured reason, not a rollout one: 0 true positives over
-    // 2 582 markdown files — a fence in prose is a drawing of config.
-    group: "nudge",
-    bucket: "external-decidable",
-    surface: ["docs"],
-    defaultSeverity: "off",
-    cure: "edit",
-    summary:
-      "Builder calls quoted in markdown ```ts fences resolve for real (opt-in: a fence is usually a drawing of config, not config).",
-    detector: "findDocRefs",
-    weights: "free",
-  }),
+  docRefs,
   contextCreep,
   contextTruncation,
   deprecatedKeyFiles,

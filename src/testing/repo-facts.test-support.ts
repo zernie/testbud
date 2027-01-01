@@ -23,3 +23,19 @@ export const repoFacts = (over: Partial<RepoFacts> = {}): RepoFacts => ({
   scripts: unasked,
   ...over,
 });
+
+type InstructionText = ReturnType<RepoFacts["instructionFiles"]>[number];
+
+/** An instruction file by hand that marks nothing, with `over` in place. */
+export const instructionText = (
+  over: Partial<InstructionText> = {},
+): InstructionText => ({
+  path: "CLAUDE.md",
+  surface: "instruction",
+  text: "# Rules\n",
+  spec: { kind: "not-owed" },
+  marks: () => [],
+  symbols: () => Promise.resolve([]),
+  mcpTools: () => [],
+  ...over,
+});

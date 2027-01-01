@@ -20,7 +20,6 @@
 import { z } from "zod";
 
 import {
-  stringList,
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
@@ -53,6 +52,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { untestedOutputStyle } from "./untested-output-style.js";
 import { untestedHook } from "./untested-hook.js";
 import { untestedSubagent } from "./untested-subagent.js";
 import { untestedSkill } from "./untested-skill.js";
@@ -69,18 +69,6 @@ const coverageThresholds = z
     linterRules: z.number().optional(),
     /** Min % of npm scripts documented in spec commands. */
     scripts: z.number().optional(),
-  })
-  .strict();
-
-/**
- * Discovery options shared by the `untested-*` rules. `include` is where tests
- * live — a real option of the rule. Skipping paths is not: that is `overrides`
- * with the rule off.
- */
-const testCoverageConfig = z
-  .object({
-    include: stringList.optional(),
-    testExtension: z.string().optional(),
   })
   .strict();
 
@@ -264,18 +252,7 @@ export const RULES = [
   untestedSkill,
   untestedSubagent,
   untestedHook,
-  defineRule({
-    id: "untested-output-style",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["output-style"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "An output style ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
+  untestedOutputStyle,
   defineRule({
     id: "unmarked-refs",
     group: "nudge",

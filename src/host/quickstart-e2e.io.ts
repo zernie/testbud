@@ -152,13 +152,15 @@ export async function runAsync(
 
 /**
  * The pty driver: runs its argv at a terminal, copies what it prints, and presses Enter whenever
- * the output stops at a `[y/N]` or `(y)` question, so it takes every default. A question of any
- * other shape is never answered: the command runs into its timeout and fails with its transcript.
+ * the output stops at a yes/no question or at one of `init`'s (`(full)`, `(both)`), so it takes
+ * every default. A question of any other shape is never answered: the command runs into its
+ * timeout and fails with its transcript.
  * Python because its standard library has a pty on Linux and macOS alike; Node's has none.
  */
 const PTY_DRIVER = String.raw`
 import os, pty, re, select, sys
 ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+QUESTION = re.compile(rb"(\[y/N\]|\[Y/n\]|\((y|full|both)\)):?\s*$")
 pid, fd = pty.fork()
 if pid == 0:
     os.execvp(sys.argv[1], sys.argv[1:])
@@ -175,7 +177,7 @@ while True:
         sys.stdout.buffer.write(data)
         sys.stdout.flush()
         seen += data
-        if ANSI.sub(b"", seen).rstrip().endswith((b"[y/N]", b"(y)")):
+        if QUESTION.search(ANSI.sub(b"", seen)):
             os.write(fd, b"\r")
             seen = b""
 _, status = os.waitpid(pid, 0)

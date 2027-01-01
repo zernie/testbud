@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { NOBODY } from "../core/audience.js";
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
 import {
   changedLockfiles,
@@ -142,7 +143,10 @@ describe("the binary a step runs", () => {
   /** Install in `dir` with PATH set to `bins` under it, as the user's shell has it. */
   async function install(dir: string, ...bins: string[]) {
     vi.stubEnv("PATH", bins.map((b) => join(dir, b)).join(delimiter));
-    return runStep({ kind: "install" }, await detectManager(dir), dir);
+    return runStep({ kind: "install" }, await detectManager(dir), {
+      dir,
+      audience: NOBODY,
+    });
   }
 
   test("the user's PATH order decides, not node_modules/.bin or node's directory (#943)", async () => {

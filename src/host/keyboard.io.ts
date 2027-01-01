@@ -1,7 +1,8 @@
 /**
  * The one door to a person at the keyboard. It decides and opens in one call, so
  * there is no way to get a `Person` without the flags and the streams having been
- * read. ESLint refuses `node:readline` everywhere else in `src/` (#1712).
+ * read. ESLint refuses an import of `node:readline` in any other `.ts` file of
+ * `src/` (#1712).
  */
 import { createInterface } from "node:readline";
 import { audienceFrom, type Audience, type Person } from "../core/audience.js";

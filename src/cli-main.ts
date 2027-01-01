@@ -6878,6 +6878,7 @@ function runnableStep(here: ManagerHere, cwd: string): RunnableStep | null {
  */
 async function testbudPackageStep(
   install: boolean,
+  audience: Audience,
 ): Promise<PackageStepOutcome> {
   const cwd = process.cwd();
   const created = createPackageJsonIfMissing(cwd);
@@ -6887,7 +6888,7 @@ async function testbudPackageStep(
   const ran =
     step === null
       ? { failed: false, written: [] }
-      : await doPackageStep({ step, here, install });
+      : await doPackageStep({ step, here, install, audience });
   const written = [...new Set([...created, ...ran.written])];
   return { written, manager: here.pm.name, failed: ran.failed };
 }
@@ -6897,13 +6898,15 @@ async function doPackageStep({
   step,
   here,
   install,
+  audience,
 }: Readonly<{
   step: RunnableStep;
   here: ManagerHere;
   install: boolean;
+  audience: Audience;
 }>): Promise<Pick<PackageStepOutcome, "failed" | "written">> {
   const command = await stepCommand(step, here.facts);
-  if (install) return runPackageStep(step, here, command);
+  if (install) return runPackageStep(step, here, { command, audience });
   console.log(`  Not installing (--no-install): run \`${command}\``);
   const declared =
     step.kind === "add"
@@ -6918,12 +6921,12 @@ async function doPackageStep({
 async function runPackageStep(
   step: RunnableStep,
   here: ManagerHere,
-  command: string,
+  { command, audience }: Readonly<{ command: string; audience: Audience }>,
 ): Promise<Pick<PackageStepOutcome, "failed" | "written">> {
   const cwd = process.cwd();
   const lockfiles = lockfileSnapshot(here.pm, cwd);
   console.log(`\nInstalling testbud: ${command}`);
-  const outcome = await runStep(step, here.pm, cwd);
+  const outcome = await runStep(step, here.pm, { dir: cwd, audience });
   if (outcome.kind === "failed") {
     console.log(
       `✗ Installing testbud failed (${outcome.why}). Everything else is written; retry with: ${command}`,
@@ -7148,21 +7151,21 @@ async function setup(args: string[]): Promise<void> {
   // widen the rules, scaffold files or rewrite a pin. Decided from disk, before
   // any prompt — the minimal run asks nothing.
   const state = currentAdoptionState();
+  // Who can answer the package manager's own questions. Testbud's questions go to
+  // the narrower `audience` below: `--ci-only` settles ours, not pnpm's.
+  const atKeyboard = audienceAtTerminal({
+    optedOut: parsed.yes,
+    machineOutput: false,
+    needs: "stdin",
+  });
   if (rerunScope(parsed, state) === "minimal" && state.kind === "adopted") {
-    await minimalRerun(parsed, state);
+    await minimalRerun(parsed, state, atKeyboard);
     return;
   }
 
   // Plan: defaults → flags → interactive prompts (only a human at a TTY).
   let plan = resolvePlan(parsed);
-  const audience = setupAudience(
-    parsed,
-    audienceAtTerminal({
-      optedOut: parsed.yes,
-      machineOutput: false,
-      needs: "stdin",
-    }),
-  );
+  const audience = setupAudience(parsed, atKeyboard);
   if (audience.kind === "person") {
     plan = resolvePlan(parsed, await collectSetupAnswers(askOr(audience)));
   }
@@ -7220,7 +7223,9 @@ async function setup(args: string[]): Promise<void> {
   // file this run writes imports it (a spec, a starter test): the CI-only gate
   // writes neither, so it leaves package.json and the lockfile alone (#1162).
   // An existing declaration is never edited (#750).
-  const pkgStep = plan.plugin ? await testbudPackageStep(parsed.install) : null;
+  const pkgStep = plan.plugin
+    ? await testbudPackageStep(parsed.install, atKeyboard)
+    : null;
   written.push(...(pkgStep?.written ?? (await setupDevDep(plan))));
 
   // CI — the production Action (+ a harness job when Pillar 2 is on).
@@ -7342,7 +7347,11 @@ async function askSandboxInstall(
   printIndented(step.printed);
   if (!(await saysYes(step.person, step.question))) return [];
   const failed = step.commands.find(
-    (command) => runInstallCommand(command, "inherit") !== 0,
+    (command) =>
+      runInstallCommand(command, {
+        stdout: "inherit",
+        audience: step.person,
+      }) !== 0,
   );
   const after = sandboxInitStep({
     release,
@@ -7398,6 +7407,7 @@ function currentAdoptionState(): AdoptionState {
 async function minimalRerun(
   parsed: Readonly<ParsedSetupArgs>,
   state: Extract<AdoptionState, { kind: "adopted" }>,
+  atKeyboard: Audience,
 ): Promise<void> {
   const plan = resolvePlan(parsed);
   if (!(await packageManagerAccepted(plan.plugin))) return;
@@ -7408,7 +7418,10 @@ async function minimalRerun(
     `testbud is already set up here (found ${state.evidence}) — adding only what is missing.\n`,
   );
   printDetection(detected, harnesses, chosen.basis);
-  const { written, failed } = await minimalWrites(plan, parsed, harnesses);
+  const { written, failed } = await minimalWrites(plan, harnesses, {
+    install: parsed.install,
+    atKeyboard,
+  });
   if (written.length === 0) console.log("\nNothing was missing.");
   const followUps = fullSetupFollowUps(
     fullSetupGap(plan, detected, { harnesses }),
@@ -7430,10 +7443,12 @@ async function minimalRerun(
  */
 async function minimalWrites(
   plan: Readonly<SetupPlan>,
-  parsed: Readonly<ParsedSetupArgs>,
   harnesses: readonly string[],
+  how: Readonly<{ install: boolean; atKeyboard: Audience }>,
 ): Promise<{ readonly written: readonly string[]; readonly failed: boolean }> {
-  const pkgStep = plan.plugin ? await testbudPackageStep(parsed.install) : null;
+  const pkgStep = plan.plugin
+    ? await testbudPackageStep(how.install, how.atKeyboard)
+    : null;
   const links = plan.plugin ? linkSkillsOnly(harnesses) : [];
   const rows =
     pkgStep === null ? [] : wireInitHooks(harnesses, pkgStep.manager);
@@ -9789,7 +9804,11 @@ async function handleRunScripts(
   if (kind === "test")
     sandboxPreflight({
       facts: readCiSandboxFacts,
-      run: (command) => runInstallCommand(command, json ? "stderr" : "inherit"),
+      run: (command) =>
+        runInstallCommand(command, {
+          stdout: json ? "stderr" : "inherit",
+          audience: NOBODY,
+        }),
       reprobe: probeSandbox,
       say,
     });
@@ -11772,11 +11791,21 @@ async function migrateSwapPackage(
   dev: boolean,
 ): Promise<SwapOutcome> {
   const pm = await detectManager(root);
-  const outcome = await swapLegacyPackage(pm, root, {
-    spec: testbudDepSpec(),
-    dev,
-    legacyName: LEGACY_NAME,
+  // `migrate` asks nothing itself and has no opt-out flag.
+  const audience = audienceAtTerminal({
+    optedOut: false,
+    machineOutput: false,
+    needs: "stdin",
   });
+  const outcome = await swapLegacyPackage(
+    pm,
+    { dir: root, audience },
+    {
+      spec: testbudDepSpec(),
+      dev,
+      legacyName: LEGACY_NAME,
+    },
+  );
   return outcome.kind === "done" ? { kind: "done", manager: pm.name } : outcome;
 }
 

@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "vitest";
 
+import { NOBODY } from "../core/audience.js";
 import {
   GITHUB_HOSTED_INSTALL,
   type CiSandboxFacts,
@@ -182,7 +183,11 @@ describe("sandboxPreflight off a GitHub-hosted runner, or when an install fails"
 describe("runInstallCommand", () => {
   test("returns the shell command's exit status", () => {
     // Guards: success and failure are told apart by the real shell's status.
-    expect(runInstallCommand("true", "stderr")).toBe(0);
-    expect(runInstallCommand("exit 3", "stderr")).toBe(3);
+    expect(
+      runInstallCommand("true", { stdout: "stderr", audience: NOBODY }),
+    ).toBe(0);
+    expect(
+      runInstallCommand("exit 3", { stdout: "stderr", audience: NOBODY }),
+    ).toBe(3);
   });
 });

@@ -5,7 +5,8 @@
  * new question cannot forget `--no-interactive` (#1712).
  *
  * The one place that makes a `Person` is `src/host/keyboard.io.ts`; ESLint
- * refuses `node:readline` in the rest of `src/`.
+ * refuses an import of `node:readline` in any other `.ts` file of `src/`. A
+ * program testbud starts can ask too, so it gets the keyboard by {@link stdinFor}.
  */
 
 /** Someone who can answer. Holding one is the only way to ask. */
@@ -29,8 +30,8 @@ export const OPT_OUT_FLAGS = ["--yes", "-y", "--no-interactive"] as const;
 
 /**
  * Whether the command line says {@link OPT_OUT_FLAGS "do not ask me"}: the only
- * reader of these flags. What a command does INSTEAD of asking is its own: `audit` stays a read,
- * `eval` runs every matched file, `init` takes its defaults.
+ * reader of these flags. What a command does INSTEAD of asking is its own:
+ * `audit` stays a read, `eval` runs every matched file, `init` takes its defaults.
  */
 export function optedOutOfQuestions(args: readonly string[]): boolean {
   return OPT_OUT_FLAGS.some((f) => args.includes(f));
@@ -51,6 +52,15 @@ export function audienceFrom(facts: AudienceFacts, person: Person): Audience {
   return facts.atTerminal && !facts.optedOut && !facts.machineOutput
     ? person
     : NOBODY;
+}
+
+/**
+ * The stdin of a program testbud starts, which may have questions of its own
+ * (pnpm asks before it rebuilds `node_modules`): the keyboard only when somebody
+ * is there. With nobody, the program gets no input and has to decide or fail.
+ */
+export function stdinFor(audience: Audience): "inherit" | "ignore" {
+  return audience.kind === "person" ? "inherit" : "ignore";
 }
 
 /** A yes/no question that defaults to NO: true only for an explicit `y` / `yes`. */

@@ -3421,8 +3421,8 @@ interface LintInput extends Omit<BundleRun, "config"> {
   /** The instruction files that are checked, and those in hidden folders. */
   readonly files: readonly string[];
   readonly hidden: readonly string[];
-  /** Whether the run was handed paths, so it is about those files alone. */
-  readonly scoped: boolean;
+  /** The paths given on the command line; none means the whole repository. */
+  readonly named: readonly string[];
   /** Whether `--update-baseline` was given. */
   readonly update: boolean;
   /** The linter rules that are on, each read once. */
@@ -3502,7 +3502,7 @@ function lintInput(call: LintCall): LintInput {
     checks: bundleChecks(run, [target, ...(all ? nested : [])]),
     files: findInstructionFiles(restArgs, excludes, agentDirs(harnesses)),
     hidden: findHiddenInstructionFiles(frame.root, restArgs, excludes),
-    scoped: restArgs.length > 0,
+    named: restArgs,
     update: flags.includes("--update-baseline"),
     linterRules: once(() => linterCoverage(excludes)),
     guidance: once(() => countGuidanceRules(excludes)),
@@ -3515,6 +3515,12 @@ const harnessesSaid = ({ harnesses, target }: LintInput): readonly Said[] =>
     harnessLine(harnesses),
     ...unlistedNotes(harnesses, harnessEvidenceAt(target)),
   ].map(plain);
+
+/** The paths named on the command line that the config leaves out. */
+const namedAnywaySaid = ({ excludes, named }: LintInput): readonly Said[] =>
+  named
+    .flatMap((path) => explicitOverrideNote(excludes, path, "linting") ?? [])
+    .map(plain);
 
 /** What the run covers of a repository that holds several plugins: never silent. */
 function nestedSaid(run: LintInput): readonly Said[] {
@@ -3552,7 +3558,7 @@ const duplicatesSaid = async (run: LintInput): Promise<readonly Said[]> => [
   ...(await findDuplicateRules(
     run.excludes,
     run.rules,
-    run.scoped ? run.files : undefined,
+    run.named.length > 0 ? run.files : undefined,
   )),
 ];
 
@@ -3652,6 +3658,7 @@ type LintPart = (run: LintInput) => readonly Said[] | Promise<readonly Said[]>;
 /** The parts of a `lint` run, in the order the log has them. */
 const LINT_PARTS: readonly LintPart[] = [
   harnessesSaid,
+  namedAnywaySaid,
   nestedSaid,
   instructionFilesSaid,
   (run) => verifyMarkdownModeRules(run, run.files, run.config),
@@ -8018,17 +8025,12 @@ function findInstructionFiles(
   // Explicit args: expand a DIRECTORY to the instruction files inside it (so
   // `testbud lint .` works), keep a file arg as-is, and pass a non-existent arg
   // through unchanged (lint reports it as not-found rather than crashing).
-  const out: string[] = [];
-  for (const arg of restArgs) {
+  return restArgs.flatMap((arg) => {
     const abs = resolve(process.cwd(), arg);
-    noteExplicitOverride(excludes, arg, "linting");
-    if (existsSync(abs) && lstatSync(abs).isDirectory()) {
-      out.push(...discoverIn(abs));
-    } else {
-      out.push(arg);
-    }
-  }
-  return out;
+    return existsSync(abs) && lstatSync(abs).isDirectory()
+      ? discoverIn(abs)
+      : [arg];
+  });
 }
 
 /** Value of a `--flag=value` arg (the `=` form, so it never collides with a positional). */

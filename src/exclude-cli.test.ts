@@ -199,6 +199,10 @@ describe("exclude e2e — `vendored` (bare name) excluded", () => {
       /note: vendored\/CLAUDE\.md matches exclude "vendored" — linting because you named it/,
     );
     assert.match(l.out, /\[require-instructions-spec\]/, "processed");
+    // Guards: the note is a line of the log, never text before the JSON.
+    assert.doesNotThrow(
+      () => void JSON.parse(run("lint vendored/CLAUDE.md --json", dir).out),
+    );
     const t = run("test vendored/theirs.harness.mjs", dir);
     assert.match(
       t.out,

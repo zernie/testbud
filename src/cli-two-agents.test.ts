@@ -131,7 +131,7 @@ describe("lint checks every declared harness", () => {
         const files = { ...instructions(md), ...instructions(agents), ...bad };
         // What lint says when `a` is the only harness, raised to an error.
         const alone = await lintJson({ ...files, ...config([a]) });
-        const mine = alone.filter((f) => f.message.includes("surface"));
+        const mine = alone.filter((f) => f.message.includes("add e.g."));
         expect(mine, a.name).not.toEqual([]);
         const rules = Object.fromEntries(mine.map((f) => [f.rule, "error"]));
         const dir = repo({ ...files, ...config(order, { rules }) });
@@ -219,7 +219,7 @@ describe("a finding says whose it is", () => {
       ...skill(a, "own", ONE),
       ...config(order),
     });
-    const untested = found.filter((f) => f.message.includes("surface"));
+    const untested = found.filter((f) => f.message.includes("add e.g."));
     expect(untested.map((f) => f.harnesses)).toEqual([[a.name]]);
   });
 

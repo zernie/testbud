@@ -245,7 +245,7 @@ describe("exclude e2e — control: `exclude: []` makes every row FIRE", () => {
     assert.notEqual(r.code, 0);
     assert.match(
       r.out,
-      /\[require-instructions-spec\] No spec file found for ".*vendored\/CLAUDE\.md"/,
+      /\[require-instructions-spec\] \S+ No spec file found for ".*vendored\/CLAUDE\.md"/,
       "row 2",
     );
     assert.match(

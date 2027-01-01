@@ -316,7 +316,7 @@ function lintSpecFindings(
   });
   const found = [
     ...r.stdout.matchAll(
-      /\[require-instructions-spec\] No spec file found for "([^"]+)"/g,
+      /\[require-instructions-spec\] \S+ No spec file found for "([^"]+)"/g,
     ),
   ]
     .map((m) => m[1])

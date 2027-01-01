@@ -61,14 +61,14 @@ test("fires on an output style with no test beside it (default: warn)", () => {
   const { out } = lint();
   assert.match(
     out,
-    /output-style \.claude\/output-styles\/status-block\.md: add e\.g\. \.claude\/output-styles\/status-block\.harness\./,
+    /\.claude\/output-styles\/status-block\.md: output-style ships without a test or eval; add e\.g\. \.claude\/output-styles\/status-block\.harness\./,
   );
 });
 
 test("is silent once a colocated harness covers the style", () => {
   write(".claude/output-styles/status-block.harness.mjs", "// covered\n");
   const { out } = lint();
-  assert.doesNotMatch(out, /output-style \.claude/);
+  assert.doesNotMatch(out, /output-style ships without/);
 });
 
 test('"error" fails the run on an untested style, and the hook rule does not decide it', () => {
@@ -76,7 +76,7 @@ test('"error" fails the run on an untested style, and the hook rule does not dec
   const { code, out } = lint();
   // The finding itself, not merely a non-zero exit: an UNKNOWN rule key also
   // exits 2 (a config error), and that would pass this test for no reason.
-  assert.match(out, /output-style \.claude\/output-styles\/status-block\.md/);
+  assert.match(out, /status-block\.md: output-style ships without/);
   assert.equal(code, 2, out);
 });
 
@@ -90,7 +90,7 @@ test("false switches the kind off: the style is not scanned at all", () => {
   rules({ "untested-output-style": false });
   // The finding's form, not the bare word: the `Harness:` line may name the
   // style's path as the evidence it was chosen by (#1025).
-  assert.doesNotMatch(lint().out, /output-style \.claude/);
+  assert.doesNotMatch(lint().out, /output-style ships without/);
 });
 
 test("the audit inventory counts the style", () => {

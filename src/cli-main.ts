@@ -129,7 +129,7 @@ import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
 import { parsePresetFlags } from "./core/config-schema.js";
 import { extendedPresets } from "./core/presets.js";
-import { VERBS, type Verb } from "./cli-commands.js";
+import { isVerb, type Verb } from "./cli-commands.js";
 import {
   formatUnknownFlag,
   knownFlagsFor,
@@ -139,7 +139,7 @@ import {
 } from "./cli-flag-check.js";
 import {
   parseSetupArgs,
-  shouldPrompt,
+  flagsSettleSetup,
   resolvePlan,
   planPluginInstall,
   globalInstallToRun,
@@ -150,7 +150,7 @@ import {
   type SetupDryRunFacts,
   type PackageStepPreview,
   type WorkflowRewrite,
-  collectSetupAnswers,
+  SETUP_WIZARD,
   gateOnlyInvitation,
   adoptionState,
   projectConfigState,
@@ -164,10 +164,9 @@ import {
   type AdoptionState,
   type FullSetupGap,
   type SetupPlan,
-  type SetupAnswers,
-  type AskFn,
   type ParsedSetupArgs,
   sandboxInitStep,
+  type SandboxInitStep,
 } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
 import type {
@@ -321,6 +320,7 @@ import {
   stepCommand,
   swapLegacyPackage,
   type RunnableStep,
+  type RunPlace,
 } from "./host/package-manager.io.js";
 import type { SwapOutcome } from "./migrate-report.js";
 import { LEGACY_NAME } from "./core/legacy-names.js";
@@ -398,7 +398,7 @@ import {
   nonEmpty,
   type NonEmpty,
 } from "./core/harness-evidence.js";
-import { initHarnesses } from "./init-harnesses.js";
+import { initHarnesses, type InitHarnesses } from "./init-harnesses.js";
 import {
   compileForEach,
   distinctFindings,
@@ -414,6 +414,11 @@ import {
 } from "./harness-choice.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { LeftUnanswered, settle, type Audience } from "./core/audience.js";
+import { mayAsk, optedOutOfQuestions } from "./ask-policy.js";
+import { withoutAsking, type Decision } from "./core/decision.js";
+import { decideRunScripts } from "./eval-consent.js";
+import { audienceAtKeyboard } from "./host/keyboard.io.js";
 import { skillFrontmatterDropWarnings } from "./skill-harness.js";
 import {
   fenceAgentGlobs,
@@ -485,7 +490,6 @@ import {
   readOsRelease,
 } from "./host/sandbox-availability.io.js";
 import { missingBeforeProbe } from "./core/sandbox-availability.js";
-import type { OsRelease } from "./core/sandbox-cure.js";
 import {
   buildRuleInventory,
   type RuleInventoryItem,
@@ -645,7 +649,6 @@ import {
   scriptRunJson,
   anyFailed,
   scriptGlob,
-  decideRunScripts,
   loadFailed,
   type ScriptRunResult,
 } from "./adapters/claude-code/run-scripts.js";
@@ -5308,27 +5311,6 @@ function scaffoldPillar2(): string[] {
   return [name];
 }
 
-/** Interactive prompts (TTY only): the readline IO shell over the pure
- *  `collectSetupAnswers` (the Q&A logic is unit-tested in setup-plan.test.ts). */
-async function promptSetup(): Promise<SetupAnswers> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  const ask: AskFn = (q, def) =>
-    new Promise((res) => {
-      rl.question(q, (a) => {
-        res(a.trim() || def);
-      });
-    });
-  try {
-    return await collectSetupAnswers(ask);
-  } finally {
-    rl.close();
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Project detection for setup wizard
 // ---------------------------------------------------------------------------
@@ -6301,6 +6283,7 @@ function runnableStep(here: ManagerHere, cwd: string): RunnableStep | null {
  */
 async function testbudPackageStep(
   install: boolean,
+  audience: Audience,
 ): Promise<PackageStepOutcome> {
   const cwd = process.cwd();
   const created = createPackageJsonIfMissing(cwd);
@@ -6310,7 +6293,7 @@ async function testbudPackageStep(
   const ran =
     step === null
       ? { failed: false, written: [] }
-      : await doPackageStep({ step, here, install });
+      : await doPackageStep({ step, here, install, audience });
   const written = [...new Set([...created, ...ran.written])];
   return { written, manager: here.pm.name, failed: ran.failed };
 }
@@ -6320,13 +6303,15 @@ async function doPackageStep({
   step,
   here,
   install,
+  audience,
 }: Readonly<{
   step: RunnableStep;
   here: ManagerHere;
   install: boolean;
+  audience: Audience;
 }>): Promise<Pick<PackageStepOutcome, "failed" | "written">> {
   const command = await stepCommand(step, here.facts);
-  if (install) return runPackageStep(step, here, command);
+  if (install) return runPackageStep(step, here, { command, audience });
   console.log(`  Not installing (--no-install): run \`${command}\``);
   const declared =
     step.kind === "add"
@@ -6341,12 +6326,12 @@ async function doPackageStep({
 async function runPackageStep(
   step: RunnableStep,
   here: ManagerHere,
-  command: string,
+  { command, audience }: Readonly<{ command: string; audience: Audience }>,
 ): Promise<Pick<PackageStepOutcome, "failed" | "written">> {
   const cwd = process.cwd();
   const lockfiles = lockfileSnapshot(here.pm, cwd);
   console.log(`\nInstalling testbud: ${command}`);
-  const outcome = await runStep(step, here.pm, cwd);
+  const outcome = await runStep(step, here.pm, { dir: cwd, audience });
   if (outcome.kind === "failed") {
     console.log(
       `✗ Installing testbud failed (${outcome.why}). Everything else is written; retry with: ${command}`,
@@ -6419,29 +6404,27 @@ interface ChosenForInit {
   readonly pinned: boolean;
 }
 
+/** Which harnesses to set up: the flag's, the config's, the files' or the person's. */
+const harnessDecision = (
+  parsed: ParsedSetupArgs,
+): ReturnType<typeof initHarnesses> =>
+  initHarnesses({
+    root: process.cwd(),
+    flag: parsed.harness,
+    declared: loadConfig().harnesses,
+  });
+
 /**
  * `init`'s harness answer, or the refusal printed and the run stopped with
  * exit 2 before anything is written (#1025).
  */
-async function harnessesForInit(
-  parsed: ParsedSetupArgs,
-  prompted: boolean,
-): Promise<ChosenForInit> {
-  const chosen = await initHarnesses(
-    {
-      root: process.cwd(),
-      flag: parsed.harness,
-      declared: loadConfig().harnesses,
-    },
-    prompted ? async (q, def) => (await askOnce(q)) || def : undefined,
-  );
+function harnessesForInit(chosen: InitHarnesses): ChosenForInit {
   if (chosen.kind === "chosen")
     return {
       ...chosen,
       harnesses: chosen.harnesses.map((a) => shortHarness(a.name)),
     };
-  console.error(chosen.message);
-  return stopRun(EXIT.cannotRun);
+  return refuseRun(chosen.message);
 }
 
 /**
@@ -6563,7 +6546,7 @@ function printSetupSummary(opts: {
 /** The project config file `init` reads and writes. */
 const TESTBUDRC = ".testbudrc.json";
 
-async function setup(args: string[]): Promise<void> {
+async function setup(args: string[], audience: Audience): Promise<void> {
   const parsed = parseSetupArgs(args);
 
   // An already-adopted repo gets the MINIMAL re-run unless a flag asks for more
@@ -6572,16 +6555,18 @@ async function setup(args: string[]): Promise<void> {
   // any prompt — the minimal run asks nothing.
   const state = currentAdoptionState();
   if (rerunScope(parsed, state) === "minimal" && state.kind === "adopted") {
-    await minimalRerun(parsed, state);
+    await minimalRerun(parsed, state, audience);
     return;
   }
 
-  // Plan: defaults → flags → interactive prompts (only a human at a TTY).
-  let plan = resolvePlan(parsed);
-  const prompted = shouldPrompt(parsed, process.stdin.isTTY ?? false);
-  if (prompted) {
-    plan = resolvePlan(parsed, await promptSetup());
-  }
+  // Flags that settle the setup leave testbud nothing to ask; the package manager
+  // `init` runs still gets the person (`--ci-only` settles ours, not pnpm's).
+  const decide = <A, N>(d: Readonly<Decision<A, N>>): Promise<A | N> =>
+    settle(audience, flagsSettleSetup(parsed) ? withoutAsking(d) : d);
+
+  // Plan: defaults → flags → the wizard's answers, when a person gave any.
+  const answers = await decide(SETUP_WIZARD);
+  const plan = resolvePlan(parsed, answers);
   // Read strict from the RESOLVED plan, not the raw flag — an interactive "yes"
   // to the workflow tier (no `--strict` flag) sets plan.strict, and the config
   // write + summary must honor it.
@@ -6600,9 +6585,16 @@ async function setup(args: string[]): Promise<void> {
   // a hand-authored config) wins over auto-detection (dogfood I3).
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
-  const chosen = await harnessesForInit(parsed, prompted);
+  const chosen = harnessesForInit(await decide(harnessDecision(parsed)));
   const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
+  // The last question, still before the first write: leaving at any of them
+  // leaves the repository as it was.
+  const sandbox = plan.test
+    ? await decide(
+        sandboxInitStep({ release: readOsRelease(), probe: probeSandbox }),
+      )
+    : undefined;
 
   // Files actually written, accumulated for an honest commit hint.
   const written: string[] = [];
@@ -6624,10 +6616,10 @@ async function setup(args: string[]): Promise<void> {
   }
 
   // Test pillar — test the harness, and the sandbox its hook tests run in.
-  if (plan.test) {
+  if (sandbox !== undefined) {
     console.log("");
     written.push(...scaffoldPillar2());
-    await setupSandbox(prompted);
+    setupSandbox(sandbox, audience);
   }
 
   // The package step (#751): the hooks run from the installed package, so the
@@ -6636,7 +6628,9 @@ async function setup(args: string[]): Promise<void> {
   // file this run writes imports it (a spec, a starter test): the CI-only gate
   // writes neither, so it leaves package.json and the lockfile alone (#1162).
   // An existing declaration is never edited (#750).
-  const pkgStep = plan.plugin ? await testbudPackageStep(parsed.install) : null;
+  const pkgStep = plan.plugin
+    ? await testbudPackageStep(parsed.install, audience)
+    : null;
   written.push(...(pkgStep?.written ?? (await setupDevDep(plan))));
 
   // CI — the production Action (+ a harness job when Pillar 2 is on).
@@ -6707,7 +6701,7 @@ async function setup(args: string[]): Promise<void> {
   const invite = gateOnlyInvitation(plan);
   if (invite) {
     console.log(`\n${invite}`);
-  } else if (!prompted) {
+  } else if (answers === undefined) {
     console.log(
       "\nℹ Ran the standard setup. Already have a harness, or not a JS/Python repo, and want only the CI integrity gate (nothing installed)? Re-run `npx testbud init --ci-only`.",
     );
@@ -6716,32 +6710,16 @@ async function setup(args: string[]): Promise<void> {
 }
 
 /**
- * `init`'s sandbox step: one ready line, one question at a terminal that
- * installs the missing packages and re-probes, or the cure printed (headless,
- * or nothing `init` may run). It never changes `init`'s exit code.
+ * Carry out `init`'s sandbox step: one ready line, the packages a person agreed
+ * to and a re-probe, or the cure printed (headless, or nothing `init` may run).
+ * It never changes `init`'s exit code.
  */
-async function setupSandbox(prompted: boolean): Promise<void> {
-  const release = readOsRelease();
-  const step = sandboxInitStep({ release, prompted, probe: probeSandbox });
-  const lines =
-    step.kind === "ask"
-      ? await askSandboxInstall(step, release)
-      : sandboxStepLines(step);
-  printIndented(lines);
-}
-
-type SandboxStep = ReturnType<typeof sandboxInitStep>;
-
-/** The lines a sandbox step prints without asking. */
-function sandboxStepLines(step: SandboxStep): readonly string[] {
-  switch (step.kind) {
-    case "ready":
-      return [step.line];
-    case "print":
-      return step.lines;
-    case "ask":
-      return step.printed;
-  }
+function setupSandbox(step: SandboxInitStep, audience: Audience): void {
+  printIndented(
+    step.kind === "install"
+      ? installSandbox(step.commands, audience)
+      : sandboxStepLines(step),
+  );
 }
 
 function printIndented(lines: readonly string[]): void {
@@ -6750,21 +6728,24 @@ function printIndented(lines: readonly string[]): void {
   });
 }
 
-/** Ask once; on a yes run the package commands, then re-probe and report. */
-async function askSandboxInstall(
-  step: Extract<SandboxStep, { kind: "ask" }>,
-  release: OsRelease,
-): Promise<readonly string[]> {
-  printIndented(step.printed);
-  if (!(await promptYesNo(step.question))) return [];
-  const failed = step.commands.find(
-    (command) => runInstallCommand(command, "inherit") !== 0,
+/** The lines of a sandbox step that runs nothing. */
+const sandboxStepLines = (
+  step: Exclude<SandboxInitStep, { kind: "install" }>,
+): readonly string[] => (step.kind === "ready" ? [step.line] : step.lines);
+
+/** Run the package commands a person agreed to, then re-probe and report. */
+function installSandbox(
+  commands: readonly string[],
+  audience: Audience,
+): readonly string[] {
+  const failed = commands.find(
+    (command) =>
+      runInstallCommand(command, { stdout: "inherit", audience }) !== 0,
   );
   const after = sandboxInitStep({
-    release,
-    prompted: false,
+    release: readOsRelease(),
     probe: probeSandbox,
-  });
+  }).unattended;
   return [
     ...(failed === undefined ? [] : [`✗ \`${failed}\` failed.`]),
     ...sandboxStepLines(after),
@@ -6814,17 +6795,21 @@ function currentAdoptionState(): AdoptionState {
 async function minimalRerun(
   parsed: Readonly<ParsedSetupArgs>,
   state: Extract<AdoptionState, { kind: "adopted" }>,
+  audience: Audience,
 ): Promise<void> {
   const plan = resolvePlan(parsed);
   if (!(await packageManagerAccepted(plan.plugin))) return;
   const detected = detectProject();
-  const chosen = await harnessesForInit(parsed, false);
+  const chosen = harnessesForInit(harnessDecision(parsed).unattended);
   const { harnesses } = chosen;
   console.log(
     `testbud is already set up here (found ${state.evidence}) — adding only what is missing.\n`,
   );
   printDetection(detected, harnesses, chosen.basis);
-  const { written, failed } = await minimalWrites(plan, parsed, harnesses);
+  const { written, failed } = await minimalWrites(plan, harnesses, {
+    install: parsed.install,
+    audience,
+  });
   if (written.length === 0) console.log("\nNothing was missing.");
   const followUps = fullSetupFollowUps(
     fullSetupGap(plan, detected, { harnesses }),
@@ -6846,10 +6831,12 @@ async function minimalRerun(
  */
 async function minimalWrites(
   plan: Readonly<SetupPlan>,
-  parsed: Readonly<ParsedSetupArgs>,
   harnesses: readonly string[],
+  how: Readonly<{ install: boolean; audience: Audience }>,
 ): Promise<{ readonly written: readonly string[]; readonly failed: boolean }> {
-  const pkgStep = plan.plugin ? await testbudPackageStep(parsed.install) : null;
+  const pkgStep = plan.plugin
+    ? await testbudPackageStep(how.install, how.audience)
+    : null;
   const links = plan.plugin ? linkSkillsOnly(harnesses) : [];
   const rows =
     pkgStep === null ? [] : wireInitHooks(harnesses, pkgStep.manager);
@@ -6908,7 +6895,7 @@ async function setupDryRunFacts(
   const plan = resolvePlan(parsed);
   const detected = detectProject();
   // No prompt: a preview must not hang.
-  const { harnesses } = await harnessesForInit(parsed, false);
+  const { harnesses } = harnessesForInit(harnessDecision(parsed).unattended);
   const gap = fullSetupGap(plan, detected, { harnesses });
   const config = plannedProjectConfig(
     full
@@ -8447,23 +8434,6 @@ async function handleGenerateHarness(
   );
 }
 
-/** Minimal TTY yes/no prompt (readline). Returns true only on an explicit y/yes. */
-async function promptYesNo(question: string): Promise<boolean> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  try {
-    const answer = await new Promise<string>((res) => {
-      rl.question(question, res);
-    });
-    return /^y(es)?$/i.test(answer.trim());
-  } finally {
-    rl.close();
-  }
-}
-
 /**
  * `testbud test` / `testbud eval` — discover and run the two-tier harness
  * scripts (deterministic `*.harness.mjs` / real-model `*.eval.mjs`) as child
@@ -8809,8 +8779,15 @@ function emptyMatchMessage(
 async function handleRunScripts(
   kind: "test" | "eval",
   args: string[],
-  restArgs: string[],
-  excludes: ExcludeSet,
+  {
+    restArgs,
+    excludes,
+    audience,
+  }: Readonly<{
+    restArgs: string[];
+    excludes: ExcludeSet;
+    audience: Audience;
+  }>,
 ): Promise<void> {
   const cwd = process.cwd();
   // `--json` hands stdout to ONE JSON document, so every human line on this path
@@ -8937,35 +8914,30 @@ async function handleRunScripts(
   // subscription, and a no-target run discovered the whole tree — so never fan out
   // over an unbounded glob without explicit intent. Mirrors audit's read-vs-run
   // consent. `test` is free → always runs (decideRunScripts returns "run").
-  const runDecision = decideRunScripts({
-    kind,
-    explicitTargets: restArgs.length > 0,
-    matchedCount: files.length,
-    isTTY: (process.stdin.isTTY ?? false) && (process.stdout.isTTY ?? false),
-    all: args.includes("--all"),
-    yes: args.includes("--yes") || args.includes("--no-interactive"),
-    lockCheck: args.includes("--check"),
-  });
-  if (runDecision.kind === "refuse") {
-    console.error(
-      `✗ testbud eval: ${String(runDecision.count)} eval file(s) matched the whole tree, and each ` +
+  const go = await settle(
+    audience,
+    decideRunScripts({
+      kind,
+      explicitTargets: restArgs.length > 0,
+      matchedCount: files.length,
+      all: args.includes("--all"),
+      optedOut: optedOutOfQuestions(args),
+      lockCheck: args.includes("--check"),
+    }),
+  );
+  if (go === "refused") {
+    refuseRun(
+      `✗ testbud eval: ${String(files.length)} eval file(s) matched the whole tree, and each ` +
         "runs the real model on your subscription. Refusing to fire them all non-interactively.\n" +
         "  → name the eval(s):    testbud eval path/to/x.eval.mjs\n" +
         "  → or opt in to all:    testbud eval --all",
     );
-    stopRun(EXIT.cannotRun);
   }
-  if (runDecision.kind === "confirm") {
-    const ok = await promptYesNo(
-      `About to run ${String(runDecision.count)} eval file(s) against the real model on your ` +
-        "subscription (uses your Claude quota). Continue? [y/N] ",
+  if (go === "aborted") {
+    console.log(
+      "Aborted. Name specific eval(s), or pass --all to run them all.",
     );
-    if (!ok) {
-      console.log(
-        "Aborted. Name specific eval(s), or pass --all to run them all.",
-      );
-      return;
-    }
+    return;
   }
 
   // No blanket skip: unit-tier (runHook) tests need no `claude`, so always run.
@@ -8983,7 +8955,11 @@ async function handleRunScripts(
   if (kind === "test")
     sandboxPreflight({
       facts: readCiSandboxFacts,
-      run: (command) => runInstallCommand(command, json ? "stderr" : "inherit"),
+      run: (command) =>
+        runInstallCommand(command, {
+          stdout: json ? "stderr" : "inherit",
+          audience,
+        }),
       reprobe: probeSandbox,
       say,
     });
@@ -10481,11 +10457,13 @@ function readOriginRemote(root: string): string | null {
  */
 async function runAuditServe(
   report: AuditReport,
-  adoptable: AuditReport["adoptable"],
-  cliErr: (e: unknown) => string,
+  how: { readonly open: boolean; readonly cliErr: (e: unknown) => string },
 ): Promise<void> {
+  const { open, cliErr } = how;
   const token = newToken();
-  const surfaces = new Set((adoptable?.surfaces ?? []).map((s) => s.path));
+  const surfaces = new Set(
+    (report.adoptable?.surfaces ?? []).map((s) => s.path),
+  );
   let html: string;
   try {
     html = renderAuditHtml(report, { token });
@@ -10525,7 +10503,7 @@ async function runAuditServe(
     },
     onListening: (url) => {
       console.log(`  ${url}`);
-      if (process.stdout.isTTY) openBestEffort(url);
+      if (open && process.stdout.isTTY) openBestEffort(url);
     },
   });
   console.log("\n✓ live report closed");
@@ -10645,7 +10623,7 @@ interface ExecutableSurfaces {
 /**
  * The ONE read-vs-run decision for a single-plugin `audit`. A plain `audit` is a
  * deterministic READ; the executing checks are opt-in via a single consent —
- * `decideExecute` resolves it (ask / skip). At a TTY we ASK on every run (bundled,
+ * `decideExecute` decides it. At a TTY we ASK on every run (bundled,
  * with a confinement + cost DISCLOSURE) and remember only a no in `.testbudrc.json`;
  * headless we stay a read (the `note` is the loud nudge, printed by the caller
  * AFTER the report). Never hangs an agent / CI run (`great-agent-flow`).
@@ -10653,17 +10631,15 @@ interface ExecutableSurfaces {
  * Returns `execute` (run the executing checks?) + a `note` to print at the end.
  */
 async function resolveExecution(
-  s: ExecutableSurfaces,
   decision: ExecuteDecision,
+  audience: Audience,
   json: boolean,
-  drivers: NonEmpty<AuditDriver>,
 ): Promise<{ execute: boolean; note: string | null; hint: string | null }> {
-  if (decision.kind === "skip") return skipped(decision.reason, json);
-  // ask — prompt on this run; only a no is remembered (a remembered yes would
-  // run the next audit with nobody asked).
-  const answer = await askOnce(buildExecuteDisclosure(s, drivers));
-  const yes = /^y(es)?$/i.test(answer); // default NO (executes your hooks / servers)
-  if (yes) return { execute: true, note: null, hint: null };
+  const outcome = await settle(audience, decision);
+  if (outcome === "run") return { execute: true, note: null, hint: null };
+  if (outcome !== "declined") return skipped(outcome, json);
+  // Only a no is remembered (a remembered yes would run the next audit with
+  // nobody asked).
   rememberAuditDecline();
   const note =
     "  Skipped (remembered; delete `audit.measure` from .testbudrc.json to be asked again).";
@@ -10763,6 +10739,7 @@ function triggerCostWording(access: ModelAccess): string {
 async function settleAuditHarness(
   sel: HarnessSelection,
   ctx: HarnessPromptContext,
+  audience: Audience,
 ): Promise<ChosenHarnesses> {
   if (!isNeedsChoice(sel)) return sel;
   // A typo'd path is not a repo of unknown harness: say it does not exist.
@@ -10770,18 +10747,14 @@ async function settleAuditHarness(
     console.error(formatNothingToAudit(ctx.target));
     return stopRun(EXIT.cannotRun);
   }
-  const choice = await chooseHarness(sel, ctx, {
-    ask: askOnce,
-    remember: (dir, harness) => {
-      rememberInConfig(dir, (existing) =>
-        withHarnessDeclared(existing, harness),
-      );
-    },
-  });
+  const choice = await settle(audience, chooseHarness(sel, ctx));
   if (choice.kind === "refused") {
     console.error(choice.message);
     return stopRun(EXIT.cannotRun);
   }
+  rememberInConfig(ctx.cwd, (existing) =>
+    withHarnessDeclared(existing, choice.adapter.name),
+  );
   return configured(choice.adapter);
 }
 
@@ -10870,24 +10843,6 @@ async function runTriggerTier(
     : runAutoTrigger(dir, report, adapter, args);
 }
 
-/** Ask one question on a fresh readline, closing it after (the codebase pattern). */
-async function askOnce(q: string): Promise<string> {
-  const readline = await import("node:readline");
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  try {
-    return await new Promise<string>((res) => {
-      rl.question(q, (a) => {
-        res(a.trim());
-      });
-    });
-  } finally {
-    rl.close();
-  }
-}
-
 /**
  * 🔴 THE PROJECT ROOT, resolved ONCE (#371) — the only place the CLI asks where
  * it was started. Every command then runs from the root, so `testbud lint` in
@@ -10922,7 +10877,10 @@ function enterProjectRoot(typed: readonly string[]): {
  * testbud names (`src/migrate.ts`). Exit 2 when it refuses, 0 otherwise; what
  * is left for the user is printed, not failed on.
  */
-async function runMigrate(args: readonly string[]): Promise<void> {
+async function runMigrate(
+  args: readonly string[],
+  audience: Audience,
+): Promise<void> {
   const root = legacyRootFrom(process.cwd(), nodeMigrateDisk);
   const outcome = await migrateRepo({
     root,
@@ -10931,7 +10889,7 @@ async function runMigrate(args: readonly string[]): Promise<void> {
     globIgnore: () =>
       excludeSet(root, loadRunConfig(root, args).exclude).globIgnore,
     packageCommands: () => migratePackageCommands(root),
-    swapPackage: (dev) => migrateSwapPackage(root, dev),
+    swapPackage: (dev) => migrateSwapPackage({ dir: root, audience }, dev),
     out: printMigrateLine,
   });
   if (outcome.kind === "refused") {
@@ -10956,11 +10914,11 @@ async function migratePackageCommands(
 
 /** Swap vigiles for testbud with this repository's package manager. */
 async function migrateSwapPackage(
-  root: string,
+  at: RunPlace,
   dev: boolean,
 ): Promise<SwapOutcome> {
-  const pm = await detectManager(root);
-  const outcome = await swapLegacyPackage(pm, root, {
+  const pm = await detectManager(at.dir);
+  const outcome = await swapLegacyPackage(pm, at, {
     spec: testbudDepSpec(),
     dev,
     legacyName: LEGACY_NAME,
@@ -11212,6 +11170,10 @@ export async function run(argv: readonly string[]): Promise<RunEnd> {
     return { kind: "finished", code: exitCodeOf(readExitCode()) };
   } catch (e) {
     if (e instanceof RunStopped) return { kind: "stopped", code: e.code };
+    if (e instanceof LeftUnanswered) {
+      console.error(`\n✗ testbud ${e.message}.`);
+      return { kind: "stopped", code: exitCodeFor(EXIT.cannotRun) };
+    }
     throw e;
   } finally {
     leaveRun(before);
@@ -11284,10 +11246,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
   // asked for. `<verb> --help` is handled here too: it used to fall through and
   // RUN the verb, the least useful answer to "what is this flag called?".
   // `hook-runtime` is exempt — its argv comes from the harness, not a human.
-  if (VERBS.includes(command as Verb) && command !== "hook-runtime") {
+  if (isVerb(command) && command !== "hook-runtime") {
     const flagArgs = args.slice(1);
     if (flagArgs.includes("--help")) {
-      printCommandHelp(command as Verb);
+      printCommandHelp(command);
       return;
     }
     const bad = unknownFlags(command, flagArgs);
@@ -11313,16 +11275,21 @@ async function runVerb(argv: readonly string[]): Promise<void> {
   }
 
   const restArgs = args.slice(1).filter((a) => !a.startsWith("--"));
-  if (command === "migrate") {
-    await runMigrate(args);
-    return;
-  }
   // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
   // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
   // Before the config is read: a typo in it would exit 2 here, which a harness
   // takes as a block, on every edit. A hook that needs the config reads it itself.
   if (command === "hook-runtime") {
     await handleHookRuntime(restArgs[0], restArgs.slice(1));
+    return;
+  }
+  // Who is there, worked out once for the whole run. A hook never gets
+  // here: its stdin is the event, and nothing else may touch it.
+  const audience = audienceAtKeyboard(
+    (at) => isVerb(command) && mayAsk(command, args, at),
+  );
+  if (command === "migrate") {
+    await runMigrate(args, audience);
     return;
   }
   const config = loadRunConfig(projectRoot, args);
@@ -11348,7 +11315,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       } else if (hasTarget) {
         scaffoldSpec(args.slice(1));
       } else {
-        await setup(args);
+        await setup(args, audience);
       }
       break;
     }
@@ -11459,11 +11426,11 @@ async function runVerb(argv: readonly string[]): Promise<void> {
     }
 
     case "test":
-      await handleRunScripts("test", args, restArgs, excludes);
+      await handleRunScripts("test", args, { restArgs, excludes, audience });
       break;
 
     case "eval":
-      await handleRunScripts("eval", args, restArgs, excludes);
+      await handleRunScripts("eval", args, { restArgs, excludes, audience });
       break;
 
     case "audit": {
@@ -11596,14 +11563,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             flag: harnessFlag,
             declared: declared.harnesses,
           }),
-          {
-            isTTY: process.stdout.isTTY && process.stdin.isTTY,
-            quiet: json || md,
-            noInteractive:
-              args.includes("--no-interactive") || args.includes("--yes"),
-            target: root,
-            cwd: projectRoot,
-          },
+          { target: root, cwd: projectRoot },
+          audience,
         );
         const { harnesses } = selection;
         const adapters = mapNonEmpty(harnesses, (h) => h.adapter);
@@ -11700,9 +11661,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           sandboxProbe: confined && sandboxCertain.length === 0,
         };
         // `decideExecute` is PURE and prompt-free, so the read-vs-run outcome can
-        // be known before anything prints. A `skip` (headless / `--json` / a
-        // remembered no) means the firing question is never asked, and an `ask`
-        // isn't resolved until after the read has printed, so the printed read
+        // be known before anything prints. It is settled only after the read has
+        // printed, so the printed read
         // always reports the `Evaluated` ring "not measured" rather than scoring
         // a 0 it never earned; a yes rebuilds the written report below.
         const staleYes = staleMeasureWarning(config.audit?.measure);
@@ -11712,11 +11672,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             surfaces.hasMcp ||
             surfaces.triggerableSkills > 0 ||
             surfaces.adoptableRefs,
-          isTTY: process.stdout.isTTY && process.stdin.isTTY,
-          json: quiet,
-          noInteractive:
-            args.includes("--no-interactive") || args.includes("--yes"),
           declined: config.audit?.measure === false,
+          disclosure: buildExecuteDisclosure(surfaces, drivers),
         });
         // The report scaffold WITHOUT the rule map — the map's catalog
         // enrichment (enabled-state / "documented but OFF") enumerates the repo's
@@ -11882,7 +11839,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           execute,
           note: execNote,
           hint: execHint,
-        } = await resolveExecution(surfaces, execDecision, quiet, drivers);
+        } = await resolveExecution(execDecision, audience, quiet);
         // Consent is settled: route the prose rules; the live catalog loads only
         // when THIS run executes. Feeds the JSON report, artifacts, the rule map.
         // The rule map is an experimental, unscored preview, so it rides the
@@ -12076,27 +12033,22 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // or a TTY "yes"): start a loopback server whose buttons run `init` for
         // you. The gate keeps the default a terminating, headless-safe read and
         // restricts the write-server to your own repo (decideServeGate).
-        const serveGate = decideServeGate({
-          serveFlag: args.includes("--serve"),
-          noServeFlag: args.includes("--no-serve"),
-          json: quiet,
-          isTTY: process.stdout.isTTY && process.stdin.isTTY,
-          ownRepo: !isForeign,
-          adoptableCount: finalReport.adoptable?.surfaces.length ?? 0,
-        });
-        let serveLive = serveGate === "serve";
-        if (serveGate === "ask") {
-          const ans = (
-            await askOnce(
-              "\nOpen the live report to create specs with one click? [y/N] ",
-            )
-          ).toLowerCase();
-          serveLive = ans === "y" || ans === "yes";
-        }
+        const serveGate = await settle(
+          audience,
+          decideServeGate({
+            serveFlag: args.includes("--serve"),
+            noServeFlag: args.includes("--no-serve"),
+            ownRepo: !isForeign,
+            adoptableCount: finalReport.adoptable?.surfaces.length ?? 0,
+          }),
+        );
         const errMsg = (e: unknown): string =>
           e instanceof Error ? e.message : String(e);
-        if (serveLive) {
-          await runAuditServe(finalReport, finalReport.adoptable, errMsg);
+        if (serveGate === "serve") {
+          await runAuditServe(finalReport, {
+            open: openReport,
+            cliErr: errMsg,
+          });
         } else if (!quiet && !args.includes("--no-html")) {
           writeAuditHtml(finalReport, outDir, { open: openReport, verbose });
         }

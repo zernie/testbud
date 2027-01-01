@@ -25,6 +25,7 @@ const FENCES = new Set([
   "local/harness-scope",
   "local/no-first-harness",
   "local/one-git-door",
+  "n/no-restricted-import",
   "no-restricted-syntax",
   "no-restricted-imports",
 ]);
@@ -177,6 +178,71 @@ describe("local/no-first-harness — a selection's list is read whole", () => {
   });
 });
 
+describe("n/no-restricted-import — one module asks questions", () => {
+  const ASKS = 'export const load = () => import("node:readline");\n';
+  const refusal = expect.stringMatching(/^n\/no-restricted-import/) as string;
+
+  it.each([
+    "src/core/planted.ts",
+    "src/host/planted.io.ts",
+    "src/adapters/codex/planted.ts",
+    "src/planted.ts",
+    "src/cli-main.ts",
+  ])("refused in %s", async (path) => {
+    expect(await fired(path, ASKS)).toContainEqual(refusal);
+  });
+
+  it.each([
+    'export { createInterface } from "node:readline";\n',
+    'import * as rl from "readline/promises";\nexport const x = rl;\n',
+    'export const load = () => import("readline");\n',
+  ])("refused however it is loaded: %s", async (code) => {
+    expect(await fired("src/cli-main.ts", code)).toContainEqual(refusal);
+  });
+
+  it("allowed in the door", async () => {
+    expect(await fired("src/host/keyboard.io.ts", ASKS)).toEqual([]);
+  });
+});
+
+describe("who is at the keyboard is known only to the root", () => {
+  const KNOWS =
+    'import type { Audience } from "./core/audience.js";\nexport type T = Audience;\n';
+
+  it("refuses a deciding function that looks at the audience", async () => {
+    // Guards: a command working out for itself whether it may ask (#1712).
+    expect(await fired("src/planted.ts", KNOWS)).toEqual([
+      expect.stringMatching(/^n\/no-restricted-import/),
+    ]);
+    expect(await fired("src/cli-main.ts", KNOWS)).toEqual([]);
+  });
+
+  const starts = (stdio: string) =>
+    `import { spawnSync } from "node:child_process";\nexport const r = (argv: string[]) => spawnSync(process.execPath, argv, { stdio: ${stdio} });\n`;
+
+  it.each([
+    ["src/planted.ts", '"inherit"'],
+    ["src/cli-main.ts", '["inherit", "pipe", "pipe"]'],
+    ["src/host/planted.io.ts", "[0, 1, 2]"],
+    ["src/planted.ts", 'argv.length > 0 ? "ignore" : "inherit"'],
+    ["src/planted.ts", '"inherit" as const'],
+    ["src/planted.ts", '[process.stdin, "pipe", "pipe"]'],
+    ["src/planted.ts", '[argv.length > 0 ? "ignore" : "inherit", "pipe"]'],
+  ])("refuses a literal keyboard in %s: %s", async (path, stdio) => {
+    // Guards: a started program that waits for an answer nobody will give.
+    expect(await fired(path, starts(stdio))).toEqual([
+      expect.stringMatching(/^no-restricted-syntax/),
+    ]);
+  });
+
+  it.each([
+    '["ignore", "inherit", "inherit"]',
+    '["pipe", argv.length > 0 ? "inherit" : "pipe", "pipe"]',
+    '"ignore"',
+  ])("allows %s", async (stdio) => {
+    expect(await fired("src/planted.ts", starts(stdio))).toEqual([]);
+  });
+});
 describe("local/one-git-door — one module starts git", () => {
   const STARTS =
     'import { spawnSync } from "node:child_process";\n' +

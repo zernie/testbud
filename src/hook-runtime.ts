@@ -830,7 +830,11 @@ async function dispatchReact(
 function runReactCommand(command: string): HookRunOutcome {
   const { spawnSync } =
     require("node:child_process") as typeof import("node:child_process");
-  const res = spawnSync(command, { shell: true, stdio: "inherit" });
+  const res = spawnSync(command, {
+    shell: true,
+    // No keyboard: a hook has nobody to ask, and its stdin is the event.
+    stdio: ["ignore", "inherit", "inherit"],
+  });
   if (res.status === 0) return PASSED;
   return failed(
     res.status === null

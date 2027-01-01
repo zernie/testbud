@@ -39,6 +39,7 @@
  */
 
 import type { Verb } from "./cli-commands.js";
+import { OPT_OUT_FLAGS } from "./ask-policy.js";
 
 /**
  * A known flag. `--foo` is a bare switch; `--foo=` takes a value with `=`
@@ -70,8 +71,7 @@ export const COMMAND_FLAGS: Record<Verb, readonly FlagSpec[]> = {
     "--strict",
     "--warn-only",
     "--dry-run",
-    "--yes",
-    "-y",
+    ...OPT_OUT_FLAGS,
     "--force",
     "--lint",
     "--no-lint",

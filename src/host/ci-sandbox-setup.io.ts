@@ -20,6 +20,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
+import type { Audience } from "../core/audience.js";
+import { stdinFor } from "./keyboard.io.js";
 import {
   ciSandboxSetup,
   type CiSandboxFacts,
@@ -210,15 +212,23 @@ export function readCiSandboxFacts(): CiSandboxFacts {
 }
 
 /**
- * Run one install command through the shell with the terminal's stdin and
- * stderr; stdout goes where the caller says (stderr under `--json`, so the
- * JSON document stays alone on stdout). Its exit status.
+ * Run one install command through the shell, its errors on the terminal; stdout
+ * goes where the caller says (stderr under `--json`, so the JSON document stays
+ * alone on stdout), and it gets the keyboard only when `audience` can answer.
+ * Its exit status.
  */
 export function runInstallCommand(
   command: string,
-  stdout: "inherit" | "stderr",
+  at: {
+    readonly stdout: "inherit" | "stderr";
+    readonly audience: Audience;
+  },
 ): number | null {
   return spawnSync("sh", ["-c", command], {
-    stdio: ["inherit", stdout === "stderr" ? 2 : "inherit", "inherit"],
+    stdio: [
+      stdinFor(at.audience),
+      at.stdout === "stderr" ? 2 : "inherit",
+      "inherit",
+    ],
   }).status;
 }

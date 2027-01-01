@@ -151,17 +151,20 @@ export async function runAsync(
 }
 
 /**
- * The pty driver: runs its argv at a terminal, copies what it prints, and presses Enter whenever
- * the output stops at a `[y/N]` or `(y)` question, so it takes every default. A question of any
- * other shape is never answered: the command runs into its timeout and fails with its transcript.
+ * The pty driver: runs its argv at a terminal, copies what it prints, and answers whenever
+ * the output stops at a yes/no question or at one of `init`'s (`(full)`, `(both)`): with the
+ * answers it was given, in order, then with Enter, which takes every default. A question of any other shape is never answered: the command runs into its
+ * timeout and fails with its transcript.
  * Python because its standard library has a pty on Linux and macOS alike; Node's has none.
  */
 const PTY_DRIVER = String.raw`
-import os, pty, re, select, sys
+import json, os, pty, re, select, sys
 ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+QUESTION = re.compile(rb"(\[y/N\]|\[Y/n\]|\((y|full|both|Enter = skip)\)):?\s*$")
+answers = json.loads(sys.argv[1])
 pid, fd = pty.fork()
 if pid == 0:
-    os.execvp(sys.argv[1], sys.argv[1:])
+    os.execvp(sys.argv[2], sys.argv[2:])
 seen = b""
 while True:
     try:
@@ -175,25 +178,35 @@ while True:
         sys.stdout.buffer.write(data)
         sys.stdout.flush()
         seen += data
-        if ANSI.sub(b"", seen).rstrip().endswith((b"[y/N]", b"(y)")):
-            os.write(fd, b"\r")
+        if QUESTION.search(ANSI.sub(b"", seen)):
+            os.write(fd, (answers.pop(0) if answers else "\r").encode())
             seen = b""
 _, status = os.waitpid(pid, 0)
 sys.exit(os.waitstatus_to_exitcode(status))
 `;
 
-/** `argv` run at a terminal that presses Enter at every question (needs python3 on PATH). */
-export const atTerminal = (argv: readonly string[]): readonly string[] => [
+/** Ctrl-D: the person leaves instead of answering. */
+export const LEAVE = "\u0004";
+
+/**
+ * `argv` run at a terminal by a person who types `answers` at the questions, in
+ * order, and Enter at the rest (needs python3 on PATH).
+ */
+export const atTerminal = (
+  argv: readonly string[],
+  answers: readonly string[] = [],
+): readonly string[] => [
   "python3",
   "-I",
   "-c",
   PTY_DRIVER,
+  JSON.stringify(answers.map((a) => (a === LEAVE ? a : `${a}\r`))),
   ...argv,
 ];
 
 /** `argv` as the user typed it: without the pty driver around it. */
 export const typed = (argv: readonly string[]): string =>
-  argv.filter((a) => a !== PTY_DRIVER).join(" ");
+  argv.slice(argv.includes(PTY_DRIVER) ? 5 : 0).join(" ");
 
 /**
  * Links in `dir` to everything on PATH except `hidden`, and `dir` back, to use as a PATH: a

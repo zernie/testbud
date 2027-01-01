@@ -6743,12 +6743,15 @@ function checkRuleModules(ctx: BundleCheck): readonly Said[] {
   ];
 }
 
-/** Every instruction spec that loads; its compiled form is not needed. */
+/**
+ * Every instruction spec that loads; its compiled form is not needed. Loaded in
+ * turn: one program runs them, and its time limit counts from the asking.
+ */
 async function instructionSpecs(
   excludes: ExcludeSet,
 ): Promise<readonly InstructionFileSpec[]> {
   // TODO(#744): a spec that failed to load is dropped silently.
-  const loaded = await Promise.all(findSpecs(excludes).map(loadSpec));
+  const loaded = await inOrder(findSpecs(excludes), loadSpec);
   return loaded.filter(
     (s): s is InstructionFileSpec => s?._specType === "claude",
   );

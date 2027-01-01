@@ -19,6 +19,18 @@ export const repoSource = (
   excludes: excludeSet(ROOT, []),
   scope: frameAt(ROOT).repo(ROOT),
   named: null,
+  loadedAtStart: {
+    ruleId: "weighs-it",
+    files: {
+      read: () => undefined,
+      write: () => undefined,
+      remove: () => undefined,
+      exists: () => true,
+      harnessesOf: () => [],
+    },
+    scope: ".",
+    measured: () => [],
+  },
   plugins: [
     {
       root: ROOT,

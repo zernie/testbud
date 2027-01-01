@@ -39,7 +39,7 @@ export interface RepoFacts {
   readonly untested: (o: TestDiscovery) => UntestedSurfaces;
   /** What is loaded at session start, against the limits and the baseline as read. */
   readonly alwaysLoaded: (o: LoadLimits) => readonly {
-    readonly is: "over" | "fine" | "remind";
+    readonly is: "over" | "fine" | "note" | "remind";
     readonly text: string;
     readonly harnesses?: NonEmpty<string>;
   }[];

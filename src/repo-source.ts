@@ -3,6 +3,7 @@
  * run: what reads the machine or runs the repository's code is a port here, so
  * a fact's test hands it a literal.
  */
+import type { LoadedAtStart } from "./always-loaded-lint.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { ExcludeSet } from "./exclude.js";
 import type { FileView } from "./core/file-view.js";
@@ -43,6 +44,8 @@ export interface RepoSource {
   readonly scope: RepoPath;
   /** The instruction files the run was asked about; null: every one. */
   readonly named: readonly string[] | null;
+  /** What is loaded at session start, and the baseline it is compared with. */
+  readonly loadedAtStart: LoadedAtStart;
   /** The plugins the run scores, the repository itself first. */
   readonly plugins: readonly PluginSource[];
   readonly surfaces: SurfacesAsked;

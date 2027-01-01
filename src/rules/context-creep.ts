@@ -21,6 +21,8 @@ const said = ({ is, text, harnesses }: Loaded): Answer[number] => {
       };
     case "fine":
       return { kind: "holds", message: text };
+    case "note":
+      return { kind: "info", message: text };
     case "remind":
       return { kind: "reminder", message: text };
   }

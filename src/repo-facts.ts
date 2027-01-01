@@ -2,6 +2,7 @@
  * What the rules asked once read of the repository (`RepoFacts`): each fact is
  * computed when a rule that is on asks for it, and once.
  */
+import { alwaysLoaded } from "./always-loaded-fact.js";
 import { computeScriptCoverage } from "./core/coverage.js";
 import { once, oncePer } from "./core/once.js";
 import type { RepoFacts } from "./core/rule.js";
@@ -46,6 +47,6 @@ export function repoFacts(from: RepoSource): RepoFacts {
     instructionFiles: notYet,
     unparsedMcpConfigs: notYet,
     untested: oncePer((o) => untestedSurfaces(from, o)),
-    alwaysLoaded: notYet,
+    alwaysLoaded: (limits) => alwaysLoaded(from.loadedAtStart, limits),
   };
 }

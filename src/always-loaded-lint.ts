@@ -1,13 +1,12 @@
 /**
- * `lint`'s side of the always-loaded check: measure each scored bundle, let
- * the detector (`core/always-loaded-limits.ts`) say which parts are over the
- * harness's limits, then apply the baseline store (`core/baseline-store.ts`)
- * to those findings — and, only under the explicit `--update-baseline`, write
- * the store.
+ * The baseline of what is loaded at session start: what each harness's run is
+ * against its limits (`core/always-loaded-limits.ts`), and what
+ * `--update-baseline`, `init` and `compile` record or say of it. What `lint`
+ * finds is the comparison alone, a fact its rule reads
+ * (`./always-loaded-fact.ts`).
  *
  * This module decides what is read, written and deleted — the store, and the
- * file earlier releases wrote — and turns lines into lint counters and
- * annotations. The bytes go through {@link BaselineFiles}, a port the
+ * file earlier releases wrote. The bytes go through {@link BaselineFiles}, a port the
  * composition root fills with the file system, so this module does no I/O of
  * its own.
  *
@@ -26,13 +25,7 @@ import type {
   HarnessBundles,
   MeasuredBundle,
 } from "./always-loaded-measure.js";
-import {
-  kindOfSeverity,
-  plain,
-  type Annotation,
-  type LogEntry,
-  type PrintedFinding,
-} from "./lint-findings.js";
+import { plain, type LogEntry } from "./lint-findings.js";
 import { pluralizeLabel } from "./score-core.js";
 import * as Result from "effect/Result";
 
@@ -66,7 +59,6 @@ import {
   formatOverLimit,
   formatRefusal,
   type LimitCheck,
-  type LimitOverrides,
 } from "./core/always-loaded-limits.js";
 import {
   convertLegacyEntry,
@@ -78,7 +70,7 @@ import {
 import { MOVE_OUT_OF_ALWAYS_LOADED } from "./core/instruction-remedies.js";
 import type { AlwaysLoadedContext } from "./core/always-loaded.js";
 import type { InstructionWeight } from "./core/instruction-weight.js";
-import type { RuleSeverity } from "./core/types.js";
+import type { LoadLimits } from "./core/repo-facts.js";
 
 /**
  * The repository's files, by path relative to the config root. The root fills
@@ -97,12 +89,14 @@ export interface BaselineFiles {
   readonly harnessesOf: UnitHarnesses;
 }
 
-/** The rule's options that change what is measured against. */
-export interface ContextCreepLimits {
-  /** Per-part limits from `.testbudrc.json`; each one missing keeps the harness's. */
-  readonly limits?: LimitOverrides;
-  /** The opt-in absolute ceiling on the scored instructions; no baseline lifts it. */
-  readonly max?: number;
+/** What is loaded at session start, and the store it is compared with. */
+export interface LoadedAtStart {
+  /** The rule whose entries the store holds. */
+  readonly ruleId: string;
+  readonly files: BaselineFiles;
+  /** The scanned bundle (`.` = the whole repository); entries outside it are never touched. */
+  readonly scope: string;
+  readonly measured: () => readonly HarnessBundles[];
 }
 
 export function readBaselineStore(files: BaselineFiles): StoreOnDisk {
@@ -135,7 +129,7 @@ export function legacyFilesPresent(
 /** One bundle's check against its limits, or nothing to weigh. */
 function limitCheck(
   m: MeasuredBundle,
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): LimitCheck | undefined {
   return m[1] === null
     ? undefined
@@ -173,7 +167,7 @@ function overLimitFinding(
 /** The findings one bundle produces: over a limit (acceptable), over the ceiling (never). */
 function bundleFindings(
   m: MeasuredBundle,
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): readonly RuleFinding[] {
   if (m[1] === null) return [];
   const [at, weight, loaded] = m;
@@ -196,7 +190,7 @@ function bundleFindings(
 export function contextCreepRun(
   { ruleId, harness }: EntriesOwner,
   measured: readonly MeasuredBundle[],
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): RuleRun {
   return {
     ruleId,
@@ -470,174 +464,65 @@ const onDiskAs = (store: Readonly<BaselineStore> | undefined): StoreOnDisk =>
     ? { kind: "absent" }
     : { kind: "read", result: Result.succeed(store) };
 
-/** The options {@link checkContextCreep} takes. */
-export interface ContextCreepOptions<
-  R extends string = string,
-> extends ContextCreepLimits {
-  readonly ruleId: R;
-  readonly files: BaselineFiles;
-  /** The scanned bundle (`.` = the whole repository); entries outside it are never touched. */
-  readonly scope: string;
-  readonly severity: RuleSeverity;
-  readonly update: boolean;
-  /** Called only when the rule is on or an update was asked for. */
-  readonly measure: () => readonly HarnessBundles[];
-}
-
-/** The `--summary` notes: what the agent working in the repository should run. */
-function summaryNotes(
-  runs: readonly RuleRun[],
-  { ruleId, files }: ContextCreepOptions,
-  legacy: readonly string[],
-): readonly string[] {
-  const unrecorded =
-    !hasEntries(readBaselineStore(files), ruleId) &&
-    legacy.length === 0 &&
-    runs.some((run) => run.findings.some((f) => f.measurement !== undefined));
-  return [
-    ...(unrecorded
-      ? [
-          `always-loaded context is over the harness's limit and no baseline is recorded. Run \`${UPDATE_BASELINE_COMMAND}\` and commit ${BASELINE_FILE}`,
-        ]
-      : []),
-    ...legacy.map((f) => legacyLine(f).text),
-  ];
-}
-
-const MARKS = { ok: "✓", note: "ℹ" } as const;
-
-/** What a finding of this rule is at no file: its words, and who it holds for. */
-type Counted<R extends string> = Pick<
-  PrintedFinding<R>,
-  "kind" | "message" | "harnesses"
->;
-
-/** One finding, and the annotation that says the same. */
-const counted = <R extends string>(
-  rule: R,
-  said: Counted<R>,
-): {
-  readonly finding: PrintedFinding<R>;
-  readonly annotations: readonly Annotation[];
-} => ({
-  finding: { ...said, rule, count: 1 },
-  annotations: [
-    {
-      level: said.kind === "error" ? "error" : "warning",
-      message: said.message,
-    },
-  ],
-});
-
-/** `--update-baseline`: what it refused over the ceiling, else what it recorded. */
-function update<R extends string>(
-  opts: ContextCreepOptions<R>,
-  measured: readonly HarnessBundles[],
-  runs: readonly RuleRun[],
-): {
-  readonly recorded: readonly string[];
-  readonly refused: readonly LogEntry<R>[];
-} {
-  if (!opts.update) return { recorded: [], refused: [] };
-  const refused = measured.flatMap((c) =>
-    updateRefusals(c.measured, opts.max).map((m) => ({
-      kind: "refusal" as const,
-      ...counted(opts.ruleId, {
-        kind: "error",
-        message: named(measured, c, m),
-        harnesses: [c.harness],
-      }),
-    })),
-  );
-  return refused.length > 0
-    ? { recorded: [], refused }
-    : { recorded: record({ ...opts, runs }), refused };
-}
-
 /** `text` under its harness's name, when the run counts for several. */
-const named = (
+export const named = (
   counted: readonly unknown[],
   { harness }: Pick<HarnessBundles, "harness">,
   text: string,
 ): string => (counted.length > 1 ? `${harness}: ${text}` : text);
 
-/** A line, and the harness whose size it is about; an old file's line names none. */
-interface CheckedLine extends StoreLine {
-  readonly harnesses?: readonly string[];
-}
-
-/** Every harness's lines against the store, each naming its harness when several do. */
-const linesOf = (
-  runs: readonly RuleRun[],
-  onDisk: StoreOnDisk,
-): readonly CheckedLine[] =>
-  runs.flatMap((run) =>
-    applyBaseline(run, onDisk).map((l) => ({
-      ...l,
-      harnesses: [run.harness],
-      text: named(runs, run, l.text),
-    })),
+/** Each harness's run of the rule, a bundle that is gone from the disk marked so. */
+export const scopedRuns = (
+  { ruleId, files, scope, measured }: LoadedAtStart,
+  limits: LoadLimits,
+): readonly RuleRun[] =>
+  measured().map((c) =>
+    withGoneBundles(
+      contextCreepRun({ ruleId, harness: c.harness }, c.measured, limits),
+      readBaselineStore(files),
+      files,
+      scope,
+    ),
   );
 
-/** One line against the store: a finding at the rule's severity, or a remark. */
-function entryOf<R extends string>(
-  { ruleId, severity }: ContextCreepOptions<R>,
-  l: CheckedLine,
-): LogEntry<R> {
-  if (l.status !== "finding") return plain(`  ${MARKS[l.status]} ${l.text}`);
-  return {
-    kind: "finding",
-    ...counted(ruleId, {
-      kind: kindOfSeverity(severity === "error" ? "error" : "warn"),
-      message: `[${ruleId}] ${l.text}`,
-      harnesses: l.harnesses,
-    }),
-  };
-}
-
-/** A command to run, for the end of the run. */
-const reminder = (message: string): LogEntry<never> => ({
-  kind: "reminder",
-  message,
-  annotations: [{ level: "notice", message }],
-});
-
-/** The rule's run over the measured bundles, with vanished in-scope bundles marked gone. */
-const scopedRun = (
-  opts: ContextCreepOptions,
-  { harness, measured }: HarnessBundles,
-): RuleRun =>
-  withGoneBundles(
-    contextCreepRun({ ruleId: opts.ruleId, harness }, measured, opts),
-    readBaselineStore(opts.files),
-    opts.files,
-    opts.scope,
-  );
-
-/** What the rule says for `lint`; the store is written first, if that was asked. */
-export function checkContextCreep<R extends string>(
-  opts: ContextCreepOptions<R>,
+/** What is over the ceiling, which no baseline accepts: an error on stderr. */
+function refusedIn<R extends string>(
+  { ruleId, measured }: LoadedAtStart & { readonly ruleId: R },
+  max: number | undefined,
 ): readonly LogEntry<R>[] {
-  const { severity, files, ruleId } = opts;
-  if (severity === false && !opts.update) return [];
-  const measured = opts.measure();
-  const runs = measured.map((c) => scopedRun(opts, c));
-  const { recorded, refused } = update(opts, measured, runs);
-  const on = severity !== false;
-  const legacy = on ? legacyFilesPresent(files, ruleId) : [];
-  const lines: readonly CheckedLine[] = on
-    ? [...linesOf(runs, readBaselineStore(files)), ...legacy.map(legacyLine)]
-    : [];
-  const heading =
-    opts.update || lines.length > 0
-      ? [plain("\nContext creep (always-loaded context):\n")]
-      : [];
+  const each = measured();
+  return each.flatMap((c) =>
+    updateRefusals(c.measured, max).map((refusal) => {
+      const message = named(each, c, refusal);
+      return {
+        kind: "refusal",
+        finding: {
+          kind: "error",
+          rule: ruleId,
+          message,
+          count: 1,
+          harnesses: [c.harness],
+        },
+        annotations: [{ level: "error", message }],
+      };
+    }),
+  );
+}
+
+/**
+ * `--update-baseline`: records what each harness loads, or refuses and leaves
+ * the store as it was. Says what it did.
+ */
+export function updateBaseline<R extends string>(
+  source: LoadedAtStart & { readonly ruleId: R },
+  limits: LoadLimits,
+): readonly LogEntry<R>[] {
+  const refused = refusedIn(source, limits.max);
+  if (refused.length > 0) return refused;
+  const recorded = record({ ...source, runs: scopedRuns(source, limits) });
   return [
-    ...refused,
-    ...heading,
-    ...recorded.map((r) => plain(`  ${r}`)),
-    ...lines.map((l) => entryOf(opts, l)),
-    ...(on ? summaryNotes(runs, opts, legacy).map(reminder) : []),
+    plain("\nAlways-loaded baseline:\n"),
+    ...recorded.map((line) => plain(`  ${line}`)),
   ];
 }
 
@@ -655,7 +540,7 @@ export type InitBaseline =
 /** "skill-listing is 7,530 chars, over the limit of 6,000", per over part. */
 function overParts(
   measured: readonly MeasuredBundle[],
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): readonly string[] {
   const g = (x: number): string => x.toLocaleString("en-US");
   return measured.flatMap((m) => {
@@ -686,7 +571,7 @@ function missingEntries(
 }
 
 interface MissingFrom {
-  readonly limits: ContextCreepLimits;
+  readonly limits: LoadLimits;
   readonly onDisk: StoreOnDisk;
 }
 
@@ -712,7 +597,7 @@ const addedEntries = (
 /** `init`'s summary for the bundles it just added: each over-limit part of those only. */
 const overAdded = (
   { counted, entries }: Added,
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): readonly string[] =>
   overParts(
     counted.measured.filter((m) => Object.hasOwn(entries, m[0])),
@@ -756,7 +641,7 @@ export function recordIfMissing(
   files: BaselineFiles,
   ruleId: string,
   measured: readonly HarnessBundles[],
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): InitBaseline {
   const held = heldBack(files, ruleId);
   if (held !== undefined) return held;
@@ -794,7 +679,7 @@ export function compileWeightLines(
   files: BaselineFiles,
   ruleId: string,
   measured: readonly HarnessBundles[],
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): readonly string[] {
   return measured.flatMap((counted) =>
     counted.measured
@@ -823,7 +708,7 @@ function weightHead(check: LimitCheck, total: number): string {
 function weightLine(
   files: BaselineFiles,
   { ruleId, counted: { harness }, m }: Weighed,
-  limits: ContextCreepLimits,
+  limits: LoadLimits,
 ): readonly string[] {
   const check = limitCheck(m, limits);
   if (check === undefined || m[1] === null) return [];

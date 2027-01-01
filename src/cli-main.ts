@@ -191,14 +191,17 @@ import {
   verifyLiveMcpTools,
 } from "./mcp-live.js";
 import {
-  checkContextCreep,
+  updateBaseline,
   compileWeightLines,
   recordIfMissing,
   type BaselineFiles,
-  type ContextCreepLimits,
   type InitBaseline,
 } from "./always-loaded-lint.js";
-import { measuredPerHarness } from "./always-loaded-measure.js";
+import {
+  measuredPerHarness,
+  type HarnessBundles,
+} from "./always-loaded-measure.js";
+import type { LoadLimits } from "./core/repo-facts.js";
 import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
 import { harnessFileFor } from "./generate-harness-for.js";
 import { harnessesLoading } from "./harness-of-path.js";
@@ -795,7 +798,7 @@ function repoFiles(root: string): BaselineFiles {
 /** The always-loaded rule's limit options, as `.testbudrc.json` sets them. */
 function alwaysLoadedLimits(
   config: Readonly<TestbudConfig> | undefined,
-): ContextCreepLimits {
+): LoadLimits {
   const value: unknown = config?.rules?.[ALWAYS_LOADED_RULE];
   const parsed = loadLimitOptions.safeParse(
     Array.isArray(value) ? value[1] : {},
@@ -3187,6 +3190,8 @@ interface LintInput extends Omit<BundleRun, "config"> {
   /** The linter rules that are on, each read once. */
   readonly linterRules: () => LinterCoverage;
   readonly guidance: () => Promise<number>;
+  /** What each harness loads at session start, measured once. */
+  readonly loadedAtStart: () => readonly HarnessBundles[];
 }
 
 /** What `lint` was called with. */
@@ -3232,6 +3237,21 @@ function lintHarnesses(
   return { selection, declaredIn: declared.dir };
 }
 
+/** The plugins the run scores, and what each harness loads of them at session start. */
+function scoredPlugins(
+  run: BundleRun,
+  dirs: Parameters<typeof bundleChecks>[1],
+): Pick<LintInput, "checks" | "loadedAtStart"> {
+  const checks = bundleChecks(run, dirs);
+  const places = checks.map(({ bundle: { at, abs } }) => ({ at, abs }));
+  return {
+    checks,
+    loadedAtStart: once(() =>
+      measuredPerHarness(diskView, run.harnesses, places),
+    ),
+  };
+}
+
 /**
  * Everything the parts read. `frame` is ONE for the run (#281): every path a
  * part prints is relative to it, whichever plugin is scored.
@@ -3258,7 +3278,7 @@ function lintInput(call: LintCall): LintInput {
     target,
     selection,
     nested,
-    checks: bundleChecks(run, [target, ...(all ? nested : [])]),
+    ...scoredPlugins(run, [target, ...(all ? nested : [])]),
     files: findInstructionFiles(restArgs, excludes, agentDirs(harnesses)),
     hidden: findHiddenInstructionFiles(frame.root, restArgs, excludes),
     named: restArgs,
@@ -3343,22 +3363,19 @@ const perPlugin =
   ({ checks }: LintInput): readonly Said[] =>
     checks.flatMap(check);
 
-/** What is loaded at session start, against the limits and the baseline. */
-const contextCreepSaid = (run: LintInput): readonly Said[] =>
-  checkContextCreep({
-    ruleId: ALWAYS_LOADED_RULE,
-    files: repoFiles(run.frame.root),
-    scope: run.frame.bundle(run.target).at,
-    severity: ruleSeverity<unknown>(run.config.rules[ALWAYS_LOADED_RULE]),
-    ...alwaysLoadedLimits(run.config),
-    update: run.update,
-    measure: () =>
-      measuredPerHarness(
-        diskView,
-        run.harnesses,
-        run.checks.map(({ bundle }) => ({ at: bundle.at, abs: bundle.abs })),
-      ),
-  });
+/** What is loaded at session start, and the baseline it is compared with. */
+const loadedAtStart = (run: LintInput) => ({
+  ruleId: ALWAYS_LOADED_RULE,
+  files: repoFiles(run.frame.root),
+  scope: run.frame.bundle(run.target).at,
+  measured: run.loadedAtStart,
+});
+
+/** What `--update-baseline` recorded, before the rules compare with it. */
+const baselineSaid = (run: LintInput): readonly Said[] =>
+  run.update
+    ? updateBaseline(loadedAtStart(run), alwaysLoadedLimits(run.config))
+    : [];
 
 /** Whom a file is loaded by; every harness of the run where no layout has a place for it. */
 const loadingIn =
@@ -3377,6 +3394,7 @@ const repoSource = (run: LintInput): RepoSource => ({
   scope: run.frame.bundle(run.target).at,
   named: run.named.length > 0 ? run.files : null,
   folderFiles: (layout) => folderInstructionFiles(run.frame.root, layout),
+  loadedAtStart: loadedAtStart(run),
   plugins: run.checks.map((ctx) => ({
     root: ctx.bundle.abs,
     layouts: discoveryLayouts(ctx.harnesses),
@@ -3433,6 +3451,7 @@ const SWITCHED = RULES.filter(({ detector }) =>
     "findDocRefs",
     "analyzeCoverage",
     "findUntestedSurfaces",
+    "checkAlwaysLoadedLimits",
   ].includes(detector),
 );
 
@@ -3450,7 +3469,7 @@ const LINT_PARTS: readonly LintPart[] = [
   guidanceSaid,
   integritySaid,
   perPlugin(checkRuleModules),
-  contextCreepSaid,
+  baselineSaid,
   repositorySaid,
   (run) => verifyMarkdownSymbols(run, run.files),
   mcpSaid,

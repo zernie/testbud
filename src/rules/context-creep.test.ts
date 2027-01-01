@@ -26,9 +26,14 @@ describe("context-creep", () => {
 
   it("keeps what holds and what to run out of the findings", () => {
     expect(
-      found({ is: "fine", text: "held" }, { is: "remind", text: "record" }),
+      found(
+        { is: "fine", text: "held" },
+        { is: "note", text: "over, and not recorded" },
+        { is: "remind", text: "record" },
+      ),
     ).toEqual([
       { kind: "holds", message: "held" },
+      { kind: "info", message: "over, and not recorded" },
       { kind: "reminder", message: "record" },
     ]);
   });

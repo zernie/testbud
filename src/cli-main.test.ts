@@ -20,7 +20,11 @@ import { pathToFileURL } from "node:url";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { STARTER_HARNESS } from "./cli-main.js";
+import * as Schema from "effect/Schema";
+import { checkOnDemandFiles } from "./core/on-demand-limits.js";
 import { sandboxGuardFixtures } from "./host/sandbox-guard-fixtures.io.js";
+import { RULES } from "./rules/index.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const BIN = resolve(REPO_ROOT, "dist", "cli.js");
@@ -197,5 +201,57 @@ describe("testbud test's sandbox preflight", () => {
     expect(out).not.toContain("::group::");
     // Guards: on Linux the missing packages are reported with their cure.
     if (process.platform === "linux") expect(out).toContain("bubblewrap");
+  }, 60_000);
+});
+
+describe("lint --json under GitHub Actions (#722)", () => {
+  test("stdout carries only valid JSON with no workflow annotations", () => {
+    const truncationId =
+      RULES.find((r) => r.detector === checkOnDemandFiles.name)?.id ?? "";
+    expect(truncationId).not.toBe("");
+    const ReportSchema = Schema.Struct({
+      findings: Schema.Array(Schema.Struct({ rule: Schema.String })),
+      notes: Schema.Array(Schema.String),
+    });
+    const dir = makeTmpDir();
+    try {
+      mkdirSync(join(dir, "pkg"), { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "gh-json-repro", version: "1.0.0" }),
+      );
+      writeFileSync(
+        join(dir, ".testbudrc.json"),
+        declaringMd({
+          rules: { [truncationId]: ["warn", { limit: 100 }] },
+        }),
+      );
+      writeFileSync(
+        join(dir, "CLAUDE.md"),
+        `# Project\n\n${"word ".repeat(12000)}\n`,
+      );
+      writeFileSync(join(dir, "pkg", "a.ts"), "export {};\n");
+      writeFileSync(
+        join(dir, "pkg", "CLAUDE.md"),
+        `# Folder rules\n\n${"x".repeat(200)}\n`,
+      );
+      const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_ACTIONS: "true" };
+      delete env.GITHUB_STEP_SUMMARY;
+      const r = spawnSync(process.execPath, [BIN, "lint", "--json"], {
+        cwd: dir,
+        encoding: "utf-8",
+        env,
+      });
+      // Guards: stdout must parse as JSON even when GITHUB_ACTIONS=true and rules fire.
+      expect(r.status).toBe(0);
+      expect(r.stdout).not.toMatch(/^::(?:error|warning|notice)/m);
+      const report = Schema.decodeUnknownSync(ReportSchema)(
+        JSON.parse(r.stdout),
+      );
+      expect(report.findings.some((f) => f.rule === truncationId)).toBe(true);
+      expect(report.notes.length).toBeGreaterThan(0);
+    } finally {
+      cleanupTmpDir(dir);
+    }
   }, 60_000);
 });

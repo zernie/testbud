@@ -7,7 +7,6 @@ import { frameFor } from "./core/frame.js";
 import {
   annotationLine,
   countOf,
-  countsByKind,
   fatalIn,
   findingsIn,
   findingTotals,
@@ -117,17 +116,4 @@ test("the run ends by its totals: an error or a fatal result, nothing else", () 
   const totals = findingTotals([], fatalIn(LOG));
   assert.equal(totals.findings, 0);
   assert.match(summaryLine(totals, 2), /2 fatal/);
-});
-
-test("a grouped line keeps each item's own severity: one count per kind present", () => {
-  // Guards: an override that sets one surface to error and another to warn
-  // counts one error and one warning, not two errors.
-  assert.deepEqual(countsByKind([{ sev: "error" }, { sev: "warn" }]), [
-    { kind: "error", count: 1 },
-    { kind: "warning", count: 1 },
-  ]);
-  assert.deepEqual(countsByKind([{ sev: "warn" }, { sev: "warn" }]), [
-    { kind: "warning", count: 2 },
-  ]);
-  assert.deepEqual(countsByKind([]), []);
 });

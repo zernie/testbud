@@ -3,13 +3,14 @@
  * computed when a rule that is on asks for it, and once.
  */
 import { computeScriptCoverage } from "./core/coverage.js";
-import { once } from "./core/once.js";
+import { once, oncePer } from "./core/once.js";
 import type { RepoFacts } from "./core/rule.js";
 import type { InstructionFileSpec } from "./core/spec.js";
 import { loadedAfterLaunch } from "./loaded-after-launch.js";
 import { unreferencedDocs } from "./markdown-facts.js";
 import type { RepoSource } from "./repo-source.js";
 import { specFacts } from "./spec-files.js";
+import { untestedSurfaces } from "./untested-surfaces.js";
 
 // TODO(#390): gone when the last rule reads its facts here.
 const notYet = (): never => {
@@ -44,7 +45,7 @@ export function repoFacts(from: RepoSource): RepoFacts {
     scripts: once(() => scriptShare(from, specs().loaded())),
     instructionFiles: notYet,
     unparsedMcpConfigs: notYet,
-    untested: notYet,
+    untested: oncePer((o) => untestedSurfaces(from, o)),
     alwaysLoaded: notYet,
   };
 }

@@ -7,6 +7,7 @@
  * severity. See docs/rules/untested-subagent.md.
  */
 import { testDiscoveryOptions } from "../core/config-schema.js";
+import { missingTests } from "../core/missing-tests.js";
 import { defineRule } from "../core/rule.js";
 import type { TestDiscovery } from "../core/repo-facts.js";
 
@@ -24,14 +25,5 @@ export const untestedSubagent = defineRule({
   options: testDiscoveryOptions,
   weights: "free",
   findings: (repo, options: TestDiscovery) =>
-    repo
-      .untested(options)
-      .filter(({ surface }) => surface === "agent")
-      .map(({ path, suggestedTest, harnesses }) => ({
-        kind: "finding",
-        path,
-        subject: path,
-        message: `agent ${path} ships without a test or eval; add e.g. ${suggestedTest}`,
-        harnesses,
-      })),
+    missingTests("agent", repo.untested(options)),
 });

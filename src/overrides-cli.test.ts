@@ -169,8 +169,8 @@ describe("an override reproduces each removed per-rule `exclude`", () => {
       },
     );
     const r = lint(dir);
-    assert.match(r.out, /skill skills\/live\/SKILL\.md/);
-    assert.doesNotMatch(r.out, /skill skills\/legacy\/SKILL\.md/);
+    assert.match(r.out, /skills\/live\/SKILL\.md: skill ships/);
+    assert.doesNotMatch(r.out, /skills\/legacy\/SKILL\.md: skill ships/);
   });
 
   it("orphan-docs: a folder turned off is not reported; its sibling is", () => {

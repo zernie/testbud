@@ -215,21 +215,26 @@ test("the run ends with a total, and --json carries the same numbers (#183)", as
 });
 
 test("the total counts findings, not output lines", async () => {
-  // The gap that made two right numbers look wrong: some checks print one line
-  // per finding, others one line carrying a count. 19 + 34 + 35 findings showed
-  // as 21 `⚠` lines on the reporter's repo.
-  skill(dir, "a", true);
-  skill(dir, "b", true);
-  skill(dir, "c", true);
-  const out = (await run(["lint", "."])).out;
-  const warnLines = (out.match(/⚠/g) ?? []).length;
-  const total = Number(SUMMARY.exec(out)?.[1] ?? "0");
-  assert.ok(total > 0);
-  assert.notEqual(
-    total,
-    warnLines,
-    "if these ever match by construction the test proves nothing — the point is that the total is computed, not counted",
+  // The gap that made two right numbers look wrong: a long list is cut in the
+  // log, so its lines are fewer than its findings. 19 + 34 + 35 findings once
+  // showed as 21 `⚠` lines on a reporter's repo.
+  const refs = Array.from(
+    { length: 20 },
+    (_, i) => `file("no-${String(i)}.md")`,
   );
+  writeFileSync(
+    join(dir, "README.md"),
+    ["```ts", ...refs, "```", ""].join("\n"),
+  );
+  writeFileSync(
+    join(dir, ".testbudrc.json"),
+    declaringMd({ rules: { [ruleId("findDocRefs")]: "error" } }),
+  );
+  const out = (await run(["lint", "."])).out;
+  const errors = Number(SUMMARY.exec(out)?.[2] ?? "0");
+  assert.ok(errors >= refs.length, out);
+  // Guards: a total read off the printed lines instead of the findings.
+  assert.ok(glyphLines(out, "✗") < errors, out);
 });
 
 // --- #767: the summary counts the finding lines it printed -----------------
@@ -253,7 +258,7 @@ function ruleId(detector: string, surface?: string): string {
 /**
  * Mixed findings, every one on its own line: two hand-written instruction files
  * with `require-instructions-spec` at "error" and one skill over its
- * description budget at "warn". The rules whose single line carries a count
+ * description budget at "warn". The rules that would find more in the fixture
  * (untested, lethal-trifecta) are off, so lines and findings are one-to-one.
  */
 function mixedFixture(): void {

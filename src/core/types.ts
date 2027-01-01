@@ -124,28 +124,6 @@ export interface OrphansConfig {
 }
 
 /**
- * Shared options for the per-kind untested-* rules (`untested-skill` /
- * `untested-subagent` / `untested-hook`). Which kinds are scanned is controlled by
- * each rule's severity (set a rule to `false` to skip that kind), so only the
- * test-discovery knobs live here.
- */
-export interface TestCoverageConfig {
-  /** Globs of test files that count as coverage. */
-  include?: readonly string[];
-  /**
-   * Which extension the SUGGESTED test path in an untested-* finding uses
-   * (`<surface>.harness.<ext>`). Detection decides by default — a `tsconfig.json`
-   * or a `typescript` dependency means `.ts`, otherwise `.mjs` — and this exists
-   * only to disagree with it: a monorepo of mixed packages, a JS project carrying
-   * a stray `tsconfig.json`, or a deliberate choice to keep tests in JS. An
-   * unrecognised value is ignored rather than honoured, since suggesting
-   * `foo.harness.rb` would point the author at a path no runner can execute.
-   * Never written by `testbud init` — see `core/test-file-ext.ts` for why.
-   */
-  testExtension?: string;
-}
-
-/**
  * Thresholds for the `compile-budget` rule, in characters. A key left out
  * keeps its default; `0` turns that budget off.
  */

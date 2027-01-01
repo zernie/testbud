@@ -10,7 +10,27 @@ import type { RepoPath } from "./core/frame.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { RepoFacts } from "./core/repo-facts.js";
+import type { DiscoveryLayouts } from "./repository-readers.js";
 import type { SpecRuns } from "./spec-files.js";
+import type { TestCoverageOptions } from "./test-coverage.js";
+
+/** One plugin the run scores, as the harnesses that read it load it. */
+export interface PluginSource {
+  /** Its directory, absolute. */
+  readonly root: string;
+  readonly layouts: DiscoveryLayouts;
+  /** Files its harnesses read as documentation, relative to {@link root}. */
+  readonly notLoaded: () => readonly string[];
+  /** Whether a TypeScript test can run there. */
+  readonly canRunTypeScript: () => boolean;
+  /** `words`, naming the plugin where the run scores several. */
+  readonly label: (words: string) => string;
+}
+
+/** The kinds of surface some rule asks a test of. */
+export type SurfacesAsked = Required<
+  Pick<TestCoverageOptions, "skills" | "agents" | "hooks" | "outputStyles">
+>;
 
 export interface RepoSource {
   /** The repository, from its root. */
@@ -23,6 +43,9 @@ export interface RepoSource {
   readonly scope: RepoPath;
   /** The instruction files the run was asked about; null: every one. */
   readonly named: readonly string[] | null;
+  /** The plugins the run scores, the repository itself first. */
+  readonly plugins: readonly PluginSource[];
+  readonly surfaces: SurfacesAsked;
   /** The harnesses testbud knows, whether or not the run reads the repository as one. */
   readonly known: readonly HarnessAdapter[];
   /** The folders of documents the config names; none: nobody asked. */

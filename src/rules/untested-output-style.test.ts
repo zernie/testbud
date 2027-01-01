@@ -4,17 +4,23 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { RepoFacts } from "../core/rule.js";
+import type {
+  RepoFacts,
+  TestDiscovery,
+  UntestedSurfaces,
+} from "../core/repo-facts.js";
 import { repoFacts } from "../testing/repo-facts.test-support.js";
 import { untestedOutputStyle } from "./untested-output-style.js";
 
-const repo = (untested: RepoFacts["untested"]): RepoFacts =>
-  repoFacts({ untested });
+type Untested = UntestedSurfaces["untested"];
+
+const repo = (untested: (o: TestDiscovery) => Untested): RepoFacts =>
+  repoFacts({ untested: (o) => ({ untested: untested(o), notes: [] }) });
 
 const bare = (
-  surface: ReturnType<RepoFacts["untested"]>[number]["surface"],
+  surface: Untested[number]["surface"],
   path: string,
-): ReturnType<RepoFacts["untested"]>[number] => ({
+): Untested[number] => ({
   surface,
   path,
   suggestedTest: "styles/a.harness.mjs",
@@ -30,7 +36,7 @@ describe("untested-output-style", () => {
         path: "styles/a.md",
         subject: "styles/a.md",
         message:
-          "output-style styles/a.md ships without a test or eval; add e.g. styles/a.harness.mjs",
+          "output-style ships without a test or eval; add e.g. styles/a.harness.mjs",
         harnesses: ["reads-it"],
       },
     ]);

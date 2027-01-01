@@ -2011,7 +2011,7 @@ describe("the flag registry and the help text can't drift apart", () => {
 /**
  * 🔴 A COVERAGE CAVEAT THAT ONLY `lint` PRINTS IS A CAVEAT NOBODY READS.
  *
- * `formatUntestedReport` (the `lint` renderer) gained two qualifier lines — the
+ * The `lint` renderer gained two qualifier lines — the
  * retired `testbud:covers` marker, and a run record older than the text it
  * measured. `audit` assembles its own fact block from the SAME report and
  * carried neither, so the note that exists to explain a silent migration was

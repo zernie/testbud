@@ -1400,10 +1400,7 @@
       "count": 47
     },
     "functional/prefer-immutable-types": {
-      "count": 104
-    },
-    "local/no-group-names": {
-      "count": 3
+      "count": 103
     },
     "local/no-hand-rolled-result": {
       "count": 1
@@ -1412,7 +1409,7 @@
       "count": 11
     },
     "local/no-rule-ids": {
-      "count": 30
+      "count": 26
     },
     "local/no-skill-format": {
       "count": 5
@@ -1424,13 +1421,13 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 58
+      "count": 57
     },
     "max-params": {
       "count": 11
     },
     "max-statements": {
-      "count": 40
+      "count": 39
     },
     "no-console": {
       "count": 279
@@ -5556,11 +5553,6 @@
       "count": 1
     }
   },
-  "src/lint-findings.ts": {
-    "no-console": {
-      "count": 2
-    }
-  },
   "src/linters/cedar.test.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -7028,37 +7020,34 @@
   },
   "src/test-coverage.ts": {
     "functional/immutable-data": {
-      "count": 14
+      "count": 8
     },
     "functional/no-let": {
       "count": 2
     },
     "functional/no-loop-statements": {
-      "count": 9
+      "count": 8
     },
     "functional/prefer-immutable-types": {
       "count": 15
     },
-    "local/no-rule-ids": {
-      "count": 1
-    },
     "local/no-skill-format": {
-      "count": 2
+      "count": 1
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 6
+      "count": 5
     },
     "max-params": {
       "count": 2
     },
     "max-statements": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/cognitive-complexity": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 2

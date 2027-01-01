@@ -70,20 +70,24 @@ const thoseOn = <R extends RuleSpec, When extends RuleSpec["runs"]>(
   );
 
 /**
- * The rule's options. Rules that share ONE schema share one value, so an option
- * written beside any of them holds for each: merged in the order of the set.
+ * The options of every rule that carries `schema`. Rules that share ONE schema
+ * share one value, so an option written beside any of them holds for each:
+ * merged in the order of the set.
  */
-const optionsFor = (
-  rule: RuleSpec,
+export const optionsUnder = <T>(
+  schema: { readonly parse: (written: unknown) => T },
   { rules, settings }: RulesOn<RuleSpec>,
-): unknown =>
-  rule.options?.parse(
+): T =>
+  schema.parse(
     mergeAll(
       rules
-        .filter((r) => r.options === rule.options)
+        .filter((r) => Object.is(r.options, schema))
         .flatMap((r) => settings.optionsOf(r.id) ?? []),
     ),
   );
+
+const optionsFor = (rule: RuleSpec, on: RulesOn<RuleSpec>): unknown =>
+  rule.options && optionsUnder(rule.options, on);
 
 /** What one rule says of one plugin. */
 function saidOf(

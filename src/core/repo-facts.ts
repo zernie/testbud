@@ -2,6 +2,7 @@
  * What a rule that is not about one plugin reads: the repository as a whole, or
  * the file an agent has just edited. Part of the rule port (`./rule.ts`).
  */
+import type { Remark } from "./finding.js";
 import type { Held } from "./held.js";
 import type { NonEmpty } from "./harness-evidence.js";
 
@@ -35,12 +36,7 @@ export interface RepoFacts {
   /** The config files that declare MCP servers and do not parse. */
   readonly unparsedMcpConfigs: () => readonly string[];
   /** Every skill, subagent, hook and output style with no test or eval. */
-  readonly untested: (o: TestDiscovery) => readonly Held<{
-    readonly path: string;
-    readonly surface: "skill" | "agent" | "hook" | "output-style";
-    /** The test file to add. */
-    readonly suggestedTest: string;
-  }>[];
+  readonly untested: (o: TestDiscovery) => UntestedSurfaces;
   /** What is loaded at session start, against the limits and the baseline as read. */
   readonly alwaysLoaded: (o: LoadLimits) => readonly {
     readonly is: "over" | "fine" | "remind";
@@ -56,6 +52,17 @@ export interface RepoFacts {
   readonly scripts: () => Promise<
     { readonly percent: number } | { readonly unreadable: string }
   >;
+}
+
+/** The surfaces with no test, and what is said of the count beside them. */
+export interface UntestedSurfaces {
+  readonly untested: readonly Held<{
+    readonly path: string;
+    readonly surface: "skill" | "agent" | "hook" | "output-style";
+    /** The test file to add. */
+    readonly suggestedTest: string;
+  }>[];
+  readonly notes: readonly Remark[];
 }
 
 /** What reading the testbud calls in fenced blocks gave, and what was left out. */
@@ -81,7 +88,12 @@ export interface QuotedCalls {
 
 /** Where the tests of a surface are looked for, as the config says it. */
 export interface TestDiscovery {
+  /** Globs of test files that count as coverage. */
   readonly include?: readonly string[];
+  /**
+   * Which extension the suggested test path takes, where it should not be the
+   * one the repository is found to use (`core/test-file-ext.ts`).
+   */
   readonly testExtension?: string;
 }
 

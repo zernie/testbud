@@ -102,6 +102,7 @@ import {
   TestbudConfigError,
   configFor,
   loadLimitOptions,
+  testDiscoveryOptions,
 } from "./core/config-schema.js";
 import { initPolicyOf } from "./core/rule.js";
 import {
@@ -114,7 +115,6 @@ import {
   RULE_GROUPS,
   RULE_SET,
   type RuleId,
-  type RulesConfig,
   type TestbudConfig,
 } from "./rules/index.js";
 import {
@@ -172,18 +172,10 @@ import {
   sandboxInitStep,
 } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
-import type {
-  TestCoverageConfig,
-  CompileBudgetConfig,
-  RuleSeverity,
-} from "./core/types.js";
+import type { CompileBudgetConfig } from "./core/types.js";
 import { ruleSeverity, ruleOptions } from "./core/types.js";
-import type { SurfaceKind, TestCoverageOptions } from "./test-coverage.js";
-import {
-  findUntestedSurfaces,
-  formatUntestedReport,
-  skillTestNudge,
-} from "./test-coverage.js";
+import { surfacesAsked } from "./untested-surfaces.js";
+import { findUntestedSurfaces, skillTestNudge } from "./test-coverage.js";
 import { formatScanReport, auditAlertList } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
@@ -664,11 +656,6 @@ import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
 import { hiddenInstructionFiles } from "./host/hidden-instructions.io.js";
 import { folderNamePatterns } from "./core/folder-instructions.js";
-import {
-  copiesNote,
-  coveragePerFile,
-  pathsToFile,
-} from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
 import { read } from "./host/disk-reads.io.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -743,6 +730,11 @@ const MCP_MARK_RULE: RuleId = ruleOfDetector(verifyMcpRefs.name);
 /** The rules that ask an instruction file or a skill for its spec. */
 const SPEC_RULES: readonly RuleId[] = RULES.filter(
   (r) => r.detector === "spec-presence (cli)",
+).map((r) => r.id);
+
+/** The rules that ask a surface for its test. */
+const MISSING_TEST_RULES: readonly RuleId[] = RULES.filter(
+  (r) => "options" in r && r.options === testDiscoveryOptions,
 ).map((r) => r.id);
 
 /** Parse a rule id another module handed back as a string. */
@@ -873,14 +865,12 @@ import {
 import {
   annotationLine,
   countOf,
-  countsByKind,
   fatalIn,
   findingsIn,
   findingTotals,
   kindOfSeverity,
   lintExit,
   logLines,
-  markFor,
   plain,
   refusalLines,
   remindersIn,
@@ -892,7 +882,7 @@ import {
   type PrintedFinding,
 } from "./lint-findings.js";
 import { rulesLog } from "./rule-log.js";
-import { askPlugin, askRepository } from "./core/rule-run.js";
+import { askPlugin, askRepository, optionsUnder } from "./core/rule-run.js";
 import type { RuleSettings } from "./core/grade-answer.js";
 import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
 
@@ -3387,6 +3377,14 @@ const repoSource = (run: LintInput): RepoSource => ({
   scope: run.frame.bundle(run.target).at,
   named: run.named.length > 0 ? run.files : null,
   folderFiles: (layout) => folderInstructionFiles(run.frame.root, layout),
+  plugins: run.checks.map((ctx) => ({
+    root: ctx.bundle.abs,
+    layouts: discoveryLayouts(ctx.harnesses),
+    notLoaded: () => notLoadedPaths(ctx.scan()),
+    canRunTypeScript: () => canRunTypeScript(detectNodeCaps(ctx.bundle.abs)),
+    label: ctx.label,
+  })),
+  surfaces: surfacesAsked(RULES.filter((r) => run.rules.mayFire(r.id))),
   known: ADAPTERS,
   docs: run.config.orphans,
   quotedCalls: () =>
@@ -3434,6 +3432,7 @@ const SWITCHED = RULES.filter(({ detector }) =>
     "findOrphanDocs",
     "findDocRefs",
     "analyzeCoverage",
+    "findUntestedSurfaces",
   ].includes(detector),
 );
 
@@ -3450,36 +3449,12 @@ const LINT_PARTS: readonly LintPart[] = [
   (run) => [plain("\nLinter rule coverage:\n"), ...run.linterRules().log],
   guidanceSaid,
   integritySaid,
-  perPlugin(checkUntestedSurfaces),
   perPlugin(checkRuleModules),
   contextCreepSaid,
   repositorySaid,
   (run) => verifyMarkdownSymbols(run, run.files),
   mcpSaid,
 ];
-
-/** Each line two spaces in, as one text. */
-const indented = (lines: readonly string[]): string =>
-  lines.map((line) => `  ${line}`).join("\n");
-
-/** The kind a line that stands for several findings is printed with: the worst. */
-const worstOf = (
-  found: readonly { readonly sev: "error" | "warn" }[],
-): "error" | "warning" =>
-  found.some((f) => f.sev === "error") ? "error" : "warning";
-
-/** One finding per level present, each standing for its count of `what`. */
-const countedPerLevel = (
-  rule: RuleId,
-  found: readonly { readonly sev: "error" | "warn" }[],
-  what: string,
-): readonly PrintedFinding<RuleId>[] =>
-  countsByKind(found).map(({ kind, count }) => ({
-    rule,
-    kind,
-    count,
-    message: `[${rule}] ${String(count)} ${what}`,
-  }));
 
 /** The one path of a file however it is reached; the path itself when absent. */
 const realFile = (path: string): string =>
@@ -3680,7 +3655,7 @@ function summaryParts(report: LintReport): readonly SummaryPart[] {
     [errors(MARK_RULE), "inline errors"],
     [all("duplicate-rules"), "duplicates"],
     [all("orphan-docs"), "orphan docs"],
-    [all(...Object.values(UNTESTED_RULE)), "untested surfaces"],
+    [all(...MISSING_TEST_RULES), "untested surfaces"],
     [errors("doc-refs"), "broken doc refs"],
     [errors(SYMBOL_RULE), "broken symbol refs"],
     [errors(MCP_MARK_RULE), "broken MCP refs"],
@@ -7252,151 +7227,6 @@ function checkIntegrityForFiles(
     : [...said, plain("  All compiled files intact.")];
 }
 
-/**
- * The rule that gates each surface kind, one row per kind. `satisfies` makes a
- * missing row a compile error: the nested ternary this replaced ended in the
- * hook rule, so a kind it did not name was gated by `untested-hook` and still
- * compiled.
- */
-const UNTESTED_RULE = {
-  skill: "untested-skill",
-  agent: "untested-subagent",
-  hook: "untested-hook",
-  "output-style": "untested-output-style",
-} as const satisfies Record<SurfaceKind, keyof RulesConfig>;
-
-/**
- * The `untested-*` rules AS THE DETECTOR TAKES THEM: which kinds this repo
- * enabled, and the discovery options merged from whichever of the three rules
- * carries them (`include` / `testExtension` are shared).
- *
- * 🔴 ONE READER, BECAUSE THE SECOND ONE DRIFTED. `testbud lint` read the config
- * here; the PostToolUse nudge (`evalLockNudgeHookCommand`) called the same
- * detector with nothing but `basePath`. Reproduced 2026-08-12 on a two-file
- * fixture: with `"untested-skill": false` lint printed nothing and the nudge
- * still told the agent the skill was untested; with a configured
- * `include: ["**\/*.check.mjs"]` lint printed "all 1 surface(s) have a test"
- * while the nudge said "no test or eval covers it". A nudge contradicting the
- * linter of the same repo, in the same second, teaches people to ignore both.
- */
-function untestedRules(
-  config: TestbudConfig | undefined,
-  rules: RuleResolver,
-): {
-  /**
-   * The severity a kind's rule has for one surface — `overrides` applied, so a
-   * folder turned off is not reported. `false` means not reported there.
-   */
-  readonly severity: (kind: SurfaceKind, path: string) => RuleSeverity;
-  /** True when at least one `untested-*` rule can fire somewhere. */
-  readonly anyEnabled: boolean;
-  /**
-   * The detector options the config asks for. `basePath` and `layout` are the
-   * CALLER's and are excluded from the type, not merely omitted by convention —
-   * `layout` became required on `TestCoverageOptions` when the detector stopped
-   * defaulting it to Claude Code's.
-   */
-  readonly options: UntestedOptions;
-} {
-  const names = Object.values(UNTESTED_RULE);
-  const opts = names.reduce<TestCoverageConfig>(
-    (acc, rule) => ({
-      ...acc,
-      ...ruleOptions<TestCoverageConfig>(config?.rules?.[rule]),
-    }),
-    {},
-  );
-  // A kind is SCANNED when its rule can fire anywhere — an override may turn
-  // it on for one folder while `rules` has it off.
-  const on = (kind: SurfaceKind): boolean => rules.mayFire(UNTESTED_RULE[kind]);
-  return {
-    severity: (kind, path) => rules.severityAt(UNTESTED_RULE[kind], path),
-    anyEnabled: names.some((rule) => rules.mayFire(rule)),
-    options: {
-      skills: on("skill"),
-      agents: on("agent"),
-      hooks: on("hook"),
-      outputStyles: on("output-style"),
-      include: opts.include,
-      // Without this the `testExtension` documented on TestCoverageOptions was a
-      // config key nothing read: a TypeScript-shaped repo got `.ts` suggestions
-      // however the author configured it. A documented key must be a read key, in our own CLI too.
-      testExtension: opts.testExtension,
-    },
-  };
-}
-
-/** The detector options the config may ask for; the caller says where it looks. */
-type UntestedOptions = Omit<TestCoverageOptions, "basePath" | "layout">;
-
-/** The detector's run over one plugin, as the config asks for it. */
-function untestedIn(ctx: BundleCheck, options: UntestedOptions) {
-  const { frame, bundle } = ctx;
-  const view = diskView(frame.root);
-  const found = findUntestedSurfaces(view, {
-    ...options,
-    basePath: bundle.abs,
-    // #281: `include` and every reported path are relative to the
-    // frame root (where `.testbudrc.json` lives), not to the bundle being scored.
-    root: frame.root,
-    ...discoveryLayouts(ctx.harnesses),
-    // The repo-wide `exclude` — passed WHOLE so it carries its own root (#192).
-    excludes: ctx.excludes,
-    canRunTypeScript: canRunTypeScript(detectNodeCaps(bundle.abs)),
-    // The scan's documentation files are not surfaces (#1149).
-    notLoaded: notLoadedPaths(ctx.scan()),
-  });
-  const layouts = ctx.harnesses.map((h) => h.adapter.layout);
-  return { found, files: realFilesOf(view, layouts) };
-}
-
-/**
- * The skills, subagents, hooks and output styles with no test or eval, each at
- * the severity its own kind's rule has at its path. One report shows them all;
- * it holds one finding per rule and level, so each surface keeps its own grade.
- */
-function checkUntestedSurfaces(ctx: BundleCheck): readonly Said[] {
-  const { severity, anyEnabled, options } = untestedRules(
-    ctx.config,
-    ctx.rules,
-  );
-  if (!anyEnabled) return [];
-  const { found, files } = untestedIn(ctx, options);
-  const scanned = coveragePerFile(files, found);
-  const pathsTo = pathsToFile(files, found);
-  const untested = scanned.untested.flatMap((s) => {
-    const sev = severity(s.kind, s.path);
-    return sev === false ? [] : [{ ...s, rule: UNTESTED_RULE[s.kind], sev }];
-  });
-  const rules = unique(untested.map((s) => s.rule));
-  const adapters = ctx.harnesses.map((h) => h.adapter);
-  const findings = rules.flatMap((rule) => {
-    const mine = untested.filter((s) => s.rule === rule);
-    const loading = mine
-      .flatMap(pathsTo)
-      .flatMap((p) => harnessesLoading(p, adapters).map((a) => a.name));
-    return countedPerLevel(rule, mine, "surface(s) with no test or eval").map(
-      (f) => ({ ...f, harnesses: nonEmpty(namesInOrder(loading)) }),
-    );
-  });
-  const report = { ...scanned, untested };
-  const text = formatUntestedReport(report, rules, markFor(worstOf(untested)));
-  return [
-    plain("\nUntested surfaces:\n"),
-    {
-      kind: "block",
-      text: indented([...text.split("\n"), ...copiesNote(files, untested)]),
-      findings,
-      annotations: untested.map((s) =>
-        markOf(s).at(
-          `${s.kind} ${s.path} ships without a test or eval`,
-          ctx.frame.repo(join(ctx.frame.root, s.path)),
-        ),
-      ),
-    },
-  ];
-}
-
 /** Does any harness of this repository have `surface`? */
 const anyHas = (
   { harnesses }: Readonly<Pick<BundleCheck, "harnesses">>,
@@ -9499,7 +9329,7 @@ export async function evalLockEditNudge(
   // 🔴 THE SAME CONFIG `testbud lint` READS. This used to pass `basePath` alone,
   // so a repo that had switched `untested-skill` off, or pointed `include` at
   // its own test names, got a nudge asserting the opposite of what its own
-  // linter said (see `untestedRules`). A rule the author DISABLED must not come
+  // linter said (`surfacesAsked`, `optionsUnder`). A rule the author DISABLED must not come
   // back through a hook; a test the author CONFIGURED must count here too.
   //
   // The disable travels inside `options` — a kind whose rule is off arrives as
@@ -9513,8 +9343,12 @@ export async function evalLockEditNudge(
   // into a failed edit: the nudge not firing is the cheaper failure. The verbs
   // throw on the same config; what is CHECKED is identical.
   const config = loadConfig(cwd, { onInvalid });
-  const nudgeRules = ruleResolver(config.rules, config.overrides);
-  const { options } = untestedRules(config, nudgeRules);
+  const severities = ruleResolver(config.rules, config.overrides);
+  const settings = ruleSettings(config, severities);
+  const options = {
+    ...optionsUnder(testDiscoveryOptions, { rules: RULES, settings }),
+    ...surfacesAsked(RULES.filter((r) => severities.mayFire(r.id))),
+  };
   // 🔴 THE SAME LAYOUT `testbud lint` RESOLVES, for the same reason as the config
   // above. This used to pass `basePath` alone, so the detector fell back to the
   // Claude Code layout: in a Codex repo whose surfaces live at
@@ -9551,7 +9385,7 @@ export async function evalLockEditNudge(
   // The same per-path answer `lint` gives: no untested nudge for a skill whose
   // folder an `overrides` entry turned `untested-skill` off for.
   const untestedHere =
-    nudgeRules.severityAt("untested-skill", frame.repo(edited)) !== false;
+    severities.severityAt("untested-skill", frame.repo(edited)) !== false;
   const msg =
     (untestedHere
       ? await skillTestNudge(diskView(cwd), frame.repo(edited), {

@@ -1,8 +1,10 @@
 /** A repository made of literals, for a test of one fact read from it. */
-import { ADAPTERS } from "../adapter-registry.js";
+import { ADAPTERS, withoutRoots } from "../adapter-registry.js";
+import { mapNonEmpty } from "../core/harness-evidence.js";
 import { mapView } from "../core/map-view.js";
 import { frameAt } from "../core/frame.js";
 import { excludeSet } from "../exclude.js";
+import { discoveryLayouts } from "../repository-readers.js";
 import type { RepoSource } from "../repo-source.js";
 
 const ROOT = "/repo";
@@ -17,6 +19,16 @@ export const repoSource = (
   excludes: excludeSet(ROOT, []),
   scope: frameAt(ROOT).repo(ROOT),
   named: null,
+  plugins: [
+    {
+      root: ROOT,
+      layouts: discoveryLayouts(mapNonEmpty(ADAPTERS, withoutRoots)),
+      notLoaded: () => [],
+      canRunTypeScript: () => false,
+      label: (words) => words,
+    },
+  ],
+  surfaces: { skills: true, agents: true, hooks: true, outputStyles: true },
   known: ADAPTERS,
   docs: undefined,
   quotedCalls: () => ({

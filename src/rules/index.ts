@@ -57,6 +57,7 @@ import { specRefs } from "./spec-refs.js";
 import { compileBudget } from "./compile-budget.js";
 import { duplicateRules } from "./duplicate-rules.js";
 import { requireInstructionsSpec } from "./require-instructions-spec.js";
+import { requireSkillSpec } from "./require-skill-spec.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -200,19 +201,7 @@ export const RULES = [
   }),
   duplicateRules,
   requireInstructionsSpec,
-  defineRule({
-    id: "require-skill-spec",
-    // Off by default and curable only through `experimental_skill`, so it
-    // never gates: `nudge`, beside `hand-written-hook`.
-    group: "nudge",
-    bucket: "external-decidable",
-    surface: ["skill"],
-    defaultSeverity: "off",
-    cure: { export: "experimental_skill" },
-    summary: "A .spec.ts exists behind each SKILL.md (opt-in).",
-    detector: "spec-presence (cli)",
-    weights: "free",
-  }),
+  requireSkillSpec,
   defineRule({
     id: "coverage",
     group: "workflow",

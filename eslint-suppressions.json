@@ -1391,16 +1391,16 @@
       "count": 15
     },
     "functional/immutable-data": {
-      "count": 53
+      "count": 52
     },
     "functional/no-let": {
-      "count": 40
+      "count": 39
     },
     "functional/no-loop-statements": {
-      "count": 48
+      "count": 47
     },
     "functional/prefer-immutable-types": {
-      "count": 106
+      "count": 104
     },
     "local/no-group-names": {
       "count": 3
@@ -1412,7 +1412,7 @@
       "count": 11
     },
     "local/no-rule-ids": {
-      "count": 49
+      "count": 30
     },
     "local/no-skill-format": {
       "count": 5
@@ -1424,22 +1424,22 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 63
+      "count": 58
     },
     "max-params": {
-      "count": 13
+      "count": 11
     },
     "max-statements": {
-      "count": 42
+      "count": 40
     },
     "no-console": {
       "count": 279
     },
     "no-restricted-globals": {
-      "count": 135
+      "count": 134
     },
     "sonarjs/cognitive-complexity": {
-      "count": 34
+      "count": 33
     },
     "sonarjs/nested-control-flow": {
       "count": 14
@@ -1460,7 +1460,7 @@
       "count": 4
     },
     "sonarjs/super-linear-regex": {
-      "count": 2
+      "count": 1
     }
   },
   "src/cli-nudge-config.test.ts": {
@@ -2180,19 +2180,19 @@
       "count": 2
     },
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "functional/immutable-data": {
-      "count": 16
+      "count": 7
     },
     "functional/no-let": {
       "count": 12
     },
     "functional/no-loop-statements": {
-      "count": 4
+      "count": 3
     },
     "functional/prefer-immutable-types": {
-      "count": 10
+      "count": 8
     },
     "max-depth": {
       "count": 3
@@ -2201,13 +2201,13 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 5
+      "count": 4
     },
     "max-statements": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/cognitive-complexity": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/nested-control-flow": {
       "count": 2
@@ -3381,19 +3381,16 @@
       "count": 1
     },
     "functional/immutable-data": {
-      "count": 10
+      "count": 8
     },
     "functional/no-let": {
       "count": 2
     },
     "functional/no-loop-statements": {
-      "count": 9
+      "count": 8
     },
     "functional/prefer-immutable-types": {
       "count": 7
-    },
-    "local/no-rule-ids": {
-      "count": 2
     },
     "local/no-skill-format": {
       "count": 1
@@ -4453,15 +4450,6 @@
     }
   },
   "src/deprecated-key-files.ts": {
-    "local/no-rule-ids": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
     }

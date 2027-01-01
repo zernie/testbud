@@ -63,7 +63,7 @@ describe("rulesLog", () => {
       "  ✓ fine",
       "  – not here",
       "  ℹ by the way",
-      "words",
+      "  words",
     ]);
   });
 });
@@ -98,5 +98,94 @@ describe("a rule's section of the log", () => {
     expect(
       findingsIn(rulesLog([{ rule, said }])).map((f) => f.harnesses),
     ).toEqual([undefined, ["one"]]);
+  });
+});
+
+describe("what the log alone leaves out", () => {
+  it("cuts a long message in the log, and nowhere else", () => {
+    const own = { ...rule, printed: { longest: 6 } } as const;
+    const log = rulesLog([
+      {
+        rule: own,
+        said: [{ kind: "finding", sev: "error", found: placed("a.md") }],
+      },
+    ]);
+    expect(logLines(log, { github: true })).toEqual([
+      "\nfixture:\n",
+      "  ✗ [fixture] a.md: it: i…",
+      "::error file=a.md::[fixture] it: is wrong",
+    ]);
+    expect(findingsIn(log).map((f) => f.message)).toEqual([
+      "[fixture] a.md: it: is wrong",
+    ]);
+  });
+
+  it("shows as many findings as the rule asks, and counts the rest", () => {
+    const own = { ...rule, printed: { atMost: 1 } } as const;
+    const said = [
+      { kind: "plain", message: "before" },
+      ...["a.md", "b.md", "c.md"].map((path) => ({
+        kind: "finding" as const,
+        sev: "error" as const,
+        found: placed(path),
+      })),
+      { kind: "plain", message: "after" },
+    ] as const;
+    const log = rulesLog([{ rule: own, said }]);
+    expect(logLines(log, { github: false })).toEqual([
+      "\nfixture:\n",
+      "  before",
+      "  ✗ [fixture] a.md: it: is wrong",
+      "  … and 2 more",
+      "  after",
+    ]);
+    // Guards: a finding past the cap leaving the totals, `--json` or GitHub.
+    expect(findingsIn(log)).toHaveLength(3);
+    const annotated = logLines(log, { github: true });
+    expect(annotated.filter((l) => l.startsWith("::error"))).toHaveLength(3);
+  });
+});
+
+describe("what a rule asks of GitHub", () => {
+  it("writes no annotation for a rule that has none", () => {
+    const own = { ...rule, printed: { annotated: "never" } } as const;
+    const said = [
+      { kind: "finding", sev: "warn", found: placed("a.md") },
+      { kind: "note", found: placed("a.md") },
+      { kind: "repository", sev: "warn", message: "all of it" },
+    ] as const;
+    const lines = printed(said, own);
+    expect(lines.filter((l) => l.startsWith("::"))).toEqual([]);
+    expect(lines).toHaveLength(4);
+  });
+
+  it("shows a finding that counts only at error as a warning of its rule", () => {
+    const own = { ...rule, atWarn: "note" } as const;
+    expect(printed([{ kind: "note", found: placed("a.md") }], own)).toEqual([
+      "\nfixture:\n",
+      "  ℹ [fixture] a.md: it: is wrong",
+      "::warning file=a.md::[fixture] it: is wrong",
+    ]);
+  });
+});
+
+describe("several rules under one heading", () => {
+  it("gives rules with one heading one section, and says a shared remark once", () => {
+    const heading = { printed: { heading: "Both" } } as const;
+    const said = (path: string): readonly GradedItem[] => [
+      { kind: "finding", sev: "warn", found: placed(path) },
+      { kind: "info", message: "shared" },
+    ];
+    const other = { ...onceRule(), ...heading, id: "other" };
+    const runs = [
+      { rule: { ...rule, ...heading }, said: said("a.md") },
+      { rule: other, said: said("b.md") },
+    ];
+    expect(logLines(rulesLog(runs), { github: false })).toEqual([
+      "\nBoth:\n",
+      "  ⚠ [fixture] a.md: it: is wrong",
+      "  ⚠ [other] b.md: it: is wrong",
+      "  ℹ shared",
+    ]);
   });
 });

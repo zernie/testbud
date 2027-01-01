@@ -16,6 +16,23 @@ export const repoSource = (
   harnesses: ADAPTERS,
   excludes: excludeSet(ROOT, []),
   scope: frameAt(ROOT).repo(ROOT),
+  named: null,
+  known: ADAPTERS,
+  docs: undefined,
+  quotedCalls: () => ({
+    filesScanned: 0,
+    filesIgnored: 0,
+    blocksIgnored: 0,
+    placeholders: 0,
+    unverified: 0,
+    refs: [],
+    errors: [],
+  }),
+  linterRules: () => ({ enabled: 0, documented: 0 }),
+  runs: {
+    load: () => Promise.resolve(null),
+    compile: () => Promise.resolve(null),
+  },
   folderFiles: () => ({}),
   ...over,
 });

@@ -12,6 +12,7 @@ type Spec = ReturnType<RepoFacts["specs"]>[number];
 const spec = (path: string, body: string): Spec => ({
   path,
   target: path.replace(/\.spec\.ts$/, ""),
+  asked: true,
   source: () => `export default instructionFile({ ${body} });`,
   compiled: () => Promise.resolve(null),
   similarRules: () => Promise.resolve([]),

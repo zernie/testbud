@@ -3,7 +3,7 @@
  * and an annotation per item. Pure, and the same for every rule; a rule that
  * needs other words says so as data (`printed`, `src/core/rule.ts`).
  */
-import { groupBy, isDeepEqual, partition, splitAt } from "remeda";
+import { groupBy, isDeepEqual, partition, splitAt, truncate } from "remeda";
 
 import { atPlace, findingText } from "./core/finding.js";
 import type { GradedItem, PlacedFinding } from "./core/grade-answer.js";
@@ -35,11 +35,18 @@ type Item<K extends GradedItem["kind"]> = Extract<
 >;
 
 /** `path:line: subject: message`, and the other files that explain it. */
-function findingLine(f: PlacedFinding): string {
+function findingLine(f: PlacedFinding, words = findingText(f)): string {
   const related = (f.related ?? []).map((r) => r.path).join(", ");
-  const line = atPlace(f, findingText(f));
+  const line = atPlace(f, words);
   return related === "" ? line : `${line} (see also ${related})`;
 }
+
+/** The same line in the log, its words no longer than the rule asks. */
+const shownLine = ({ printed }: RuleSpec, f: PlacedFinding): string =>
+  findingLine(
+    f,
+    truncate(findingText(f), printed?.longest ?? Infinity, { omission: "…" }),
+  );
 
 /** Where GitHub shows a finding: at its file, unless the rule says at none. */
 function placeOf(
@@ -50,12 +57,19 @@ function placeOf(
   return { file: path, ...(line === undefined ? {} : { line }) };
 }
 
+/** What GitHub shows of it, unless the rule asks for nothing there. */
+const annotated = (
+  rule: RuleSpec,
+  ...annotations: readonly Annotation[]
+): readonly Annotation[] =>
+  rule.printed?.annotated === "never" ? [] : annotations;
+
 /** An entry that counts, or that could not be checked. */
 const entry = <Id extends string>(
   rule: RuleOf<Id>,
   said: Omit<PrintedFinding<Id>, "rule" | "count">,
   annotations: readonly Annotation[],
-): LogEntry<Id> => ({
+): Extract<LogEntry<Id>, { kind: "finding" }> => ({
   kind: "finding",
   finding: {
     ...said,
@@ -72,12 +86,20 @@ function findingEntry<Id extends string>(
   { found, sev }: Item<"finding">,
 ): LogEntry<Id> {
   const level = kindOfSeverity(sev);
-  const message = `[${rule.id}] ${findingText(found)}`;
-  return entry(
-    rule,
-    { kind: level, message: findingLine(found), harnesses: found.harnesses },
-    [{ level, message, ...placeOf(rule, found) }],
-  );
+  const { harnesses } = found;
+  const tag = `[${rule.id}] `;
+  return {
+    ...entry(
+      rule,
+      { kind: level, message: findingLine(found), harnesses },
+      annotated(rule, {
+        level,
+        message: `${tag}${findingText(found)}`,
+        ...placeOf(rule, found),
+      }),
+    ),
+    shown: `${tag}${shownLine(rule, found)}`,
+  };
 }
 
 /** A finding about the repository. */
@@ -88,21 +110,29 @@ function repositoryEntry<Id extends string>(
 ): LogEntry<Id> {
   const level = kindOfSeverity(sev);
   const held = harnesses === undefined ? {} : { harnesses };
-  return entry(rule, { kind: level, message: label(message), ...held }, [
-    { level, message: label(`[${rule.id}] ${message}`) },
-  ]);
+  return entry(
+    rule,
+    { kind: level, message: label(message), ...held },
+    annotated(rule, { level, message: label(`[${rule.id}] ${message}`) }),
+  );
 }
 
-/** A finding that is printed and counted by nobody. */
-const noteEntry = (
-  rule: RuleSpec,
-  { found }: Item<"note">,
-): LogEntry<never> => ({
-  ...plain(`  ℹ ${findingLine(found)}`),
-  annotations: [
-    { level: "notice", message: findingText(found), ...placeOf(rule, found) },
-  ],
-});
+/**
+ * A finding that is printed and counted by nobody. One the rule makes a note of
+ * only at `warn` is still its finding there: it names the rule, and GitHub
+ * shows it as a warning.
+ */
+function noteEntry(rule: RuleSpec, { found }: Item<"note">): LogEntry<never> {
+  const [tag, level] =
+    rule.atWarn === "note"
+      ? ([`[${rule.id}] `, "warning"] as const)
+      : (["", "notice"] as const);
+  const message = `${tag}${findingText(found)}`;
+  return {
+    ...plain(`  ℹ ${tag}${shownLine(rule, found)}`),
+    annotations: annotated(rule, { level, message, ...placeOf(rule, found) }),
+  };
+}
 
 /** What is to be run, for the end of the run. */
 const reminderEntry = (message: string): LogEntry<never> => ({
@@ -143,7 +173,7 @@ const MARKS = {
   "n/a": "  – ",
   holds: "  ✓ ",
   info: "  ℹ ",
-  plain: "",
+  plain: "  ",
 } as const;
 
 /** One thing said, and the rule that says it. */

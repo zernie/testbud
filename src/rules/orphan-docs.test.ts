@@ -20,10 +20,13 @@ const read = (...unreferenced: readonly string[]) =>
 
 describe("orphan-docs", () => {
   it("fires once at each doc nothing references", () => {
-    expect(read("docs/a.md", "docs/b.md")).toEqual([
+    const said = read("docs/a.md", "docs/b.md");
+    expect(said.filter((one) => !("beside" in one))).toEqual([
       expect.objectContaining({ kind: "finding", path: "docs/a.md" }),
       expect.objectContaining({ kind: "finding", path: "docs/b.md" }),
     ]);
+    // Guards: what was read and the ways out, said beside findings alone.
+    expect(said.filter((one) => "beside" in one)).toHaveLength(3);
   });
 
   it("says what held where every doc is referenced", () => {

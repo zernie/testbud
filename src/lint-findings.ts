@@ -128,6 +128,8 @@ export type LogEntry<R extends string = string> = {
   | (Indent & {
       readonly kind: "finding";
       readonly finding: PrintedFinding<R>;
+      /** The line in the log, where that is shorter than the message. */
+      readonly shown?: string;
     })
   | {
       readonly kind: "block";
@@ -182,7 +184,12 @@ function wordsOf(e: LogEntry): readonly string[] {
     case "block":
       return [e.text];
     case "finding":
-      return [glyphed(e.finding, e.indent)];
+      return [
+        glyphed(
+          { ...e.finding, message: e.shown ?? e.finding.message },
+          e.indent,
+        ),
+      ];
     case "fatal":
       return [`${e.indent ?? "  "}✗ ${e.message}`];
     case "refusal":

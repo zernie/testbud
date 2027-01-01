@@ -13,6 +13,7 @@ type Pairs = Awaited<ReturnType<Spec["similarRules"]>>;
 const spec = (pairs: Pairs): Spec => ({
   path: "sub/CLAUDE.md.spec.ts",
   target: "sub/CLAUDE.md",
+  asked: true,
   source: () => "",
   compiled: () => Promise.resolve(null),
   similarRules: () => Promise.resolve(pairs),
@@ -27,17 +28,25 @@ describe("duplicate-rules", () => {
       { a: "r0", b: "r2", distance: 0.25 },
     ];
     expect(await found(spec(pairs))).toMatchObject([
+      { kind: "plain", beside: "findings" },
       {
         kind: "finding",
         path: "sub/CLAUDE.md",
         message: "r0  ↔  r1  (distance: 0.100)",
       },
       { message: "r0  ↔  r2  (distance: 0.250)" },
+      { kind: "plain", beside: "findings" },
     ]);
   });
 
   it("says that it looked when no spec has a pair", async () => {
     expect(await found(spec([]))).toMatchObject([{ kind: "holds" }]);
+  });
+
+  it("leaves out a spec the run was not asked about", async () => {
+    // Guards: a targeted CI check failing on a pair elsewhere in the repository.
+    const pair = spec([{ a: "r0", b: "r1", distance: 0.1 }]);
+    expect(await found({ ...pair, asked: false })).toEqual([]);
   });
 
   it("says nothing where there is no spec", async () => {

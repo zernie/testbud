@@ -166,10 +166,12 @@ interface RulePolicy {
    */
   readonly printed?: {
     readonly heading?: string;
-    /** `"no-file"`: the annotation stands at no file of the pull request. */
-    readonly annotated?: "no-file";
+    /** `"no-file"`: the annotation stands at no file of the pull request; `"never"`: there is none. */
+    readonly annotated?: "no-file" | "never";
     /** How many findings the log shows one by one; every output counts them all. */
     readonly atMost?: number;
+    /** The characters of a message the log shows; every other output has all of it. */
+    readonly longest?: number;
   };
 }
 

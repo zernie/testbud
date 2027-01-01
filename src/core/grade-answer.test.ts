@@ -68,6 +68,22 @@ describe("graded", () => {
   });
 });
 
+describe("a remark beside findings", () => {
+  const answer: Answer = [
+    finding("a.md"),
+    { kind: "plain", message: "the way out", beside: "findings" },
+    { kind: "plain", message: "always" },
+  ];
+
+  it("is said while a finding is left, and goes with the last one", () => {
+    expect(grade(answer)).toHaveLength(3);
+    // Guards: a cure printed for findings the config turned off.
+    expect(grade(answer, settings("warn", { "sub/a.md": false }))).toEqual([
+      { kind: "plain", message: "always" },
+    ]);
+  });
+});
+
 describe("what a rule asks of its own findings", () => {
   it("never raises a finding past its kind's ceiling", () => {
     const rule = {

@@ -259,27 +259,3 @@ export function findOrphanDocs(options: FindOrphansOptions): OrphanReport {
     orphans,
   };
 }
-
-/** Format an orphan report as human-readable text. */
-export function formatOrphanReport(
-  report: OrphanReport,
-  /** The id of the rule that raised the finding, shown after the mark. */
-  rule?: string,
-  /** The finding line's glyph — the caller's severity's (`⚠` at "warn"). */
-  mark = "✗",
-): string {
-  if (report.orphans.length === 0) {
-    return `✓ no orphan docs (${String(report.totalDocs)} scanned across ${report.include.join(", ") || "no include patterns"})`;
-  }
-  const tag = rule === undefined ? "" : ` [${rule}]`;
-  const lines = [
-    `${mark}${tag} ${String(report.orphans.length)} orphan doc(s) — referenced by no other .md:`,
-  ];
-  for (const o of report.orphans) lines.push(`    ${o}`);
-  lines.push(
-    "  Fix: link each from another .md (README, an instruction file, or a doc).",
-    "  To silence: add `<!-- testbud-disable orphan-docs -->` to the doc, or",
-    "  turn `orphan-docs` off for its folder in .testbudrc.json → `overrides` (or narrow `orphans.include`).",
-  );
-  return lines.join("\n");
-}

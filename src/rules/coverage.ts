@@ -39,7 +39,7 @@ const scriptShare = async (
 export const coverage = defineRule({
   id: "coverage",
   runs: "once",
-  printed: { heading: "Coverage thresholds" },
+  printed: { heading: "Coverage thresholds", annotated: "never" },
   group: "workflow",
   bucket: "external-decidable",
   surface: ["instruction"],

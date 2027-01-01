@@ -12,6 +12,7 @@ type Spec = ReturnType<RepoFacts["specs"]>[number];
 const spec = (overBudget: readonly string[] | null): Spec => ({
   path: "sub/CLAUDE.md.spec.ts",
   target: "sub/CLAUDE.md",
+  asked: true,
   source: () => "",
   compiled: () =>
     Promise.resolve(

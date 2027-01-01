@@ -30,12 +30,8 @@ export interface RepoFacts {
         readonly total: number;
         readonly include: readonly string[];
       };
-  /** Every testbud builder call quoted in a fenced block that does not resolve. */
-  readonly quotedCalls: () => readonly (Place & {
-    readonly call: string;
-    readonly value: string;
-    readonly why: string;
-  })[];
+  /** The testbud builder calls quoted in fenced blocks, and those that do not resolve. */
+  readonly quotedCalls: () => QuotedCalls;
   /** The config files that declare MCP servers and do not parse. */
   readonly unparsedMcpConfigs: () => readonly string[];
   /** Every skill, subagent, hook and output style with no test or eval. */
@@ -62,10 +58,25 @@ export interface RepoFacts {
   >;
 }
 
-/** A file, and the line when it is known. */
-interface Place {
-  readonly path: string;
-  readonly line?: number;
+/** What reading the testbud calls in fenced blocks gave, and what was left out. */
+export interface QuotedCalls {
+  readonly filesScanned: number;
+  /** Files and blocks their author marked to be left alone. */
+  readonly filesIgnored: number;
+  readonly blocksIgnored: number;
+  /** Calls with a placeholder for a value. */
+  readonly placeholders: number;
+  /** Calls nothing here can check: no linter installed, no package.json. */
+  readonly unverified: number;
+  readonly refs: readonly unknown[];
+  /** The calls that do not resolve. */
+  readonly errors: readonly {
+    readonly file: string;
+    readonly line: number;
+    readonly kind: string;
+    readonly value: string;
+    readonly message: string;
+  }[];
 }
 
 /** Where the tests of a surface are looked for, as the config says it. */
@@ -94,11 +105,16 @@ export interface LoadedAfterLaunch {
   } | null;
 }
 
+/** The compression distance under which two rules of one spec likely say the same. */
+export const NEAR_DUPLICATE = 0.3;
+
 /** One spec. What needs it loaded or compiled is asked for, file by file. */
 export interface SpecFile {
   readonly path: string;
   /** The file it compiles to, whether or not that file exists. */
   readonly target: string;
+  /** Whether the run is about the file it compiles to: a run can name the files it is for. */
+  readonly asked: boolean;
   readonly source: () => string;
   /** What compiling it again says, or null where nothing was ever compiled from it. */
   readonly compiled: () => Promise<{
@@ -106,7 +122,7 @@ export interface SpecFile {
     readonly dead: readonly string[];
     readonly overBudget: readonly string[];
   } | null>;
-  /** Each pair of its rules that say nearly the same, nearest first. */
+  /** Each pair of its rules nearer than {@link NEAR_DUPLICATE}, nearest first. */
   readonly similarRules: () => Promise<
     readonly {
       readonly a: string;

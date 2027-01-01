@@ -3,9 +3,21 @@
  * (compression distance, no model). One finding per pair, at the file the spec
  * compiles to. See docs/rules/duplicate-rules.md.
  */
+import { NEAR_DUPLICATE } from "../core/repo-facts.js";
 import { defineRule, type Answer, type RepoFacts } from "../core/rule.js";
 
 type Spec = ReturnType<RepoFacts["specs"]>[number];
+
+const WHAT = {
+  kind: "plain",
+  message: `Found near-duplicate rules (NCD < ${String(NEAR_DUPLICATE)}):`,
+  beside: "findings",
+} as const;
+const CURE = {
+  kind: "plain",
+  message: "Consider merging or rewording.",
+  beside: "findings",
+} as const;
 
 const pairsIn = async ({ target, similarRules }: Spec): Promise<Answer> =>
   (await similarRules()).map(({ a, b, distance }) => ({
@@ -18,7 +30,11 @@ const pairsIn = async ({ target, similarRules }: Spec): Promise<Answer> =>
 export const duplicateRules = defineRule({
   id: "duplicate-rules",
   runs: "once",
-  printed: { heading: "Duplicate rule detection" },
+  printed: {
+    heading: "Duplicate rule detection",
+    atMost: 5,
+    annotated: "never",
+  },
   group: "nudge",
   bucket: "heuristic-behavioral",
   surface: ["instruction"],
@@ -29,10 +45,11 @@ export const duplicateRules = defineRule({
   detector: "findDuplicateRules",
   weights: "free",
   findings: async (repo: Pick<RepoFacts, "specs">): Promise<Answer> => {
-    const specs = repo.specs();
+    const specs = repo.specs().filter(({ asked }) => asked);
     const pairs = (await Promise.all(specs.map(pairsIn))).flat();
-    return specs.length > 0 && pairs.length === 0
+    if (specs.length === 0) return [];
+    return pairs.length === 0
       ? [{ kind: "holds", message: "No near-duplicate rules detected." }]
-      : pairs;
+      : [WHAT, ...pairs, CURE];
   },
 });

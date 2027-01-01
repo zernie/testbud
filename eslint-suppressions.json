@@ -6180,17 +6180,6 @@
       "count": 4
     }
   },
-  "src/rules/index.ts": {
-    "@eslint-community/eslint-comments/no-restricted-disable": {
-      "count": 1
-    },
-    "local/no-skill-format": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/rules/skill-resource-resolves.test.ts": {
     "max-lines-per-function": {
       "count": 1

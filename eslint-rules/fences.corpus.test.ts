@@ -25,6 +25,8 @@ const FENCES = new Set([
   "local/harness-scope",
   "local/no-first-harness",
   "local/one-git-door",
+  "local/rule-own-file",
+  "@eslint-community/eslint-comments/no-restricted-disable",
   "no-restricted-syntax",
   "no-restricted-imports",
 ]);
@@ -106,6 +108,60 @@ describe("local/no-rule-ids — where an id may be spelled", () => {
     expect(
       await fired("src/core/planted.ts", 'export const s = "coverage";\n'),
     ).toEqual([]);
+  });
+});
+
+describe("local/rule-own-file — a rule is defined in its own module", () => {
+  const FROM_CORE = 'import { defineRule as d } from "../core/rule.js";\n';
+  const define = (id: string): string =>
+    `${FROM_CORE}export const r = d({ id: "${id}" });\n`;
+  const OWN = define("planted");
+  const REFUSED = expect.stringMatching(/^local\/rule-own-file/);
+
+  it.each([
+    ["an app file", "src/planted.ts", OWN.replace("../", "./")],
+    ["the domain", "src/core/planted.ts", OWN],
+    ["an adapter", "src/adapters/codex/planted.ts", OWN],
+    ["the group record", "src/rules/groups.ts", define("groups")],
+    ["a folder under the rule layer", "src/rules/x/planted.ts", OWN],
+    ["a module with another file's id", "src/rules/planted.ts", define("x")],
+    [
+      "a module with two rules",
+      "src/rules/planted.ts",
+      `${OWN}export const s = d({ id: "planted" });\n`,
+    ],
+    ["a row of the set", "src/rules/index.ts", OWN],
+    [
+      "an object in the set",
+      "src/rules/index.ts",
+      'export const RULES = [{ id: "planted" }] as const;\n',
+    ],
+  ])("refused: %s", async (_where, path, code) => {
+    expect(await fired(path, code)).toContainEqual(REFUSED);
+  });
+
+  it("cannot be silenced by a comment", async () => {
+    const silenced = `/* eslint-disable local/rule-own-file -- planted */\n${OWN}`;
+    expect(await fired("src/planted.ts", silenced)).toContainEqual(
+      expect.stringMatching(/no-restricted-disable/),
+    );
+  });
+
+  it.each([
+    ["the rule's module", "src/rules/planted.ts", OWN],
+    ["a test", "src/rules/planted.test.ts", OWN],
+    [
+      "core's declaration",
+      "src/core/rule.ts",
+      "export const defineRule = <S>(spec: S): S => spec;\n",
+    ],
+    [
+      "the set listing a module",
+      "src/rules/index.ts",
+      'import { r } from "./planted.js";\nexport const RULES = [r] as const;\n',
+    ],
+  ])("allowed: %s", async (_where, path, code) => {
+    expect(await fired(path, code)).toEqual([]);
   });
 });
 

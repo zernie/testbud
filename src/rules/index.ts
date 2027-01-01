@@ -5,18 +5,15 @@
  * (`../core/rule.ts`) and never imports this file; `boundaries` refuses it.
  *
  * A rule is a module `./<id>.ts` (`defineRule`), imported here and listed in
- * {@link RULES}. The rules not yet migrated to their own module are ROWS below,
- * which is why this one file may spell every id (`local/no-rule-ids` exempts
- * it); each row leaves when its rule becomes a module (testbud#390).
+ * {@link RULES}; `local/rule-own-file` refuses one defined anywhere else.
  *
  * The order is the config schema's key order — the JSON Schema an editor reads
  * and the "Known: …" list an unknown rule name gets both follow it.
  *
- * Adding a rule: its module (or row), its line in `RULES`, its
- * `docs/rules/<id>.md` and its row in `docs/rules/README.md`.
+ * Adding a rule: its module (`local/rule-own-file` refuses a new row), its
+ * line in `RULES`, its `docs/rules/<id>.md` and its row in `docs/rules/README.md`.
  * `./index.test.ts` fails on a missing doc, matrix row or group.
  */
-/* eslint-disable sonarjs/no-duplicate-string -- a table of rule rows repeats its column values ("edit", a bucket, a surface); a constant per cell would hide the row. */
 import {
   type RulesConfigOf,
   type TestbudConfigOf,

@@ -54,6 +54,7 @@ import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
 import { specRefs } from "./spec-refs.js";
+import { compileBudget } from "./compile-budget.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -344,24 +345,7 @@ export const RULES = [
     detector: "findDescriptionBudgetIssues",
     weights: "free",
   }),
-  defineRule({
-    id: "compile-budget",
-    group: "structural",
-    // Exact once a threshold is chosen: a length or a count read off the spec
-    // and its rendered output. The threshold is the judgment: the default stays
-    // `warn`, and `testbud:recommended` sets `error`.
-    bucket: "structural-closed",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A compiled instruction file stays within its size budgets (command entries, sections, the Rules total).",
-    detector: "checkContentBudgets",
-    upstreamPrevention:
-      "compile measures the spec before writing; a render policy (enforce render, guidance details) meets a budget without deleting a rule",
-    options: compileBudgetThresholds,
-    weights: "free",
-  }),
+  { ...compileBudget, options: compileBudgetThresholds },
   frontmatterValid,
   mcpHookTargetResolves,
   lethalTrifecta,

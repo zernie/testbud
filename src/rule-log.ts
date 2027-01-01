@@ -3,7 +3,14 @@
  * and an annotation per item. Pure, and the same for every rule; a rule that
  * needs other words says so as data (`printed`, `src/core/rule.ts`).
  */
-import { groupBy, isDeepEqual, partition, splitAt, truncate } from "remeda";
+import {
+  groupBy,
+  isDeepEqual,
+  isNonNullish,
+  partition,
+  splitAt,
+  truncate,
+} from "remeda";
 
 import { atPlace, findingText } from "./core/finding.js";
 import type { GradedItem, PlacedFinding } from "./core/grade-answer.js";
@@ -227,7 +234,10 @@ const saidOnce = <Id extends string>(
 function theRest<Id extends string>(
   entries: readonly LogEntry<Id>[],
 ): readonly LogEntry<Id>[] {
-  const annotations = entries.flatMap((e) => e.annotations ?? []);
+  const annotations = entries
+    .map((e) => e.annotations)
+    .filter(isNonNullish)
+    .flat();
   const text = `  … and ${String(entries.length)} more`;
   return entries.length === 0
     ? []

@@ -54,6 +54,7 @@ import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
 import { markRefs } from "./mark-refs.js";
+import { symbolRefs } from "./symbol-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -159,18 +160,7 @@ export const RULES = [
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
   markRefs,
-  defineRule({
-    id: "symbol-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A file-qualified symbol reference (path.ext#symbol) in an instruction file names a file that defines that symbol.",
-    detector: "verifySymbolRefs",
-    weights: "free",
-  }),
+  symbolRefs,
   defineRule({
     id: "mcp-refs",
     group: "structural",

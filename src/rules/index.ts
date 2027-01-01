@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { specRefs } from "./spec-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -143,18 +144,7 @@ export type ShippedRule = RuleSpec &
 
 /** Every rule, in the config schema's key order. */
 export const RULES = [
-  defineRule({
-    id: "spec-refs",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "error",
-    cure: "edit",
-    summary:
-      "A compiled instruction file whose spec references a file/script that no longer exists.",
-    detector: "compileInstructionFile",
-    weights: "free",
-  }),
+  specRefs,
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
   defineRule({

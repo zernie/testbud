@@ -56,6 +56,7 @@ import { subagentToolContract } from "./subagent-tool-contract.js";
 import { markRefs } from "./mark-refs.js";
 import { symbolRefs } from "./symbol-refs.js";
 import { mcpRefs } from "./mcp-refs.js";
+import { unmarkedRefs } from "./unmarked-refs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -273,17 +274,7 @@ export const RULES = [
     options: testCoverageConfig,
     weights: "free",
   }),
-  defineRule({
-    id: "unmarked-refs",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["instruction"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "Code-shaped refs in an instruction file are marked (verifiable).",
-    detector: "collectRefIssues",
-    weights: "free",
-  }),
+  unmarkedRefs,
   skillFrontmatter,
   skillMissingFence,
   subagentToolContract,

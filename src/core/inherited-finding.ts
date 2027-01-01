@@ -16,10 +16,14 @@ const isInherited = (i: GradedItem): i is Counted =>
   i.kind === "finding" && i.found.inherited !== undefined;
 
 /** The harnesses of several findings, each once, by name. */
-const harnessesIn = (found: NonEmpty<Counted>): NonEmpty<string> =>
-  nonEmpty(
-    sortBy(unique(found.flatMap((f) => f.found.harnesses)), (name) => name),
-  ) ?? found[0].found.harnesses;
+const harnessesIn = ([first, ...rest]: NonEmpty<Counted>): NonEmpty<string> =>
+  sortBy(
+    unique([
+      ...first.found.harnesses,
+      ...rest.flatMap((f) => f.found.harnesses),
+    ]),
+    (name) => name,
+  );
 
 /** `said`, with its inherited findings as one; as it is for a rule with no such words. */
 export function inheritedAsOne(

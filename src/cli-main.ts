@@ -3893,6 +3893,30 @@ function writeJsonOut(
   }
 }
 
+/** The two annotations about the run as a whole: one line per count. */
+const annotationsOfRun = ({ findings }: LintReport): readonly Annotation[] => {
+  const invalid = countOf(findings, SPEC_RULES, ["error"]);
+  const duplicates = countOf(findings, ["duplicate-rules"]);
+  return [
+    ...(invalid > 0
+      ? [
+          {
+            level: "error",
+            message: `${String(invalid)} spec validation failure(s); see lint output`,
+          } as const,
+        ]
+      : []),
+    ...(duplicates > 0
+      ? [
+          {
+            level: "warning",
+            message: `${String(duplicates)} near-duplicate rule pair(s) detected; consider merging`,
+          } as const,
+        ]
+      : []),
+  ];
+};
+
 /** The run's report on stdout: the session line, the JSON, or the summary. */
 function printLintResult(
   reported: LintReport,
@@ -3920,6 +3944,7 @@ function printLintResult(
     console.log(
       `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintExit(reported.totals)))}`,
     );
+    annotationsOfRun(reported).forEach(ghAnnotate);
   }
 }
 
@@ -9443,26 +9468,6 @@ function printUsage(command: string | undefined): void {
 // Main
 // ---------------------------------------------------------------------------
 
-/** The two annotations about the run as a whole, for the human log only. */
-function annotateLintForGitHub(
-  { findings }: LintReport,
-  flags: readonly string[],
-): void {
-  if (flags.includes("--json") || flags.includes("--summary")) return;
-  const invalid = countOf(findings, SPEC_RULES, ["error"]);
-  if (invalid > 0)
-    ghAnnotate({
-      level: "error",
-      message: `${String(invalid)} spec validation failure(s); see lint output`,
-    });
-  const duplicates = countOf(findings, ["duplicate-rules"]);
-  if (duplicates > 0)
-    ghAnnotate({
-      level: "warning",
-      message: `${String(duplicates)} near-duplicate rule pair(s) detected; consider merging`,
-    });
-}
-
 /** The project root a `hook-runtime` rail acts on — see `runtime-root.ts`. */
 function runtimeRoot(event: { readonly cwd?: unknown } = {}): string {
   return rootOfHookRun(event, process.env, process.cwd());
@@ -11446,7 +11451,6 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       // lint = verify references + discover + guidance count
       const flags = args.slice(1).filter((a) => a.startsWith("--"));
       const report = await runLint({ restArgs, flags, excludes, config });
-      annotateLintForGitHub(report, flags);
       const end = lintExit(report.totals);
       if (end !== EXIT.ok) stopRun(end);
       break;

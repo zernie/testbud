@@ -2,6 +2,7 @@
  * Any rule of any set runs by the same step: these are made up, and nothing
  * here knows a shipped one.
  */
+import { omit } from "remeda";
 import { describe, expect, it, vi } from "vitest";
 
 import { ruleInput } from "../testing/rule-input.test-support.js";
@@ -81,6 +82,14 @@ describe("each moment asks its own rules", () => {
       [{ rule: { id: "fixture" }, said: [{ found: { path: "p.md" } }] }],
       [{ rule: { id: "once" }, said: [{ found: { path: "off.md" } }] }],
       [{ rule: { id: "on-edit" }, said: [{ found: { path: "a.md" } }] }],
+    ]);
+  });
+
+  it("gives a finding that names no harness those the plugin was read as", () => {
+    const unnamed = omit(finding("p.md"), ["harnesses"]);
+    const rules = [pluginRule({ findings: () => [unnamed] })];
+    expect(askPlugin({ ...on, rules }, plugin)[0]?.said).toMatchObject([
+      { found: { harnesses: ruleInput().harnesses.map((h) => h.name) } },
     ]);
   });
 

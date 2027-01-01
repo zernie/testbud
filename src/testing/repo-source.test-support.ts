@@ -9,6 +9,20 @@ import type { RepoSource } from "../repo-source.js";
 
 const ROOT = "/repo";
 
+/** A session start at which nothing is loaded, and no baseline. */
+const nothingLoaded: RepoSource["loadedAtStart"] = {
+  ruleId: "weighs-it",
+  files: {
+    read: () => undefined,
+    write: () => undefined,
+    remove: () => undefined,
+    exists: () => true,
+    harnessesOf: () => [],
+  },
+  scope: ".",
+  measured: () => [],
+};
+
 /** A repository of `files`, path to text, read by every harness, with `over` in place. */
 export const repoSource = (
   files: Readonly<Record<string, string>> = {},
@@ -19,18 +33,10 @@ export const repoSource = (
   excludes: excludeSet(ROOT, []),
   scope: frameAt(ROOT).repo(ROOT),
   named: null,
-  loadedAtStart: {
-    ruleId: "weighs-it",
-    files: {
-      read: () => undefined,
-      write: () => undefined,
-      remove: () => undefined,
-      exists: () => true,
-      harnessesOf: () => [],
-    },
-    scope: ".",
-    measured: () => [],
-  },
+  instructionFiles: [],
+  owesSpec: () => true,
+  linterRule: () => ({ kind: "pass" }),
+  loadedAtStart: nothingLoaded,
   plugins: [
     {
       root: ROOT,

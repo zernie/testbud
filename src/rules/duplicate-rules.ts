@@ -33,7 +33,10 @@ export const duplicateRules = defineRule({
   printed: {
     heading: "Duplicate rule detection",
     atMost: 5,
-    annotated: "never",
+    annotated: {
+      together: "near-duplicate rule pair(s) detected; consider merging",
+    },
+    summary: { what: "duplicates" },
   },
   group: "nudge",
   bucket: "heuristic-behavioral",
@@ -42,7 +45,7 @@ export const duplicateRules = defineRule({
   cure: "edit",
   summary:
     "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
-  detector: "findDuplicateRules",
+  detector: "findSimilarRules",
   weights: "free",
   findings: async (repo: Pick<RepoFacts, "specs">): Promise<Answer> => {
     const specs = repo.specs().filter(({ asked }) => asked);

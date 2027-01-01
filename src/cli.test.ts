@@ -109,9 +109,7 @@ async function run(
 }
 
 /** The rule a hand-written file's broken `testbud:` mark is reported under. */
-const MARK_RULE = RULES.find(
-  (r) => r.detector === "verifyMarkdownModeRules",
-)?.id;
+const MARK_RULE = RULES.find((r) => r.detector === "parseInlineRules")?.id;
 
 /** The parts of a `lint --json` report these tests read. */
 const LintJson = z.object({
@@ -676,7 +674,7 @@ describe("lint asks a hand-written instruction file for a spec only once opted i
       assert.equal(opted.exitCode, 2, opted.stdout);
       assert.match(
         opted.stdout,
-        /✗ \[require-instructions-spec\] No spec file found for "CLAUDE\.md"/,
+        /✗ \[require-instructions-spec\] CLAUDE\.md:1: No spec file found for "CLAUDE\.md"/,
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -747,9 +745,9 @@ All output goes through logger.ts.
     assert.equal(unseen.exitCode, 0, unseen.stdout);
     assert.match(
       unseen.stdout,
-      /\? \[[a-z-]+\] line 2: could not check.*no eslint config found/,
+      /\? \[[a-z-]+\] CLAUDE\.md:2: could not check.*no eslint config found/,
     );
-    assert.ok(!unseen.stdout.includes("✓ line 2"), unseen.stdout);
+    assert.ok(!unseen.stdout.includes("✓ CLAUDE.md:2"), unseen.stdout);
 
     const config = join(inlineDir, "eslint.config.mjs");
     writeFileSync(
@@ -760,10 +758,10 @@ All output goes through logger.ts.
       const { stdout, exitCode } = await run("lint CLAUDE.md", inlineDir);
       // Guards: absent from a config read whole fails as "not enabled".
       assert.equal(exitCode, 2, stdout);
-      assert.match(stdout, /✓ line 1: eslint\/no-console/);
+      assert.match(stdout, /✓ CLAUDE\.md:1: eslint\/no-console/);
       assert.match(
         stdout,
-        /✗ \[[a-z-]+\] line 2: Rule "eslint\/no-var" exists but is not enabled/,
+        /✗ \[[a-z-]+\] CLAUDE\.md:2: Rule "eslint\/no-var" exists but is not enabled/,
       );
     } finally {
       rmSync(config);
@@ -994,7 +992,7 @@ testbud:
     // Inline mode (the kept zero-TS on-ramp) reads its rule; the frontmatter
     // copy is inert (mode disabled), so only the inline rule gets a line.
     assert.equal(
-      stdout.match(/ line \d+: .*eslint\/no-console/g)?.length,
+      stdout.match(/ CLAUDE\.md:\d+: .*eslint\/no-console/g)?.length,
       1,
       stdout,
     );

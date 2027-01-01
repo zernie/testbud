@@ -86,6 +86,42 @@ describe("each moment asks its own rules", () => {
   });
 });
 
+describe("a rule that is off for one file", () => {
+  const off = settings("warn", { "off.md": false });
+  const text = (path: string) => ({
+    path,
+    surface: "instruction" as const,
+    text: "",
+    compiledFrom: undefined,
+    spec: { kind: "not-owed" as const },
+    marks: () => [],
+    symbols: () => Promise.resolve([]),
+    mcpTools: () => [],
+  });
+
+  it("does not see it among the instruction files", async () => {
+    const rules = [
+      onceRule({
+        findings: ({ instructionFiles }) =>
+          instructionFiles().map(({ path }) => finding(path)),
+      }),
+    ];
+    const instructionFiles = () => [text("off.md"), text("on.md")];
+    const ran = await askRepository(
+      { rules, settings: off },
+      { ...repository, facts: { ...facts, instructionFiles } },
+    );
+    expect(ran[0]?.said).toMatchObject([{ found: { path: "on.md" } }]);
+  });
+
+  it("is not asked when that file is edited", async () => {
+    const facts = { ...edited.facts, path: "off.md" };
+    expect(
+      await askEdit({ rules: [onEdit], settings: off }, { ...edited, facts }),
+    ).toEqual([]);
+  });
+});
+
 describe("a rule that cannot be broken here", () => {
   it("says so, and is not asked", () => {
     const needy = pluginRule({ needs: "subagents", findings: unasked });

@@ -6,6 +6,7 @@
 import type { LoadedAtStart } from "./always-loaded-lint.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { ExcludeSet } from "./exclude.js";
+import type { EnforceGate } from "./core/enforce-gate.js";
 import type { FileView } from "./core/file-view.js";
 import type { RepoPath } from "./core/frame.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
@@ -44,6 +45,12 @@ export interface RepoSource {
   readonly scope: RepoPath;
   /** The instruction files the run was asked about; null: every one. */
   readonly named: readonly string[] | null;
+  /** The instruction files and skills the run checks, each from the root. */
+  readonly instructionFiles: readonly string[];
+  /** Whether a hand-written instruction file is one `init` writes a spec for. */
+  readonly owesSpec: (path: string, text: string) => boolean;
+  /** Whether a linter rule exists and is on, as the linter itself says it. */
+  readonly linterRule: (name: string) => EnforceGate;
   /** What is loaded at session start, and the baseline it is compared with. */
   readonly loadedAtStart: LoadedAtStart;
   /** The plugins the run scores, the repository itself first. */

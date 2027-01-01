@@ -1382,13 +1382,13 @@
       "count": 52
     },
     "functional/no-let": {
-      "count": 39
+      "count": 38
     },
     "functional/no-loop-statements": {
       "count": 47
     },
     "functional/prefer-immutable-types": {
-      "count": 103
+      "count": 96
     },
     "local/no-hand-rolled-result": {
       "count": 1
@@ -1397,7 +1397,7 @@
       "count": 11
     },
     "local/no-rule-ids": {
-      "count": 26
+      "count": 18
     },
     "local/no-skill-format": {
       "count": 5
@@ -1409,19 +1409,19 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 57
+      "count": 52
     },
     "max-params": {
       "count": 11
     },
     "max-statements": {
-      "count": 39
+      "count": 38
     },
     "no-console": {
-      "count": 279
+      "count": 278
     },
     "no-restricted-globals": {
-      "count": 134
+      "count": 127
     },
     "sonarjs/cognitive-complexity": {
       "count": 33
@@ -3548,16 +3548,16 @@
       "count": 1
     },
     "functional/immutable-data": {
-      "count": 8
+      "count": 6
     },
     "functional/no-let": {
       "count": 1
     },
     "functional/no-loop-statements": {
-      "count": 6
+      "count": 4
     },
     "functional/prefer-immutable-types": {
-      "count": 7
+      "count": 6
     },
     "max-lines-per-function": {
       "count": 1

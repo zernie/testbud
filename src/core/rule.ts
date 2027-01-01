@@ -166,8 +166,14 @@ interface RulePolicy {
    */
   readonly printed?: {
     readonly heading?: string;
-    /** `"no-file"`: the annotation stands at no file of the pull request; `"never"`: there is none. */
-    readonly annotated?: "no-file" | "never";
+    /**
+     * `"no-file"`: the annotation stands at no file of the pull request;
+     * `"never"`: there is none; `together`: there is one for them all, their
+     * count and these words.
+     */
+    readonly annotated?: "no-file" | "never" | { readonly together: string };
+    /** What `--summary` calls them; rules with the same words are one count. */
+    readonly summary?: { readonly what: string; readonly only?: "errors" };
     /** How many findings the log shows one by one; every output counts them all. */
     readonly atMost?: number;
     /** The characters of a message the log shows; every other output has all of it. */

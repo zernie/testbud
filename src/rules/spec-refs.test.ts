@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RepoFacts } from "../core/rule.js";
+import { instructionText } from "../testing/repo-facts.test-support.js";
 import { specRefs } from "./spec-refs.js";
 
 type Spec = ReturnType<RepoFacts["specs"]>[number];
@@ -19,7 +20,7 @@ const spec = (target: string, dead: readonly string[] | null): Spec => ({
   similarRules: () => Promise.resolve([]),
 });
 const found = (...specs: readonly Spec[]) =>
-  specRefs.findings({ specs: () => specs });
+  specRefs.findings({ specs: () => specs, instructionFiles: () => [] });
 
 describe("spec-refs", () => {
   it("says each dead reference at the compiled file, with its spec", async () => {
@@ -40,5 +41,27 @@ describe("spec-refs", () => {
   it("is silent on a spec that nothing was compiled from", async () => {
     // Guards: a never-compiled spec, which `compile` reports, being doubled.
     expect(await found(spec("CLAUDE.md", null))).toEqual([]);
+  });
+
+  it("says a stamp that names a spec which is gone, at no line", async () => {
+    const files = [
+      instructionText({
+        path: "a/CLAUDE.md",
+        spec: { kind: "gone", spec: "gone.spec.ts" },
+      }),
+      instructionText(),
+    ];
+    const said = await specRefs.findings({
+      specs: () => [],
+      instructionFiles: () => files,
+    });
+    expect(said).toMatchObject([
+      {
+        path: "a/CLAUDE.md",
+        message:
+          'a/CLAUDE.md references "gone.spec.ts" but that spec no longer exists.',
+      },
+    ]);
+    expect(said[0]).not.toHaveProperty("line");
   });
 });

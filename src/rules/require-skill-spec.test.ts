@@ -25,7 +25,7 @@ const file = (
 const found = (...files: readonly File[]) =>
   requireSkillSpec.findings({ instructionFiles: () => files });
 
-const OWED = { kind: "owed", why: "" } as const;
+const OWED = { kind: "owed" } as const;
 
 describe("require-skill-spec", () => {
   it("names the spec a skill lacks", () => {

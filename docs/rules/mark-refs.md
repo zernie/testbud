@@ -13,7 +13,7 @@ exists, or a command that runs.
 | **Default**  | `error`                                         |
 | **Surface**  | instruction files, hand-written or spec-managed |
 | **Bucket**   | external-decidable                              |
-| **Detector** | `verifyMarkdownModeRules`                       |
+| **Detector** | `parseInlineRules`                              |
 
 ## What it checks
 

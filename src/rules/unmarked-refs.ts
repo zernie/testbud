@@ -39,7 +39,7 @@ export const unmarkedRefs = defineRule({
   defaultSeverity: "warn",
   cure: "edit",
   summary: "Code-shaped refs in an instruction file are marked (verifiable).",
-  detector: "collectRefIssues",
+  detector: "unmarkedCodeRefs",
   weights: "free",
   findings: async (edit): Promise<Answer> => [
     ...(await edit.symbols()).flatMap((mark) => brokenMark(edit, mark)),

@@ -120,6 +120,22 @@ export const askPlugin = <R extends RuleSpec>(
     }
   });
 
+/** Whether a rule is on for a file the facts name. */
+const onAt =
+  (rule: string, { settings }: RulesOn<RuleSpec>, { at }: Places) =>
+  (path: string): boolean =>
+    settings.severityAt(rule, at(path)) !== false;
+
+/** The facts as one rule sees them: no instruction file that it is off for. */
+const seenWhere = (
+  facts: RepoFacts,
+  isOn: (path: string) => boolean,
+): RepoFacts => ({
+  ...facts,
+  instructionFiles: () =>
+    facts.instructionFiles().filter(({ path }) => isOn(path)),
+});
+
 /** Asks each rule in turn, and grades what it says; a failure names its rule. */
 const askInTurn = <R extends RuleSpec>(
   { rules, settings }: RulesOn<R>,
@@ -141,7 +157,10 @@ export const askRepository = <R extends RuleSpec>(
   { facts, ...places }: RootRead<RepoFacts>,
 ): Promise<readonly RuleRun<R>[]> =>
   askInTurn({ ...on, rules: thoseOn(on, "once") }, places, (rule) =>
-    rule.findings(facts, optionsFor(rule, on)),
+    rule.findings(
+      seenWhere(facts, onAt(rule.id, on, places)),
+      optionsFor(rule, on),
+    ),
   );
 
 /** What the rules asked on an edit say of the edited file. */
@@ -149,6 +168,13 @@ export const askEdit = <R extends RuleSpec>(
   on: RulesOn<R>,
   { facts, ...places }: RootRead<EditedFile>,
 ): Promise<readonly RuleRun<R>[]> =>
-  askInTurn({ ...on, rules: thoseOn(on, "on-edit") }, places, (rule) =>
-    rule.findings(facts, optionsFor(rule, on)),
+  askInTurn(
+    {
+      ...on,
+      rules: thoseOn(on, "on-edit").filter(({ id }) =>
+        onAt(id, on, places)(facts.path),
+      ),
+    },
+    places,
+    (rule) => rule.findings(facts, optionsFor(rule, on)),
   );

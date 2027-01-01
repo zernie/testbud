@@ -26,7 +26,11 @@ const CURES: Answer = [
 export const orphanDocs = defineRule({
   id: "orphan-docs",
   runs: "once",
-  printed: { heading: "Orphan docs check", annotated: "never" },
+  printed: {
+    heading: "Orphan docs check",
+    annotated: "never",
+    summary: { what: "orphan docs" },
+  },
   group: "nudge",
   bucket: "heuristic-behavioral",
   surface: ["docs"],

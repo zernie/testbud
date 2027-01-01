@@ -22,6 +22,11 @@ const said = ({ path, spec, surface }: File): Answer =>
 export const requireSkillSpec = defineRule({
   id: "require-skill-spec",
   runs: "once",
+  printed: {
+    heading: "Specs of the instruction files and skills",
+    annotated: { together: "spec validation failure(s); see lint output" },
+    summary: { what: "validation errors", only: "errors" },
+  },
   // Off by default and curable only through `experimental_skill`, so it
   // never gates: `nudge`, beside `hand-written-hook`.
   group: "nudge",

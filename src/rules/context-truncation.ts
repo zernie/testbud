@@ -43,6 +43,7 @@ export const contextTruncation = defineRule({
   printed: {
     heading: "Context truncation (files loaded after launch)",
     annotated: "no-file",
+    summary: { what: "truncated instruction file(s) (split them)" },
   },
   group: "structural",
   bucket: "external-decidable",

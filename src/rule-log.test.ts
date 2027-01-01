@@ -159,6 +159,22 @@ describe("what a rule asks of GitHub", () => {
     expect(lines).toHaveLength(4);
   });
 
+  it("writes one annotation for all the findings, with their number", () => {
+    const own = { ...rule, printed: { annotated: { together: "to fix" } } };
+    const at = (path: string, sev: "warn" | "error"): GradedItem => ({
+      kind: "finding",
+      sev,
+      found: placed(path),
+    });
+    const shown = (said: readonly GradedItem[]) =>
+      printed(said, own).filter((l) => l.startsWith("::"));
+    expect(shown([at("a.md", "warn"), at("b.md", "error")])).toEqual([
+      "::error::2 to fix",
+    ]);
+    expect(shown([at("a.md", "warn")])).toEqual(["::warning::1 to fix"]);
+    expect(shown([{ kind: "holds", message: "fine" }])).toEqual([]);
+  });
+
   it("shows a finding that counts only at error as a warning of its rule", () => {
     const own = { ...rule, atWarn: "note" } as const;
     expect(printed([{ kind: "note", found: placed("a.md") }], own)).toEqual([

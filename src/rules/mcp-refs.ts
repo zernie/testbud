@@ -3,7 +3,7 @@
  * tool its declared MCP server lists. `lint` never starts a server (#949), so a
  * mark on a declared one is "not checked", one line per file and never a pass.
  * Where a file that declares servers does not parse, no mark can be checked:
- * one finding at that file (#742), and none when no mark is there to check.
+ * each file with a mark says so, naming that file (#742).
  * See docs/rules/mcp-refs.md.
  */
 import { hasAtLeast } from "remeda";
@@ -53,10 +53,21 @@ function judged(file: Marked): Answer {
   return [...leftToLive(file), ...dead];
 }
 
+/** A file whose marks nobody could check: a config that declares servers does not parse. */
+const notRead = (path: string, config: string): Answer[number] => ({
+  kind: "finding",
+  path,
+  subject: path,
+  message: `The testbud:mcp marks in ${path} were not checked: ${config} does not parse.`,
+});
+
 export const mcpRefs = defineRule({
   id: "mcp-refs",
   runs: "once",
-  printed: { heading: "MCP reference check" },
+  printed: {
+    heading: "MCP reference check",
+    summary: { what: "broken MCP refs", only: "errors" },
+  },
   group: "structural",
   bucket: "external-decidable",
   surface: ["instruction"],
@@ -71,15 +82,11 @@ export const mcpRefs = defineRule({
       .instructionFiles()
       .map(({ path, mcpTools }) => ({ path, marks: mcpTools() }))
       .filter((file) => file.marks.length > 0);
-    if (marked.length === 0) return [];
     const unread = repo.unparsedMcpConfigs();
-    if (unread.length === 0) return marked.flatMap(judged);
-    const names = marked.map((file) => file.path).join(", ");
-    return unread.map((config) => ({
-      kind: "finding" as const,
-      path: config,
-      subject: config,
-      message: `The testbud:mcp marks in ${names} were not checked: ${config} does not parse.`,
-    }));
+    return unread.length === 0
+      ? marked.flatMap(judged)
+      : marked.flatMap(({ path }) =>
+          unread.map((config) => notRead(path, config)),
+        );
   },
 });

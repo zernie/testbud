@@ -88,7 +88,6 @@ import {
   joinDiffs,
 } from "./core/capability-diff.js";
 import {
-  validate,
   loadConfig as loadConfigFor,
   readRawConfig,
   configDefaults,
@@ -202,7 +201,12 @@ import {
   type HarnessBundles,
 } from "./always-loaded-measure.js";
 import type { LoadLimits } from "./core/repo-facts.js";
-import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
+import { editedText, refsNudge } from "./refs-nudge.js";
+import {
+  summaryOfRules,
+  summaryWords,
+  type SummaryPart,
+} from "./lint-summary.js";
 import { harnessFileFor } from "./generate-harness-for.js";
 import { harnessesLoading } from "./harness-of-path.js";
 import { hasAtLeast, partition, sortBy, sum, unique } from "remeda";
@@ -215,7 +219,6 @@ import {
   triggerRouteOver,
 } from "./repository-readers.js";
 import { checkAlwaysLoadedLimits } from "./core/always-loaded-limits.js";
-import { checkOnDemandFiles } from "./core/on-demand-limits.js";
 import { repoFacts } from "./repo-facts.js";
 import type { RepoSource } from "./repo-source.js";
 import type { SpecRuns } from "./spec-files.js";
@@ -522,8 +525,6 @@ import {
   compileSkill,
   compileAgent,
   compileRailway,
-  validateFileRef,
-  validateCommandRef,
   estimateTokens,
   unverifiedAdvice,
   type StampedMarkdown,
@@ -544,8 +545,6 @@ import type {
   SpecKind,
   SpecKinds,
 } from "./core/spec.js";
-import { parseInlineRules } from "./core/inline.js";
-import { parseFrontmatterRules } from "./core/frontmatter.js";
 import { generateSchema } from "./core/generate-schema.js";
 import {
   detectInstructionMirror,
@@ -603,18 +602,7 @@ import {
   interceptListDecision,
   type InterceptListRead,
 } from "./intercept-list.js";
-import {
-  verifySymbolRefs,
-  collectRefIssues,
-  refsHookAction,
-} from "./core/refs.js";
-import {
-  verifyMcpRefs,
-  mcpRefMessage,
-  parseMcpRefs,
-  triageMcpRefs,
-  type McpRef,
-} from "./core/mcp.js";
+import { verifyMcpRefs } from "./core/mcp.js";
 import {
   parseSkillGates,
   runSkillGates,
@@ -723,22 +711,8 @@ function ruleOfDetector(detector: string): RuleId {
   return rule.id;
 }
 
-/** `testbud:enforce` / `testbud:file` / `testbud:cmd` marks in hand-written files. */
-const MARK_RULE: RuleId = ruleOfDetector(verifyMarkdownModeRules.name);
-/** `path.ext#symbol` references in instruction files. */
-const SYMBOL_RULE: RuleId = ruleOfDetector(verifySymbolRefs.name);
 /** `testbud:mcp server#tool` marks, checked against the live servers. */
 const MCP_MARK_RULE: RuleId = ruleOfDetector(verifyMcpRefs.name);
-
-/** The rules that ask an instruction file or a skill for its spec. */
-const SPEC_RULES: readonly RuleId[] = RULES.filter(
-  (r) => r.detector === "spec-presence (cli)",
-).map((r) => r.id);
-
-/** The rules that ask a surface for its test. */
-const MISSING_TEST_RULES: readonly RuleId[] = RULES.filter(
-  (r) => "options" in r && r.options === testDiscoveryOptions,
-).map((r) => r.id);
 
 /** Parse a rule id another module handed back as a string. */
 function asRuleId(id: string): RuleId {
@@ -810,16 +784,6 @@ function alwaysLoadedLimits(
   };
 }
 
-/**
- * The rule that weighs files loaded after launch against the per-file cut,
- * found by its detector so this file never spells its id (`local/no-rule-ids`).
- */
-const ON_DEMAND_RULE: RuleId = ((): RuleId => {
-  const rule = RULES.find((r) => r.detector === checkOnDemandFiles.name);
-  if (rule === undefined) throw new Error("no rule reports checkOnDemandFiles");
-  return rule.id;
-})();
-
 /** The resolver over this set's ids. */
 type RuleResolver = AnyRuleResolver<RuleId>;
 
@@ -847,7 +811,6 @@ import {
   ejectMarkdown,
   findIntegrityHeader,
   parseIntegrityHeader,
-  specFileInStamp,
   REQUIRE_INSTRUCTIONS_SPEC_DISABLE,
   instructionSpecState,
 } from "./core/integrity.js";
@@ -866,26 +829,27 @@ import {
   type DeprecatedKeyFilesFinding,
 } from "./deprecated-key-files.js";
 import {
-  annotationLine,
-  countOf,
   fatalIn,
   findingsIn,
   findingTotals,
-  kindOfSeverity,
   lintExit,
   logLines,
   plain,
   refusalLines,
   remindersIn,
   summaryLine,
-  type Annotation,
   type FatalResult,
   type FindingTotals,
   type LogEntry,
   type PrintedFinding,
 } from "./lint-findings.js";
 import { rulesLog } from "./rule-log.js";
-import { askPlugin, askRepository, optionsUnder } from "./core/rule-run.js";
+import {
+  askEdit,
+  askPlugin,
+  askRepository,
+  optionsUnder,
+} from "./core/rule-run.js";
 import type { RuleSettings } from "./core/grade-answer.js";
 import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
 
@@ -1883,11 +1847,6 @@ function isGitHubActions(): boolean {
 /** One thing `lint` says, of a rule of the shipped set. */
 type Said = LogEntry<RuleId>;
 
-/** Prints one annotation; a no-op outside GitHub Actions. */
-function ghAnnotate(annotation: Annotation): void {
-  if (isGitHubActions()) console.log(annotationLine(annotation));
-}
-
 /**
  * The explicit paths `lint` was handed, before any rule runs: a path that does
  * not exist is FATAL (a typo'd `testbud lint typo.md` must not exit clean, and
@@ -1998,63 +1957,6 @@ function instructionSpecOwed(
   };
 }
 
-/** What the spec rules say of each file, a finding each. */
-function validateSpecs(
-  root: string,
-  filePaths: readonly string[],
-  config: TestbudConfig,
-): Said[] {
-  const rules = ruleResolver(config.rules, config.overrides);
-  const specRuleAt = (path: string) =>
-    rules.severityAt(INSTRUCTION_SPEC_RULE, path);
-  // The user's `exclude` is left out: lint's discovery already applied it, so an
-  // excluded file reaches here only when named, and a named file owes its spec.
-  const owesSpec = instructionSpecOwed(root, excludeSet(root, []));
-  // A redirect may move its obligation only to a file that still owes a spec.
-  const kindOf = lintKindResolver(
-    root,
-    config,
-    (p) => specRuleAt(p) !== false && owesSpec(p),
-  );
-  const read = repoReader(root);
-  return filePaths.flatMap((file): readonly Said[] => {
-    const content = read(file);
-    if (content === undefined) return [];
-    const say = (rule: string, sev: "warn" | "error", message: string): Said =>
-      markOf({ rule: asRuleId(rule), sev, file }).entry(message);
-    // Multi-target: a stamped file has a spec even if it is not named
-    // <file>.spec.ts (e.g. AGENTS.md from CLAUDE.md.spec.ts).
-    const stamped = specFileInStamp(content);
-    if (stamped !== undefined)
-      return existsSync(resolve(root, stamped))
-        ? []
-        : [
-            say(
-              INSTRUCTION_SPEC_RULE,
-              "error",
-              `${file} references "${stamped}" but that spec no longer exists.`,
-            ),
-          ];
-    // The path as discovered (cwd-relative), not the absolute one: the finding
-    // prints it, and its `exclude` snippet must be a root-relative glob.
-    const { errors, warnings } = validate(content, {
-      filePath: file,
-      instructionKind: kindOf(file, content),
-      // The two spec-presence rules resolved at THIS file (`overrides`), the
-      // rest as configured — validate reads only these two per file.
-      rules: {
-        ...config.rules,
-        "require-instructions-spec": owesSpec(file) ? specRuleAt(file) : false,
-        "require-skill-spec": rules.severityAt("require-skill-spec", file),
-      },
-    });
-    return [
-      ...errors.map((e) => say(e.rule, "error", e.message)),
-      ...warnings.map((w) => say(w.rule, "warn", w.message)),
-    ];
-  });
-}
-
 /** What the checks of one `lint` run said, and what they read. */
 interface LintRun {
   /** The harnesses the run read the repository as. */
@@ -2115,163 +2017,6 @@ function lintJson(report: LintReport): Readonly<{
     notes: remindersIn(report.log),
     coverage: report.coverage,
   };
-}
-
-/** Each file the rule is on for and that reads, its text and its verdict. */
-function filesUnder(
-  { frame, rules }: MarkCheck,
-  rule: RuleId,
-  files: readonly string[],
-): readonly MarkedFile[] {
-  const read = repoReader(process.cwd());
-  return files.flatMap((file) => {
-    const sev = rules.severityAt(rule, file);
-    const markdown = sev === false ? undefined : read(file);
-    return sev === false || markdown === undefined
-      ? []
-      : [{ file, markdown, frame, verdict: { rule, sev, file } }];
-  });
-}
-
-/** What every check of an instruction file's marks is told. */
-interface MarkCheck {
-  readonly frame: Frame;
-  readonly rules: RuleResolver;
-}
-
-/** An instruction file whose marks are checked, at its rule's severity. */
-interface MarkedFile {
-  readonly file: string;
-  readonly markdown: string;
-  readonly frame: Frame;
-  readonly verdict: Verdict;
-}
-
-/** `heading` over what a pass said, and nothing at all when it said nothing. */
-const under = (heading: string, said: readonly Said[]): readonly Said[] =>
-  said.length === 0 ? [] : [plain(heading), ...said];
-
-/**
- * Verify the file-qualified symbol references (`path.ext#symbol`) in instruction
- * files: the named file must exist and define the named symbol. The author
- * names the file, so this is a *declared* reference — a broken one is an error.
- * Each named file is parsed on demand; there is no project-wide index.
- */
-async function verifyMarkdownSymbols(
-  o: MarkCheck,
-  files: readonly string[],
-): Promise<readonly Said[]> {
-  const said = await inOrder(filesUnder(o, SYMBOL_RULE, files), async (m) => {
-    const dir = dirname(resolve(process.cwd(), m.file));
-    const broken = await verifySymbolRefs(m.markdown, dir);
-    return brokenMarks(
-      m,
-      broken.map((b) => ({ line: b.line, message: b.reason })),
-      (n) => `${m.file}:${String(n)}`,
-    );
-  });
-  return under("\nSymbol reference check:\n", said.flat());
-}
-
-const MCP_HEADING = "\nMCP reference check:\n";
-
-/**
- * Check `testbud:mcp server#tool` marks in instruction files against the MCP
- * config, WITHOUT starting a server (#949): `lint` is a read, and starting a
- * declared server is what connects to a real backend. A mark on an undeclared
- * server is an error; a mark on a declared one is reported as not checked (its
- * own bucket, never a pass), because only a run with consent (`audit`) may ask
- * the live server. No config ⇒ skipped.
- */
-function verifyMarkdownMcpRefs(
-  o: MarkCheck,
-  files: readonly string[],
-  mcp: DeclaredMcp,
-): readonly Said[] {
-  switch (mcp.kind) {
-    case "unjudged":
-      return [];
-    case "malformed":
-      return unparsedMcpFiles(o, files, mcp.files);
-    case "declared":
-      return mcp.servers.size === 0
-        ? []
-        : under(
-            MCP_HEADING,
-            filesUnder(o, MCP_MARK_RULE, files).flatMap((m) =>
-              mcpTriage(m, mcp),
-            ),
-          );
-  }
-}
-
-/**
- * One file's marks: each undeclared server is a finding; the marks left for the
- * live check are ONE `unchecked` line naming where they get checked.
- */
-function mcpTriage(
-  m: MarkedFile,
-  mcp: Extract<DeclaredMcp, { readonly kind: "declared" }>,
-): readonly Said[] {
-  const triage = triageMcpRefs(m.markdown, mcp.servers);
-  const live = triage.flatMap((x) =>
-    x.kind === "needs-live-check" ? [x.ref] : [],
-  );
-  const broken = triage.flatMap((x) =>
-    x.kind === "server-undeclared"
-      ? [{ line: x.error.line, message: mcpRefMessage(x.error, mcp.files) }]
-      : [],
-  );
-  return [
-    ...(live.length === 0
-      ? []
-      : [unchecked(m.verdict, mcpMarksUncheckedMessage(m.file, live))]),
-    ...brokenMarks(m, broken, (n) => `${m.file}:${String(n)}`),
-  ];
-}
-
-/** The one line for a file's marks that only a live server can answer. */
-function mcpMarksUncheckedMessage(
-  filePath: string,
-  live: readonly McpRef[],
-): string {
-  const lines = live.map((r) => String(r.line)).join(", ");
-  return (
-    `${filePath}:${lines} ${String(live.length)} testbud:mcp mark(s) not checked: ` +
-    "lint never starts an MCP server; `testbud audit` checks them live once you allow it."
-  );
-}
-
-/**
- * The marks could not be checked because a config file that declares their
- * servers does not parse (#742): one error per such file, and only when a mark
- * is there to check. The parse error itself is the `mcp-config` rule's line;
- * this one says only what it cost, at the strictest level a marked file has.
- */
-function unparsedMcpFiles(
-  o: MarkCheck,
-  files: readonly string[],
-  unread: readonly string[],
-): readonly Said[] {
-  const marked = filesUnder(o, MCP_MARK_RULE, files).filter(
-    (m) => parseMcpRefs(m.markdown).length > 0,
-  );
-  if (marked.length === 0) return [];
-  const sev = marked.some((m) => m.verdict.sev === "error") ? "error" : "warn";
-  const names = marked.map((m) => m.file).join(", ");
-  return unread.flatMap((file) =>
-    under(
-      MCP_HEADING,
-      brokenMarks(
-        { file, frame: o.frame, verdict: { rule: MCP_MARK_RULE, sev, file } },
-        [
-          {
-            message: `The testbud:mcp marks in ${names} were not checked: ${file} does not parse.`,
-          },
-        ],
-      ),
-    ),
-  );
 }
 
 /** What the live MCP checks are told, whichever harness's servers they start. */
@@ -2341,215 +2086,6 @@ function printJsonOrText(
   text: () => string,
 ): void {
   console.log(json ? JSON.stringify(value, null, 2) : "\n" + text());
-}
-
-/**
- * Verify inline `<!-- testbud:enforce ... -->` comments in an instruction
- * file. Each comment's linter rule goes through the same verification as
- * spec-declared enforce rules (existence, enabled status, closest-match
- * suggestions on typo).
- */
-type LinterOptions = {
-  catalogOnly?: boolean;
-  linters?: Record<string, { rulesDir?: string | string[] }>;
-};
-
-/** One broken mark: the line it sits on (if one) and what is wrong with it. */
-type BrokenMark = Readonly<{ line?: number; message: string }>;
-
-/** "line N:" — how a mark in a hand-written file is located. */
-const atLine = (n: number): string => `line ${String(n)}:`;
-
-/** One file's broken marks, a finding each, its line led by `at(line)`. */
-function brokenMarks(
-  { file, frame, verdict }: Omit<MarkedFile, "markdown">,
-  broken: readonly BrokenMark[],
-  at: (n: number) => string = atLine,
-): readonly Said[] {
-  const mark = markOf(verdict);
-  const place = frame.repo(resolve(process.cwd(), file));
-  return broken.map(({ line, message }) =>
-    mark.entry(line === undefined ? message : `${at(line)} ${message}`, {
-      annotations: [mark.at(message, place, line)],
-    }),
-  );
-}
-
-/** A reference the run could not check: no pass, no failure, its own total. */
-const unchecked = ({ rule, file }: Verdict, message: string): Said => ({
-  kind: "finding",
-  finding: {
-    rule,
-    kind: "unchecked",
-    message: `[${rule}] ${message}`,
-    count: 1,
-    file,
-  },
-});
-
-/** What one enforce mark says, against the linter's catalog and config. */
-function enforceMark(
-  m: MarkedFile,
-  { linterRule, line }: { readonly linterRule: string; readonly line: number },
-  linterOptions: LinterOptions,
-): readonly Said[] {
-  const basePath = process.cwd();
-  const gate = enforceGate(
-    linterRule,
-    checkLinterRule(linterRule, basePath, {
-      ...linterOptions,
-      linterRegistry: LINTER_REGISTRY,
-    }),
-    basePath,
-  );
-  switch (gate.kind) {
-    case "pass":
-      return [plain(`  ✓ line ${String(line)}: ${linterRule}`)];
-    case "unchecked":
-      return [unchecked(m.verdict, `${atLine(line)} ${gate.message}`)];
-    case "fail":
-      return brokenMarks(m, [{ line, message: gate.message }]);
-  }
-}
-
-/**
- * The stale `testbud:file` / `testbud:cmd` references a markdown file declares,
- * by the engine spec mode uses. They resolve from the file's own directory.
- */
-function staleRefs(
-  file: string,
-  { files, commands }: ParsedMarks,
-): readonly BrokenMark[] {
-  const basePath = dirname(resolve(process.cwd(), file));
-  const broken = (
-    err: CompileError | null | undefined,
-    line: number,
-  ): readonly BrokenMark[] => (err ? [{ line, message: err.message }] : []);
-  return [
-    ...files.flatMap((f) => broken(validateFileRef(f.path, basePath), f.line)),
-    ...commands.flatMap((c) =>
-      broken(validateCommandRef(c.command, basePath), c.line),
-    ),
-  ];
-}
-
-/**
- * Where a file's marks are fixed. In a spec-managed file the markdown is
- * compiled, and a hand edit fails `integrity`, so the label names the spec the
- * mark came from (#974); a hand-written file keeps `(inline mode)`.
- */
-function markSourceLabel(filePath: string, content: string): string {
-  const sibling = `${filePath}.spec.ts`;
-  const spec = existsSync(resolve(process.cwd(), sibling))
-    ? sibling
-    : findIntegrityHeader(content)?.specFile;
-  return spec === undefined
-    ? "(inline mode)"
-    : `(marks compiled from ${spec}: fix them there)`;
-}
-
-/** The marks of one file, from one source: its comments or its frontmatter. */
-type ParsedMarks = Readonly<
-  ReturnType<typeof parseInlineRules | typeof parseFrontmatterRules>
->;
-
-/** How many marks a source holds, one that does not parse left out. */
-const markCount = ({ rules, files, commands }: ParsedMarks): number =>
-  rules.length + files.length + commands.length;
-
-/** What one file's marks from one source say, under the line that names it. */
-function checkedMarks(
-  m: MarkedFile,
-  { label, marks }: { readonly label: string; readonly marks: ParsedMarks },
-  linterOptions: LinterOptions,
-): readonly Said[] {
-  return markCount(marks) + marks.errors.length === 0
-    ? []
-    : [
-        plain(`\n${m.file} ${label}:`),
-        ...brokenMarks(m, marks.errors),
-        ...marks.rules.flatMap((r) => enforceMark(m, r, linterOptions)),
-        ...brokenMarks(m, staleRefs(m.file, marks)),
-      ];
-}
-
-/**
- * Frontmatter mode (Level 1 — a `testbud:` YAML block) is DISABLED in lint:
- * KEPT IN CODE (`src/core/frontmatter.ts`, `testbud generate schema`), but
- * INERT — lint does not read or verify a `testbud:` block, so it never fires
- * and never fails a build.
- *
- * WHY disabled-not-removed: the three-rung adoption ladder (inline / frontmatter
- * / typed spec) collapsed to TWO on-ramps — inline comments (the zero-TS floor)
- * and the typed `.spec.ts` (the source of truth). Flip this to `true` to
- * re-enable. See the parked comment at the end of `docs/spec-format.md`.
- */
-const FRONTMATTER_MODE_ENABLED: boolean = false;
-
-/**
- * The frontmatter's marks. A rule also declared in a comment of the same file
- * is left out, so it is said once.
- */
-function frontmatterMarks(markdown: string, inline: ParsedMarks): ParsedMarks {
-  const said = new Set(inline.rules.map((r) => r.linterRule));
-  const marks = parseFrontmatterRules(FRONTMATTER_MODE_ENABLED ? markdown : "");
-  return {
-    ...marks,
-    rules: marks.rules.filter((r) => !said.has(r.linterRule)),
-  };
-}
-
-/**
- * Verify inline `<!-- testbud:enforce -->` comments (and, when
- * {@link FRONTMATTER_MODE_ENABLED}, `testbud:` YAML frontmatter) in every
- * instruction file, spec-managed or not.
- *
- * #974: a mark that reaches the markdown is what the agent reads, so it is
- * checked wherever it stands. Skipping spec-managed files let `init` turn a
- * failing gate green: adoption keeps a mark verbatim in a raw section, and
- * the skip then hid it. A mark inside code (fence, indented block, code span)
- * is an example and `parseInlineRules` does not read it (#1055). See
- * docs/lint.md.
- */
-function verifyMarkdownModeRules(
-  o: MarkCheck,
-  files: readonly string[],
-  config: TestbudConfig | undefined,
-): readonly Said[] {
-  if (files.length === 0) return [];
-  const linterOptions: LinterOptions = {
-    catalogOnly: config?.catalogOnly,
-    linters: config?.linters,
-  };
-  const read = filesUnder(o, MARK_RULE, files).map((m) => {
-    const inline = parseInlineRules(m.markdown);
-    return { m, inline, yaml: frontmatterMarks(m.markdown, inline) };
-  });
-  const marks = sum(
-    read.map(({ inline, yaml }) => markCount(inline) + markCount(yaml)),
-  );
-  return [
-    plain("\nInline + frontmatter rule verification:"),
-    ...read.flatMap(({ m, inline, yaml }) => [
-      ...checkedMarks(
-        m,
-        { label: markSourceLabel(m.file, m.markdown), marks: inline },
-        linterOptions,
-      ),
-      ...checkedMarks(
-        m,
-        { label: "(frontmatter mode)", marks: yaml },
-        linterOptions,
-      ),
-    ]),
-    ...(marks > 0
-      ? []
-      : [
-          plain(
-            "  (no inline testbud:enforce comments or testbud: frontmatter found)",
-          ),
-        ]),
-  ];
 }
 
 /**
@@ -2698,64 +2234,6 @@ type BundleRun = Pick<
   /** The folder the harnesses are declared in; their `roots` hold there. */
   readonly declaredIn: string;
 };
-
-/**
- * A severity together with the rule that set it. Every finding line prints
- * both (`✗ [rule] message`), so a reader can find the rule to fix or configure.
- */
-interface Verdict {
-  readonly rule: RuleId;
-  readonly sev: "warn" | "error";
-  /** The harnesses the finding holds for; absent when it holds for every one. */
-  readonly harnesses?: readonly string[];
-  /** The file it sits in, when the harnesses that load it are the answer. */
-  readonly file?: string;
-}
-
-/** What an entry of {@link markOf} may carry beside its words. */
-interface EntryDetails {
-  readonly count?: number;
-  readonly indent?: string;
-  readonly annotations?: readonly Annotation[];
-}
-
-/**
- * How a finding is shown: `entry` is its line — severity glyph, rule id, text —
- * and the finding it counts as (#767), `note` puts the rule id on a text, and
- * `at` is its annotation. Taking a {@link Verdict} rather than a bare severity is
- * what keeps a finding from printing without its rule. There is no bare glyph to
- * print by hand: a line that is not an entry is not counted.
- */
-function markOf(v: Verdict): {
-  readonly entry: (words: string, o?: EntryDetails) => Said;
-  readonly note: (message: string) => string;
-  readonly at: (message: string, file?: RepoPath, line?: number) => Annotation;
-} {
-  const kind = kindOfSeverity(v.sev);
-  const note = (message: string): string => `[${v.rule}] ${message}`;
-  return {
-    note,
-    at: (message, file, line) => ({
-      level: kind,
-      message: note(message),
-      file,
-      line,
-    }),
-    entry: (words, { count = 1, indent, annotations } = {}) => ({
-      kind: "finding",
-      finding: {
-        rule: v.rule,
-        kind,
-        message: note(words),
-        count,
-        harnesses: v.harnesses,
-        file: v.file,
-      },
-      indent,
-      annotations,
-    }),
-  };
-}
 
 /**
  * One bundle's scan. A stamp's spec path and the repo's `sharedDirs` are read
@@ -3317,9 +2795,9 @@ function nestedSaid(run: LintInput): readonly Said[] {
   ];
 }
 
-/** The instruction files: each is there, and has the spec its rule asks for. */
+/** The instruction files: each that was named is there. */
 function instructionFilesSaid(run: LintInput): readonly Said[] {
-  const { frame, files, hidden, config } = run;
+  const { frame, files, hidden } = run;
   return [
     plain(
       files.length + hidden.length > 0
@@ -3327,7 +2805,6 @@ function instructionFilesSaid(run: LintInput): readonly Said[] {
         : "No compiled instruction files found.\n",
     ),
     ...checkPaths(frame, files),
-    ...(files.length === 0 ? [] : validateSpecs(frame.root, files, config)),
   ];
 }
 
@@ -3386,6 +2863,44 @@ const loadingIn =
     return mapNonEmpty(loading, (a) => a.name);
   };
 
+/**
+ * Whether `init` writes a spec for a hand-written instruction file: it would
+ * adopt the file, and the file is no redirect to one that owes the spec itself.
+ * The user's `exclude` is left out: lint's discovery already applied it, so an
+ * excluded file reaches here only when named, and a named file owes its spec.
+ */
+function specOwed({
+  frame: { root },
+  config,
+  rules,
+}: LintInput): RepoSource["owesSpec"] {
+  const adopted = once(() => instructionSpecOwed(root, excludeSet(root, [])));
+  const kindOf = once(() =>
+    lintKindResolver(
+      root,
+      config,
+      (p) =>
+        rules.severityAt(INSTRUCTION_SPEC_RULE, p) !== false && adopted()(p),
+    ),
+  );
+  return (path, text) =>
+    adopted()(path) && kindOf()(path, text).kind !== "redirect";
+}
+
+/** Asks the linters of a run about one rule. */
+const linterRuleIn =
+  ({ frame: { root }, config }: LintInput): RepoSource["linterRule"] =>
+  (name) =>
+    enforceGate(
+      name,
+      checkLinterRule(name, root, {
+        catalogOnly: config.catalogOnly,
+        linters: config.linters,
+        linterRegistry: LINTER_REGISTRY,
+      }),
+      root,
+    );
+
 /** The repository of a run, as its facts read it. */
 const repoSource = (run: LintInput): RepoSource => ({
   view: diskView(run.frame.root),
@@ -3393,6 +2908,9 @@ const repoSource = (run: LintInput): RepoSource => ({
   excludes: run.excludes,
   scope: run.frame.bundle(run.target).at,
   named: run.named.length > 0 ? run.files : null,
+  instructionFiles: run.files.map((f) => run.frame.repo(resolve(f))),
+  owesSpec: specOwed(run),
+  linterRule: linterRuleIn(run),
   folderFiles: (layout) => folderInstructionFiles(run.frame.root, layout),
   loadedAtStart: loadedAtStart(run),
   plugins: run.checks.map((ctx) => ({
@@ -3419,7 +2937,7 @@ const repoSource = (run: LintInput): RepoSource => ({
 const repositorySaid = async (run: LintInput): Promise<readonly Said[]> =>
   rulesLog(
     await askRepository(
-      { rules: SWITCHED, settings: ruleSettings(run.config, run.rules) },
+      { rules: RULES, settings: ruleSettings(run.config, run.rules) },
       {
         facts: repoFacts(repoSource(run)),
         at: (path) => run.frame.repo(resolve(run.frame.root, path)),
@@ -3427,33 +2945,6 @@ const repositorySaid = async (run: LintInput): Promise<readonly Said[]> =>
       },
     ),
   );
-
-/** Each `testbud:mcp server#tool` mark, against the MCP config: a read, no server starts (#949). */
-const mcpSaid = (run: LintInput): readonly Said[] =>
-  verifyMarkdownMcpRefs(
-    run,
-    run.files,
-    declaredMcp(
-      diskView(process.cwd()),
-      run.harnesses.map((h) => h.adapter.layout),
-    ),
-  );
-
-/** The rules asked once that read their facts; the rest are still asked by a part below. */
-const SWITCHED = RULES.filter(({ detector }) =>
-  [
-    "checkOnDemandFiles",
-    "findDuplicateRules",
-    "compileInstructionFile",
-    "checkContentBudgets",
-    "findDeprecatedKeyFiles",
-    "findOrphanDocs",
-    "findDocRefs",
-    "analyzeCoverage",
-    "findUntestedSurfaces",
-    "checkAlwaysLoadedLimits",
-  ].includes(detector),
-);
 
 /** One part of a `lint` run: what it says of the repository. */
 type LintPart = (run: LintInput) => readonly Said[] | Promise<readonly Said[]>;
@@ -3464,15 +2955,12 @@ const LINT_PARTS: readonly LintPart[] = [
   namedAnywaySaid,
   nestedSaid,
   instructionFilesSaid,
-  (run) => verifyMarkdownModeRules(run, run.files, run.config),
   (run) => [plain("\nLinter rule coverage:\n"), ...run.linterRules().log],
   guidanceSaid,
   integritySaid,
   perPlugin(checkRuleModules),
   baselineSaid,
   repositorySaid,
-  (run) => verifyMarkdownSymbols(run, run.files),
-  mcpSaid,
 ];
 
 /** The one path of a file however it is reached; the path itself when absent. */
@@ -3589,30 +3077,6 @@ function writeJsonOut(
   }
 }
 
-/** The two annotations about the run as a whole: one line per count. */
-const annotationsOfRun = ({ findings }: LintReport): readonly Annotation[] => {
-  const invalid = countOf(findings, SPEC_RULES, ["error"]);
-  const duplicates = countOf(findings, ["duplicate-rules"]);
-  return [
-    ...(invalid > 0
-      ? [
-          {
-            level: "error",
-            message: `${String(invalid)} spec validation failure(s); see lint output`,
-          } as const,
-        ]
-      : []),
-    ...(duplicates > 0
-      ? [
-          {
-            level: "warning",
-            message: `${String(duplicates)} near-duplicate rule pair(s) detected; consider merging`,
-          } as const,
-        ]
-      : []),
-  ];
-};
-
 /** The run's report on stdout: the session line, the JSON, or the summary. */
 function printLintResult(
   reported: LintReport,
@@ -3640,7 +3104,6 @@ function printLintResult(
     console.log(
       `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintExit(reported.totals)))}`,
     );
-    annotationsOfRun(reported).forEach(ghAnnotate);
   }
 }
 
@@ -3659,36 +3122,22 @@ export function summaryText(
     : "clean";
 }
 
-/** One count of the `--summary` line: how many, and what they are. */
-type SummaryPart = readonly [count: number, what: string];
-
 /** What `--summary` counts by name, in its order. */
-function summaryParts(report: LintReport): readonly SummaryPart[] {
-  const { findings, totals, linterRules, guidance } = report;
-  const errors = (...rules: readonly RuleId[]): number =>
-    countOf(findings, rules, ["error"]);
-  const all = (...rules: readonly RuleId[]): number => countOf(findings, rules);
-  return [
-    [totals.fatal, "fatal (a missing path, or a compiled file edited by hand)"],
-    [errors(...SPEC_RULES), "validation errors"],
-    [errors(MARK_RULE), "inline errors"],
-    [all("duplicate-rules"), "duplicates"],
-    [all("orphan-docs"), "orphan docs"],
-    [all(...MISSING_TEST_RULES), "untested surfaces"],
-    [errors("doc-refs"), "broken doc refs"],
-    [errors(SYMBOL_RULE), "broken symbol refs"],
-    [errors(MCP_MARK_RULE), "broken MCP refs"],
-    [linterRules.enabled - linterRules.documented, "undocumented rules"],
-    [guidance, "guidance (run /strengthen to upgrade)"],
-    [all(ON_DEMAND_RULE), "truncated instruction file(s) (split them)"],
-  ];
-}
+const summaryParts = ({
+  findings,
+  totals,
+  linterRules,
+  guidance,
+}: LintReport): readonly SummaryPart[] => [
+  [totals.fatal, "fatal (a missing path, or a compiled file edited by hand)"],
+  ...summaryOfRules(RULES, findings),
+  [linterRules.enabled - linterRules.documented, "undocumented rules"],
+  [guidance, "guidance (run /strengthen to upgrade)"],
+];
 
 /** Single-line lint summary for SessionStart hooks, and one line per reminder. */
 function printLintSummary(report: LintReport): void {
-  const parts = summaryParts(report)
-    .filter(([count]) => count > 0)
-    .map(([count, what]) => `${String(count)} ${what}`);
+  const parts = summaryWords(summaryParts(report));
   console.log(`testbud: ${summaryText(parts, report.totals.findings)}`);
   remindersIn(report.log).forEach((note) => {
     console.log(`testbud: note — ${note}`);
@@ -9468,46 +8917,26 @@ export async function refsEditNudge(
   // Root first: the config read below is anchored on it, and reading the config
   // from the process's directory is how a disabled rule comes back to life.
   // A hook rail — see `evalLockNudgeHookCommand` for why it warns, not throws.
-  // Resolved at the edited file's own path, so an `overrides` entry that turns
-  // `unmarked-refs` off for a folder is honoured at edit time too.
-  const refsConfig = loadConfig(cwd, { onInvalid });
-  const severity = ruleResolver(
-    refsConfig.rules,
-    refsConfig.overrides,
-  ).severityAt("unmarked-refs", relative(cwd, resolve(cwd, file)));
-  if (severity === false) return NO_NUDGE;
-  const target = relative(cwd, resolve(cwd, file)) || file;
-  let markdown: string;
-  try {
-    markdown = readFileSync(resolve(cwd, file), "utf-8");
-  } catch {
-    return NO_NUDGE;
-  }
-  const issues = await collectRefIssues(markdown, dirname(resolve(cwd, file)));
-  switch (refsHookAction(issues.length, severity)) {
-    case "ok":
-      return NO_NUDGE;
-    case "block":
-      return {
-        kind: "block",
-        reason: [
-          `testbud: fix the code references in ${target}:`,
-          ...issues.map((m) => `  ✗ ${m}`),
-        ].join("\n"),
-      };
-    case "nudge":
-      return {
-        kind: "context",
-        text:
-          `testbud: ${target} has reference(s) that won't be verified unless they ` +
-          `are testbud marks:\n` +
-          issues.map((m) => `  - ${m}`).join("\n") +
-          `\nExpress references as marks (\`enforce()\` / \`file()\` / \`cmd()\` / a ` +
-          `\`testbud:symbol\` span / an inline \`<!-- testbud:enforce -->\` comment) so ` +
-          `\`testbud lint\` can check them — or add \`<!-- testbud:ignore -->\` if it ` +
-          `is prose, not a reference.`,
-      };
-  }
+  const config = loadConfig(cwd, { onInvalid });
+  const full = resolve(cwd, file);
+  const text = readTextOrUndefined(full);
+  if (text === undefined) return NO_NUDGE;
+  const target = relative(cwd, full) || file;
+  // Each rule at the edited file's own path, so an `overrides` entry that turns
+  // one off for a folder is honoured at edit time too.
+  const on = ruleResolver(config.rules, config.overrides);
+  return refsNudge(
+    target,
+    await askEdit(
+      { rules: RULES, settings: ruleSettings(config, on) },
+      {
+        facts: editedText(target, text, dirname(full)),
+        at: (path) => frameAt(cwd).repo(resolve(cwd, path)),
+        loading: () =>
+          mapNonEmpty<HarnessAdapter, string>(ADAPTERS, (a) => a.name),
+      },
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------

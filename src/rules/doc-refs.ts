@@ -26,7 +26,12 @@ const words = ({ refs, errors }: Quoted): string =>
 export const docRefs = defineRule({
   id: "doc-refs",
   runs: "once",
-  printed: { heading: "Markdown code block refs", atMost: 12, longest: 120 },
+  printed: {
+    heading: "Markdown code block refs",
+    atMost: 12,
+    longest: 120,
+    summary: { what: "broken doc refs", only: "errors" },
+  },
   atWarn: "note",
   // OFF for a measured reason, not a rollout one: 0 true positives over
   // 2 582 markdown files.

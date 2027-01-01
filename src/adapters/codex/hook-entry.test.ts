@@ -23,7 +23,7 @@ const ENTRY = resolve(
   "hook-entry.js",
 );
 const REFS_RULE =
-  RULES.find((r) => r.detector === "collectRefIssues")?.id ?? "";
+  RULES.find((r) => r.detector === "unmarkedCodeRefs")?.id ?? "";
 
 const dirs: string[] = [];
 afterEach(() => {

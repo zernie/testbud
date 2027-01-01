@@ -10,9 +10,6 @@
  * - `unchecked` (`?`) is a reference the run could NOT check (no evidence, not a
  *   pass and not a failure, #946). It is its own bucket, never a finding.
  *
- * A line may stand for several findings (`3 surface(s) with no test`); it then
- * carries its `count`, and the totals add that.
- *
  * A FATAL result is not a finding and has no rule: the run could not trust its
  * input (a compiled file edited after compile, a path argument that does not
  * exist). It is never configurable and always exits 2, like a parse error in a
@@ -35,8 +32,8 @@ export interface PrintedFinding<R extends string = string> {
   readonly kind: FindingKind;
   /** The line's text after its glyph, exactly as printed. */
   readonly message: string;
-  /** How many findings the line stands for; 1 unless it states a count. */
-  readonly count: number;
+  /** A record is one finding; the field stays for a consumer that adds it up. */
+  readonly count: 1;
   /** The harnesses it holds for; absent when it holds for every one of the run. */
   readonly harnesses?: readonly string[];
   /** The file it sits in: names the harnesses when `harnesses` does not. */
@@ -92,9 +89,6 @@ export interface Annotation {
   readonly line?: number;
 }
 
-/** What stands before a line's glyph; two spaces unless an entry says more. */
-type Indent = { readonly indent?: string };
-
 /**
  * One thing a check says, in the order the log prints it:
  * - `text`: words that count as nothing (a heading, a `✓`, an `ℹ`);
@@ -109,18 +103,23 @@ export type LogEntry<R extends string = string> = {
   readonly annotations?: readonly Annotation[];
 } & (
   | { readonly kind: "text"; readonly text: string }
-  | (Indent & {
+  | {
       readonly kind: "finding";
       readonly finding: PrintedFinding<R>;
       /** The line in the log, where that is shorter than the message. */
       readonly shown?: string;
-    })
+    }
   | {
       readonly kind: "block";
       readonly text: string;
       readonly findings: readonly PrintedFinding<R>[];
     }
-  | (Indent & { readonly kind: "fatal"; readonly message: string })
+  | {
+      readonly kind: "fatal";
+      readonly message: string;
+      /** What stands before the line's glyph; two spaces unless it says more. */
+      readonly indent?: string;
+    }
   | { readonly kind: "refusal"; readonly finding: PrintedFinding<R> }
   | { readonly kind: "reminder"; readonly message: string }
 );
@@ -168,12 +167,7 @@ function wordsOf(e: LogEntry): readonly string[] {
     case "block":
       return [e.text];
     case "finding":
-      return [
-        glyphed(
-          { ...e.finding, message: e.shown ?? e.finding.message },
-          e.indent,
-        ),
-      ];
+      return [glyphed({ ...e.finding, message: e.shown ?? e.finding.message })];
     case "fatal":
       return [`${e.indent ?? "  "}✗ ${e.message}`];
     case "refusal":
@@ -212,9 +206,7 @@ export const countOf = <R extends string>(
   rules: readonly R[],
   kinds: readonly FindingKind[] = ["error", "warning"],
 ): number =>
-  found
-    .filter((f) => rules.includes(f.rule) && kinds.includes(f.kind))
-    .reduce((n, f) => n + f.count, 0);
+  found.filter((f) => rules.includes(f.rule) && kinds.includes(f.kind)).length;
 
 /** Why `lint` ends: with the totals alone, so no check can be left out of it. */
 export const lintExit = (
@@ -228,7 +220,7 @@ export function findingTotals(
   fatal: readonly FatalResult[] = [],
 ): FindingTotals {
   const sum = (kind: FindingKind): number =>
-    list.filter((f) => f.kind === kind).reduce((n, f) => n + f.count, 0);
+    list.filter((f) => f.kind === kind).length;
   const errors = sum("error");
   const warnings = sum("warning");
   return {

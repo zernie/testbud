@@ -127,8 +127,8 @@ const audit = async () =>
 const untested = async (): Promise<readonly string[]> =>
   (await runCliInProcess(["lint"], { cwd: dir })).stdout
     .split("\n")
-    .filter((l) => l.includes("SKILL.md: add e.g."))
-    .map((l) => l.trim().split(" ")[1] ?? l)
+    .filter((l) => l.includes("; add e.g. "))
+    .map((l) => l.trim().split(" ")[2] ?? l)
     .sort((a, b) => a.localeCompare(b));
 
 describe.each(LAYOUTS)("$layout", ({ build }) => {
@@ -149,7 +149,7 @@ describe.each(LAYOUTS)("$layout", ({ build }) => {
       `${REAL}/rollback/SKILL.md:`,
     ]);
     const { findings } = Schema.decodeUnknownSync(LintJson)(await json("lint"));
-    const [found] = findings.filter((f) => f.message.includes("surface"));
+    const [found] = findings.filter((f) => f.message.includes("add e.g."));
     // Guards: only the harness that owns the real folder is told.
     expect(found?.harnesses).toEqual(
       expect.arrayContaining([linked.name, owner.name]),

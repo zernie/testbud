@@ -60,11 +60,11 @@ describe("mcp-refs", () => {
     expect(found([], [".mcp.json"])).toEqual([]);
   });
 
-  it("fires at a config that does not parse, naming the files with marks", () => {
+  it("fires at a file whose marks a config that does not parse left unchecked", () => {
     expect(found([live(1)], [".mcp.json"])).toEqual([
       expect.objectContaining({
         kind: "finding",
-        path: ".mcp.json",
+        path: "CLAUDE.md",
         message:
           "The testbud:mcp marks in CLAUDE.md were not checked: .mcp.json does not parse.",
       }),

@@ -124,7 +124,7 @@ describe("require-instructions-spec under testbud:recommended", () => {
     assert.notEqual(r.code, 0, r.out);
     assert.match(
       r.out,
-      /✗ \[require-instructions-spec\] No spec file found for "pkg\/CLAUDE\.md"/,
+      /✗ \[require-instructions-spec\] pkg\/CLAUDE\.md:1: No spec file found for "pkg\/CLAUDE\.md"/,
     );
     assert.doesNotMatch(r.out, /No spec file found for "notes\/CLAUDE\.md"/);
     assert.ok(

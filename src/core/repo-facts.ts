@@ -19,7 +19,7 @@ export interface RepoFacts {
   readonly loadedAfterLaunch: () => readonly LoadedAfterLaunch[];
   /** Every spec of an instruction file, skill or subagent. */
   readonly specs: () => readonly SpecFile[];
-  /** The instruction files and skills the run checks. */
+  /** The instruction files and skills the run checks, but those the asking rule is off for. */
   readonly instructionFiles: () => readonly InstructionText[];
   /** The documents of the folders the config names; `off` when it names none. */
   readonly docs: () =>
@@ -147,15 +147,23 @@ export interface SpecFile {
 /** An instruction file or a skill, its text, and what its marks point at. */
 export interface InstructionText {
   readonly path: string;
-  readonly surface: "instruction" | "skill";
+  /** `other`: a subagent, or a file only the command line names. */
+  readonly surface: "instruction" | "skill" | "other";
   readonly text: string;
-  /** Whether a spec stands behind it; `owed`: none does, and one should. */
+  /** The spec its text comes from, beside it or named by its stamp; none: it is written by hand. */
+  readonly compiledFrom?: string;
+  /**
+   * Whether a spec stands behind it. `owed`: none does, and one should; `gone`:
+   * its stamp names one that is not there.
+   */
   readonly spec:
-    | { readonly kind: "present" | "not-owed" }
-    | { readonly kind: "owed"; readonly why: string }
+    | { readonly kind: "present" | "not-owed" | "owed" }
     | { readonly kind: "gone"; readonly spec: string };
   /** Each testbud mark that names a linter rule, a file or a command. */
-  readonly marks: () => readonly CheckedMark[];
+  readonly marks: () => readonly (CheckedMark & {
+    /** What it names; null where the mark itself does not parse. */
+    readonly to: "rule" | "file" | "command" | null;
+  })[];
   /** Each `path.ext#symbol` mark. */
   readonly symbols: () => Promise<readonly CheckedMark[]>;
   /** Each mark that names a tool of an MCP server. */

@@ -14,7 +14,10 @@ import type { TestDiscovery } from "../core/repo-facts.js";
 export const untestedSubagent = defineRule({
   id: "untested-subagent",
   runs: "once",
-  printed: { heading: "Untested surfaces" },
+  printed: {
+    heading: "Untested surfaces",
+    summary: { what: "untested surfaces" },
+  },
   group: "workflow",
   bucket: "external-decidable",
   surface: ["subagent"],

@@ -15,12 +15,18 @@ type Text = ReturnType<RepoFacts["instructionFiles"]>[number];
 const found = (...files: readonly Text[]) =>
   markRefs.findings(repoFacts({ instructionFiles: () => files }));
 
-const dead = { kind: "dead", line: 3, names: "a.md", why: "gone" } as const;
-const header = `<!-- testbud:sha256:0123456789abcdef compiled from x.spec.ts -->\n`;
+const dead = {
+  kind: "dead",
+  to: "file",
+  line: 3,
+  names: "a.md",
+  why: "gone",
+} as const;
 
 describe("mark-refs", () => {
-  it("fires at the mark's line, in the detector's words", () => {
+  it("fires at the mark's line, in the detector's words, under its file", () => {
     expect(found(instructionText({ marks: () => [dead] }))).toEqual([
+      { kind: "plain", message: "CLAUDE.md (inline mode):" },
       expect.objectContaining({
         kind: "finding",
         path: "CLAUDE.md",
@@ -31,49 +37,40 @@ describe("mark-refs", () => {
     ]);
   });
 
-  it("says a mark that resolves as holding, and an unchecked one as not checked", () => {
-    const [holds, unchecked] = found(
+  it("says a linter rule that resolves as holding, and an unchecked one as not checked", () => {
+    const [, ...said] = found(
       instructionText({
         marks: () => [
-          { kind: "resolves", line: 1, names: "ruff/F401" },
-          { kind: "not-checked", line: 2, names: "x/y", why: "no linter" },
+          { kind: "resolves", to: "rule", line: 1, names: "ruff/F401" },
+          { kind: "resolves", to: "file", line: 4, names: "a.md" },
+          {
+            kind: "not-checked",
+            to: "rule",
+            line: 2,
+            names: "x/y",
+            why: "no linter",
+          },
         ],
       }),
     );
-    expect(holds).toEqual({
-      kind: "holds",
-      message: "CLAUDE.md:1: ruff/F401",
-    });
-    expect(unchecked).toEqual({
-      kind: "not-checked",
-      path: "CLAUDE.md",
-      line: 2,
-      message: "no linter",
-    });
+    expect(said).toEqual([
+      { kind: "holds", message: "CLAUDE.md:1: ruff/F401" },
+      {
+        kind: "not-checked",
+        path: "CLAUDE.md",
+        line: 2,
+        message: "no linter",
+      },
+    ]);
   });
 });
 
 describe("mark-refs in a file", () => {
-  it.each([
-    {
-      from: "its header names",
-      text: header,
-      kind: "not-owed",
-      spec: "x.spec.ts",
-    },
-    {
-      from: "beside it",
-      text: "# Rules\n",
-      kind: "present",
-      spec: "CLAUDE.md.spec.ts",
-    },
-  ] as const)("sends a fix to the spec $from", ({ text, kind, spec }) => {
+  it("sends a fix of a compiled file to its spec", () => {
     // Guards: a hand edit of compiled markdown, which fails integrity (#974).
-    const [f] = found(
-      instructionText({ text, spec: { kind }, marks: () => [dead] }),
-    );
-    expect(f).toMatchObject({
-      message: `gone (marks compiled from ${spec}: fix them there)`,
+    const file = { compiledFrom: "x.spec.ts", marks: () => [dead] };
+    expect(found(instructionText(file))[0]).toMatchObject({
+      message: "CLAUDE.md (marks compiled from x.spec.ts: fix them there):",
     });
   });
 

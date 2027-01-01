@@ -7,16 +7,13 @@ import { computeScriptCoverage } from "./core/coverage.js";
 import { once, oncePer } from "./core/once.js";
 import type { RepoFacts } from "./core/rule.js";
 import type { InstructionFileSpec } from "./core/spec.js";
+import { instructionTexts } from "./instruction-texts.js";
 import { loadedAfterLaunch } from "./loaded-after-launch.js";
 import { unreferencedDocs } from "./markdown-facts.js";
+import { declaredMcp, unparsedIn } from "./mcp-declared.js";
 import type { RepoSource } from "./repo-source.js";
 import { specFacts } from "./spec-files.js";
 import { untestedSurfaces } from "./untested-surfaces.js";
-
-// TODO(#390): gone when the last rule reads its facts here.
-const notYet = (): never => {
-  throw new Error("this fact has no source yet");
-};
 
 /** The share of npm scripts a spec names. */
 async function scriptShare(
@@ -37,6 +34,8 @@ async function scriptShare(
 /** Every fact of the repository `from` reads, none of them computed yet. */
 export function repoFacts(from: RepoSource): RepoFacts {
   const specs = once(() => specFacts(from));
+  const layouts = from.harnesses.map((h) => h.layout);
+  const mcp = once(() => declaredMcp(from.view, layouts));
   return {
     loadedAfterLaunch: once(() => loadedAfterLaunch(from)),
     specs: () => specs().files,
@@ -44,8 +43,8 @@ export function repoFacts(from: RepoSource): RepoFacts {
     quotedCalls: once(from.quotedCalls),
     linterRules: from.linterRules,
     scripts: once(() => scriptShare(from, specs().loaded())),
-    instructionFiles: notYet,
-    unparsedMcpConfigs: notYet,
+    instructionFiles: once(() => instructionTexts(from, mcp())),
+    unparsedMcpConfigs: () => unparsedIn(mcp()),
     untested: oncePer((o) => untestedSurfaces(from, o)),
     alwaysLoaded: (limits) => alwaysLoaded(from.loadedAtStart, limits),
   };

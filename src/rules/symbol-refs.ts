@@ -8,7 +8,10 @@ import { defineRule, type Answer } from "../core/rule.js";
 export const symbolRefs = defineRule({
   id: "symbol-refs",
   runs: "once",
-  printed: { heading: "Symbol reference check" },
+  printed: {
+    heading: "Symbol reference check",
+    summary: { what: "broken symbol refs", only: "errors" },
+  },
   group: "structural",
   bucket: "external-decidable",
   surface: ["instruction"],

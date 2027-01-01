@@ -602,8 +602,7 @@ const SHIPPED_RULE_DEFAULTS = {
   "spec-refs": "error",
   // The hand-written file's twins of spec-refs: a broken mark gated before it
   // had a rule id, so its default keeps that exit code.
-  [RULES.find((r) => r.detector === "verifyMarkdownModeRules")?.id ?? ""]:
-    "error",
+  [RULES.find((r) => r.detector === "parseInlineRules")?.id ?? ""]: "error",
   [RULES.find((r) => r.detector === "verifySymbolRefs")?.id ?? ""]: "error",
   [RULES.find((r) => r.detector === "verifyMcpRefs")?.id ?? ""]: "error",
   "orphan-docs": "warn",

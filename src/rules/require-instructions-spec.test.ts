@@ -1,6 +1,6 @@
 /**
  * `require-instructions-spec` as a rule module: a file that owes a spec is told
- * the ways out, and a header naming a missing spec is said at its file.
+ * the ways out.
  */
 import { describe, expect, it } from "vitest";
 
@@ -27,7 +27,7 @@ const found = (...files: readonly File[]) =>
 
 describe("require-instructions-spec", () => {
   it("says at line 1 which spec is expected and what to do", () => {
-    const [said] = found(file("sub/CLAUDE.md", { kind: "owed", why: "" }));
+    const [said] = found(file("sub/CLAUDE.md", { kind: "owed" }));
     expect(said).toMatchObject({
       kind: "finding",
       path: "sub/CLAUDE.md",
@@ -39,24 +39,8 @@ describe("require-instructions-spec", () => {
     );
   });
 
-  it("says a header whose spec is gone, on a skill too, at no line", () => {
-    const gone = { kind: "gone", spec: "gone.spec.ts" } as const;
-    const said = found(
-      file("CLAUDE.md", gone),
-      file("skills/a/SKILL.md", gone, "skill"),
-    );
-    expect(said).toMatchObject([
-      {
-        message:
-          'CLAUDE.md references "gone.spec.ts" but that spec no longer exists.',
-      },
-      { path: "skills/a/SKILL.md" },
-    ]);
-    expect(said[0]).not.toHaveProperty("line");
-  });
-
   it("leaves a skill with no spec to the skills' rule", () => {
-    const owed = { kind: "owed", why: "" } as const;
+    const owed = { kind: "owed" } as const;
     expect(found(file("skills/a/SKILL.md", owed, "skill"))).toEqual([]);
   });
 
@@ -65,6 +49,7 @@ describe("require-instructions-spec", () => {
       found(
         file("CLAUDE.md", { kind: "present" }),
         file("AGENTS.md", { kind: "not-owed" }),
+        file("b/CLAUDE.md", { kind: "gone", spec: "gone.spec.ts" }),
       ),
     ).toEqual([]);
   });

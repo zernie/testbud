@@ -9,39 +9,27 @@ import { defineRule, type Answer, type RepoFacts } from "../core/rule.js";
 
 type File = ReturnType<RepoFacts["instructionFiles"]>[number];
 
-/** The two things said of a file: which spec it owes, or which one is gone. */
-const about = (path: string, message: string) =>
-  ({ kind: "finding", path, subject: path, message }) as const;
-
-const owed = (path: string): Answer[number] => ({
-  ...about(
-    path,
-    `No spec file found for "${path}". Expected "${path}.spec.ts".\n${handWrittenInstructionRemedy(path)}`,
-  ),
-  line: 1,
-});
-
-/** A skill owes its spec to its own rule; a header that lies is said here. */
-const said = ({ path, spec, surface }: File): Answer => {
-  switch (spec.kind) {
-    case "present":
-    case "not-owed":
-      return [];
-    case "owed":
-      return surface === "skill" ? [] : [owed(path)];
-    case "gone":
-      return [
-        about(
+const said = ({ path, spec, surface }: File): Answer =>
+  spec.kind === "owed" && surface === "instruction"
+    ? [
+        {
+          kind: "finding",
           path,
-          `${path} references "${spec.spec}" but that spec no longer exists.`,
-        ),
-      ];
-  }
-};
+          line: 1,
+          subject: path,
+          message: `No spec file found for "${path}". Expected "${path}.spec.ts".\n${handWrittenInstructionRemedy(path)}`,
+        },
+      ]
+    : [];
 
 export const requireInstructionsSpec = defineRule({
   id: "require-instructions-spec",
   runs: "once",
+  printed: {
+    heading: "Specs of the instruction files and skills",
+    annotated: { together: "spec validation failure(s); see lint output" },
+    summary: { what: "validation errors", only: "errors" },
+  },
   group: "structural",
   bucket: "external-decidable",
   surface: ["instruction"],

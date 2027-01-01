@@ -46,7 +46,7 @@ export const coverage = defineRule({
   defaultSeverity: "off",
   cure: "edit",
   summary: "The spec covers ≥ threshold of linter rules / npm scripts.",
-  detector: "analyzeCoverage",
+  detector: "computeScriptCoverage",
   options: declaredShareOptions,
   weights: "free",
   findings: async (

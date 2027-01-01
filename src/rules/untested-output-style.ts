@@ -14,7 +14,10 @@ import type { TestDiscovery } from "../core/repo-facts.js";
 export const untestedOutputStyle = defineRule({
   id: "untested-output-style",
   runs: "once",
-  printed: { heading: "Untested surfaces" },
+  printed: {
+    heading: "Untested surfaces",
+    summary: { what: "untested surfaces" },
+  },
   group: "workflow",
   bucket: "external-decidable",
   surface: ["output-style"],

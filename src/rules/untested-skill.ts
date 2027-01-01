@@ -14,7 +14,10 @@ import type { TestDiscovery } from "../core/repo-facts.js";
 export const untestedSkill = defineRule({
   id: "untested-skill",
   runs: "once",
-  printed: { heading: "Untested surfaces" },
+  printed: {
+    heading: "Untested surfaces",
+    summary: { what: "untested surfaces" },
+  },
   group: "workflow",
   bucket: "external-decidable",
   surface: ["skill"],

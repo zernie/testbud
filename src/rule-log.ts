@@ -11,6 +11,7 @@ import type { NonEmpty } from "./core/harness-evidence.js";
 import type { RuleSpec } from "./core/rule.js";
 import type { RuleRun } from "./core/rule-run.js";
 import {
+  findingTotals,
   findingsIn,
   kindOfSeverity,
   plain,
@@ -57,12 +58,30 @@ function placeOf(
   return { file: path, ...(line === undefined ? {} : { line }) };
 }
 
-/** What GitHub shows of it, unless the rule asks for nothing there. */
+/** What GitHub shows of it, unless the rule asks for nothing there, or for one line for all. */
 const annotated = (
-  rule: RuleSpec,
+  { printed }: RuleSpec,
   ...annotations: readonly Annotation[]
 ): readonly Annotation[] =>
-  rule.printed?.annotated === "never" ? [] : annotations;
+  printed?.annotated === undefined || printed.annotated === "no-file"
+    ? annotations
+    : [];
+
+/** The entries of one rule, the first finding with the one annotation for them all. */
+function withOneForAll<Id extends string>(
+  { printed }: RuleSpec,
+  entries: readonly LogEntry<Id>[],
+): readonly LogEntry<Id>[] {
+  if (typeof printed?.annotated !== "object") return entries;
+  const { together } = printed.annotated;
+  const { findings, errors } = findingTotals(findingsIn(entries));
+  const first = entries.findIndex((e) => findingsIn([e]).length > 0);
+  const level = errors > 0 ? "error" : "warning";
+  const message = `${String(findings)} ${together}`;
+  return entries.map((e, i) =>
+    i === first ? { ...e, annotations: [{ level, message }] } : e,
+  );
+}
 
 /** An entry that counts, or that could not be checked. */
 const entry = <Id extends string>(
@@ -234,9 +253,12 @@ function section<Id extends string>(
     ),
   );
   const entries = runs.flatMap(({ rule }) =>
-    entriesOf(
-      said.filter((one) => one.rule.id === rule.id),
-      label,
+    withOneForAll(
+      rule,
+      entriesOf(
+        said.filter((one) => one.rule.id === rule.id),
+        label,
+      ),
     ),
   );
   return entries.every((e) => e.kind === "reminder")

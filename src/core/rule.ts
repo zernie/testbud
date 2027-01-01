@@ -238,12 +238,6 @@ interface OnEditRule {
 interface RuleRow {
   readonly runs?: never;
   readonly findings?: never;
-  /**
-   * The scan field its findings sit in, so `applyRules` can blank them when the
-   * rule is off. Only a field that is shown and never scored is declared (see
-   * `./apply-rules.ts`).
-   */
-  readonly legacy?: { readonly scanField: string };
 }
 
 /**

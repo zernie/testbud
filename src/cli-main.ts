@@ -183,12 +183,7 @@ import {
   formatUntestedReport,
   skillTestNudge,
 } from "./test-coverage.js";
-import {
-  formatScanReport,
-  auditAlertList,
-  handWrittenHookMessage,
-  measureOnDemand,
-} from "./scan.js";
+import { formatScanReport, auditAlertList, measureOnDemand } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
@@ -214,7 +209,6 @@ import { measuredPerHarness } from "./always-loaded-measure.js";
 import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
 import { harnessFileFor } from "./generate-harness-for.js";
 import { harnessesLoading } from "./harness-of-path.js";
-import type { Held } from "./core/held.js";
 import { hasAtLeast, partition, sortBy, sum, unique } from "remeda";
 import { once } from "./core/once.js";
 import { singleHarness } from "./single-harness.js";
@@ -2880,27 +2874,6 @@ function ruleVerdict(
   return sev === false ? false : { rule, sev };
 }
 
-/** A finding's text, and the harnesses it holds for. */
-type HeldMessage = Held<{ readonly message: string }>;
-
-/**
- * Findings about a bundle that name no file: one line each, and an annotation
- * that carries the bundle's label instead.
- */
-const labelled = (
-  { label }: Pick<BundleCheck, "label">,
-  verdict: Verdict,
-  found: readonly HeldMessage[],
-): readonly Said[] =>
-  found.map(({ message, harnesses }) => {
-    const mark = markOf({ ...verdict, harnesses });
-    return mark.entry(label(message), {
-      annotations: [
-        { ...mark.at(message), message: label(mark.note(message)) },
-      ],
-    });
-  });
-
 /** What an entry of {@link markOf} may carry beside its words. */
 interface EntryDetails {
   readonly count?: number;
@@ -3671,9 +3644,6 @@ const LINT_PARTS: readonly LintPart[] = [
   (run) => checkSpecRefs(run.excludes, run.config, run.rules, run.selection),
   perPlugin(checkUntestedSurfaces),
   perPlugin(checkRuleModules),
-  perPlugin(checkHandWrittenHooks),
-  perPlugin(checkDescriptionBudget),
-  perPlugin(checkDelegationTrifecta),
   contextCreepSaid,
   contextTruncationSaid,
   keyFilesSaid,
@@ -7702,22 +7672,6 @@ function checkUntestedSurfaces(ctx: BundleCheck): readonly Said[] {
   ];
 }
 
-/**
- * A rule about a surface no harness of this repository has: said, never silent,
- * and counted by nobody.
- */
-function notApplicable(
-  ctx: Readonly<Pick<BundleCheck, "harnesses">>,
-  check: string,
-  surface: string,
-): readonly Said[] {
-  const names = ctx.harnesses.map((h) => h.adapter.name).join(", ");
-  return [
-    plain(`\n${check}:\n`),
-    plain(`  – n/a: no selected agent has ${surface} (${names})`),
-  ];
-}
-
 /** Does any harness of this repository have `surface`? */
 const anyHas = (
   { harnesses }: Readonly<Pick<BundleCheck, "harnesses">>,
@@ -7748,20 +7702,6 @@ const checkCompiledUnitIntegrity = (
     return tampered(at, tamperedMessage(at, unit.specFile));
   });
 
-/**
- * The `skill-description-budget` rule: a description so long that the words that
- * trigger the skill are buried.
- */
-function checkDescriptionBudget(ctx: BundleCheck): readonly Said[] {
-  const verdict = ruleVerdict(ctx.config, "skill-description-budget");
-  return verdict === false
-    ? []
-    : under(
-        "\nSkill-description-budget check:\n",
-        labelled(ctx, verdict, ctx.scan().descriptionBudgetIssues),
-      );
-}
-
 /** What the config says of a rule of the set, for the step that runs them. */
 const ruleSettings = (
   config: TestbudConfig | undefined,
@@ -7789,56 +7729,6 @@ function checkRuleModules(ctx: BundleCheck): readonly Said[] {
     ),
   ];
 }
-
-/**
- * The `delegation-trifecta` rule: a subagent that can leak data only together
- * with what it delegates to.
- */
-function checkDelegationTrifecta(ctx: BundleCheck): readonly Said[] {
-  const rule = "delegation-trifecta";
-  if (!ctx.rules.mayFire(rule)) return [];
-  const risks = ctx.scan().delegationRisks;
-  const at = ctx.bundle.scanned;
-  const found = graded(ctx.rules, rule, risks, (f) => at(f.path)).map((d) => {
-    const message = `${d.finding.name}: ${d.finding.message}`;
-    return markOf(d).entry(`${at(d.path)}: ${message}`, {
-      annotations: [markOf(d).at(message, at(d.path))],
-    });
-  });
-  return under(
-    "\nData-leak-through-delegation check (delegation-trifecta):\n",
-    found,
-  );
-}
-
-/**
- * Apply the `hand-written-hook` rule: one finding per hook line testbud did not
- * write (or wrote and someone edited). testbud never parses such a line, so it
- * cannot say what it runs; the finding names it and points at compiled hooks.
- */
-function checkHandWrittenHooks(ctx: BundleCheck): readonly Said[] {
-  const verdict = ruleVerdict(ctx.config, "hand-written-hook");
-  const heading = "Hand-written hooks";
-  if (verdict === false) return [];
-  if (!anyHas(ctx, "shellHooks"))
-    return notApplicable(ctx, heading, "shell hooks");
-  return under(
-    `\n${heading}:\n`,
-    labelled(
-      ctx,
-      verdict,
-      ctx.scan().handWrittenHooks.map(held(handWrittenHookMessage)),
-    ),
-  );
-}
-
-/** What `say` says of one fact, with the harnesses the fact holds for. */
-const held =
-  <T>(say: (fact: T) => string) =>
-  (fact: Held<T>): HeldMessage => ({
-    message: say(fact),
-    harnesses: fact.harnesses,
-  });
 
 /** One threshold's line: held, or under it. */
 const thresholdSaid = (verdict: Verdict, ok: boolean, line: string): Said =>

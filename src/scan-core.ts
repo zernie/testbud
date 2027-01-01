@@ -94,6 +94,7 @@ import {
   type HookBlock,
   type HookRegistration,
 } from "./core/hook-normalize.js";
+import type { HookByHand } from "./core/hook-by-hand.js";
 import type { HookScriptEntry } from "./core/hook-block-ineffective.js";
 import type { HookMatcherEntry } from "./core/hook-matcher.js";
 import type {
@@ -879,17 +880,6 @@ function repoRef(word: string, root: string): string {
 }
 
 /**
- * A hook line testbud did not write: no line `compile` would write, so testbud
- * cannot tell what it runs or whether it swallows its own failure.
- */
-export interface HandWrittenHook {
-  /** The config file the line is written in. */
-  readonly file: string;
-  readonly event: string;
-  readonly command: string;
-}
-
-/**
  * A line testbud DID write that is now wrong: `compile`'s merge key says it
  * wires one of this repo's hook sources, but it is not the line `compile`
  * writes for it — edited by hand, or compiled by another version. A defect in
@@ -903,18 +893,6 @@ export interface StaleHook {
   readonly command: string;
   /** The hook source it wires. */
   readonly ref: string;
-}
-
-/** The `hand-written-hook` finding for one line. */
-export function handWrittenHookMessage(hook: HandWrittenHook): string {
-  return (
-    `${hook.event} hook \`${hook.command}\`: testbud did not write this line, ` +
-    "so it cannot check what it runs or whether it swallows its own failure. " +
-    "Compile it with `testbud/hook` (docs/compiled-hooks.md); until then, " +
-    "`testbud test` (`runHook`) checks it by running it, and " +
-    "`<!-- testbud:file <path> -->` beside a rule that relies on its script " +
-    "fails `lint` when the script is gone."
-  );
 }
 
 /** What {@link scanHookScripts} needs to know about the engine it runs in. */
@@ -938,7 +916,7 @@ export interface HookScriptScan {
 export interface HookLineFindings {
   /** The files compiled lines need, and whether each is on disk. */
   readonly hooks: readonly ScanHook[];
-  readonly handWritten: readonly HandWrittenHook[];
+  readonly handWritten: readonly HookByHand[];
   readonly stale: readonly StaleHook[];
 }
 
@@ -989,7 +967,7 @@ export function scanHookScripts(
   });
   return {
     hooks,
-    handWritten: inventory.flatMap((e): readonly HandWrittenHook[] =>
+    handWritten: inventory.flatMap((e): readonly HookByHand[] =>
       e.line.kind === "hand-written" ? [at(e)] : [],
     ),
     // testbud's own wiring, wherever it sits — like the files above.

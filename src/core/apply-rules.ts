@@ -10,9 +10,8 @@
  *
  * Generic machinery: it takes the rule set, the groups and the resolver as
  * parameters (`src/rules/` and `../overrides.ts` stay outside core) and names no
- * rule and no group. Which scan field a not-yet-migrated rule's findings sit in
- * is that rule's own declaration (`RuleSpec.legacy.scanField`); a migrated
- * rule's findings come from its own `findings`.
+ * rule and no group. Which scan fields are shown beside a rule's findings is
+ * that rule's own declaration (`shown`).
  *
  * UNGRADED GROUPS. A rule in a group with `graded: false` is shown and never
  * scored: its findings go to `ungraded`, one block per group, headed by the
@@ -28,9 +27,6 @@
  * override turns off for a folder, costs nothing. `resolver` is asked at each finding's own path, the same
  * per-path answer `lint` asks. What an off PRICED rule leaves out is named in
  * `notCounted`, so switching a rule off never reads as a silent A.
- *
- * SCOPE: a rule that is not a module yet has no findings here. If it is only
- * shown, it names the scan field to blank (`RuleSpec.legacy.scanField`).
  */
 import { pickBy } from "remeda";
 
@@ -180,13 +176,6 @@ export function findingsOf(
 const isAudited = (rule: RuleSpec): rule is RuleThatRuns<"per-plugin"> =>
   rule.runs === "per-plugin" && rule.inAudit !== false;
 
-/** `scan` with `field` emptied, when that field is a list. */
-function blank<S extends object>(scan: S, field: string): S {
-  return Array.isArray(Reflect.get(scan, field))
-    ? { ...scan, [field]: [] }
-    : scan;
-}
-
 /** The ungraded groups' blocks: each group that has a rule on, in order. */
 function ungradedOf(
   { rules, groups }: RuleSet,
@@ -226,10 +215,9 @@ function leftOutOf(
 
 /**
  * Apply the resolved config to a scan: every rule reports, what the config
- * turns off (everywhere, or at a finding's path) is taken out, an off
- * unmigrated rule has the scan field it declares emptied, and the ungraded
- * groups' rules that are on report into `ungraded`. Pure; the scan is not
- * mutated.
+ * turns off (everywhere, or at a finding's path) is taken out, of the scan
+ * fields a rule shows too, and the ungraded groups' rules that are on report
+ * into `ungraded`. Pure; the scan is not mutated.
  */
 export function applyRules<S extends ScanInput>(
   set: RuleSet,
@@ -261,7 +249,7 @@ export function applyRules<S extends ScanInput>(
         r.runs !== "per-plugin" || r.shown === undefined
           ? acc
           : { ...acc, ...r.shown(acc, (path) => firesAt(r, path)) },
-      blankOff(set.rules, isOn, scan),
+      scan,
     ),
     // A filter of the table, so its key order (which breaks ties) is kept.
     prices: pickBy(set.prices, (_, id) =>
@@ -277,21 +265,6 @@ export function applyRules<S extends ScanInput>(
     ),
     [FILTERED]: true as const,
   };
-}
-
-/** `scan` with every off rule's legacy scan field emptied. */
-function blankOff<S extends object>(
-  rules: readonly RuleSpec[],
-  isOn: (rule: RuleSpec) => boolean,
-  scan: S,
-): S {
-  return rules
-    .filter((r) => !isOn(r))
-    .reduce(
-      (acc, r) =>
-        r.runs === undefined && r.legacy ? blank(acc, r.legacy.scanField) : acc,
-      scan,
-    );
 }
 
 /** The scan a scorer may read: `ungraded` dropped, everything else as is. */

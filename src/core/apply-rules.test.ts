@@ -64,13 +64,6 @@ const found = (s: ScanInput["skills"][number]) => ({
   subject: s.name,
   message: "found",
 });
-const listed = defineRule({
-  ...fixture,
-  id: "fixture-listed",
-  group: "graded",
-  weights: "free",
-  legacy: { scanField: "items" },
-});
 const rowOnly = defineRule({
   ...fixture,
   id: "fixture-row",
@@ -97,15 +90,11 @@ const priced = defineRule({
     skills: scan.skills.filter((s) => firesAt(s.path)),
   }),
 });
-const SET = setOf(listed, rowOnly, ungraded, priced);
+const SET = setOf(rowOnly, ungraded, priced);
 
 const ALPHA = { ...CLEAN_SKILL, name: "alpha", path: "skills/alpha/SKILL.md" };
 const BETA = { ...CLEAN_SKILL, name: "beta", path: "legacy/beta/SKILL.md" };
-const SCAN = {
-  ...ruleInput({ skills: [ALPHA] }),
-  items: ["a", "b"],
-  counted: ["x"],
-};
+const SCAN = ruleInput({ skills: [ALPHA] });
 const TWO = { ...SCAN, skills: [ALPHA, BETA] };
 const switchOf = (...on: readonly RuleSpec[]) => {
   const ids = on.map((r) => r.id);
@@ -119,30 +108,6 @@ const NOT_IN_LEGACY = {
   mayFire: () => true,
   firesAt: (_rule: string, path: string) => !path.startsWith("legacy/"),
 };
-
-describe("applyRules — an off rule's scan field", () => {
-  it("is emptied when the rule cannot fire", () => {
-    expect(applyRules(SET, switchOf(), SCAN).items).toEqual([]);
-  });
-
-  it("is kept when the rule can fire anywhere", () => {
-    expect(applyRules(SET, switchOf(listed), SCAN).items).toEqual(["a", "b"]);
-  });
-
-  it("a field no rule declares stays as scanned", () => {
-    expect(applyRules(SET, switchOf(), SCAN).counted).toEqual(["x"]);
-  });
-
-  it("a declared field that is not a list is left alone", () => {
-    const odd = { ...SCAN, items: "not a list" };
-    expect(applyRules(SET, switchOf(), odd).items).toBe("not a list");
-  });
-
-  it("the scan it was handed is not mutated", () => {
-    applyRules(SET, switchOf(), SCAN);
-    expect(SCAN.items).toEqual(["a", "b"]);
-  });
-});
 
 describe("applyRules — ungraded groups", () => {
   it("an ungraded group's rule that is on reports in its group's block, under the group's label", () => {

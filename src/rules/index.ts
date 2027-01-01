@@ -20,7 +20,6 @@
 import { z } from "zod";
 
 import {
-  stringList,
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
@@ -53,6 +52,13 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { untestedOutputStyle } from "./untested-output-style.js";
+import { untestedHook } from "./untested-hook.js";
+import { untestedSubagent } from "./untested-subagent.js";
+import { untestedSkill } from "./untested-skill.js";
+import { handWrittenHook } from "./hand-written-hook.js";
+import { delegationTrifecta } from "./delegation-trifecta.js";
+import { skillDescriptionBudget } from "./skill-description-budget.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -63,18 +69,6 @@ const coverageThresholds = z
     linterRules: z.number().optional(),
     /** Min % of npm scripts documented in spec commands. */
     scripts: z.number().optional(),
-  })
-  .strict();
-
-/**
- * Discovery options shared by the `untested-*` rules. `include` is where tests
- * live — a real option of the rule. Skipping paths is not: that is `overrides`
- * with the rule off.
- */
-const testCoverageConfig = z
-  .object({
-    include: stringList.optional(),
-    testExtension: z.string().optional(),
   })
   .strict();
 
@@ -255,54 +249,10 @@ export const RULES = [
     options: coverageThresholds,
     weights: "free",
   }),
-  defineRule({
-    id: "untested-skill",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A SKILL.md ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
-  defineRule({
-    id: "untested-subagent",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A subagent (agents/*.md) ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
-  defineRule({
-    id: "untested-hook",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["hook"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A compiled hook's program ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
-  defineRule({
-    id: "untested-output-style",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["output-style"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "An output style ships with a test or eval.",
-    detector: "findUntestedSurfaces",
-    options: testCoverageConfig,
-    weights: "free",
-  }),
+  untestedSkill,
+  untestedSubagent,
+  untestedHook,
+  untestedOutputStyle,
   defineRule({
     id: "unmarked-refs",
     group: "nudge",
@@ -323,37 +273,10 @@ export const RULES = [
   subagentFrontmatter,
   mcpConfig,
   instructionImportResolves,
-  defineRule({
-    id: "hand-written-hook",
-    // OFF: its only cure is a compiled hook, an experimental API
-    // (docs/experimental.md); it joins `structural` when they leave it.
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["hook"],
-    defaultSeverity: "off",
-    cure: { export: "experimental_defineHook" },
-    summary:
-      "A hook line testbud did not write is named: a static reader cannot verify it, so compile it.",
-    detector:
-      "scanHookScripts over the hook inventory (handWritten: no planned line matches)",
-    upstreamPrevention: "a compiled hook's line is written by compile itself",
-    legacy: { scanField: "handWrittenHooks" },
-    weights: "free",
-  }),
+  handWrittenHook,
   disallowedToolsContract,
   descriptionOverlap,
-  defineRule({
-    id: "skill-description-budget",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A model-invocable skill's description isn't so long the trigger is buried.",
-    detector: "findDescriptionBudgetIssues",
-    weights: "free",
-  }),
+  skillDescriptionBudget,
   defineRule({
     id: "compile-budget",
     group: "structural",
@@ -382,18 +305,7 @@ export const RULES = [
   skillAllowedToolsTypo,
   unreadSurface,
   pluginDirLayout,
-  defineRule({
-    id: "delegation-trifecta",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "No subagent can, with what it delegates to, read private data, take in outside content and send data out.",
-    detector: "delegationTrifectaIssues",
-    weights: "free",
-  }),
+  delegationTrifecta,
   hookBlockIneffective,
   hookMatcher,
   defineRule({

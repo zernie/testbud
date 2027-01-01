@@ -45,7 +45,7 @@ export const specRefs = defineRule({
   defaultSeverity: "error",
   cure: "edit",
   summary:
-    "A compiled instruction file whose spec references a file/script that no longer exists.",
+    "A compiled instruction file whose spec is gone, or references a file/script that no longer exists.",
   detector: "compileInstructionFile",
   weights: "free",
   findings: async (repo: Pick<RepoFacts, "specs" | "instructionFiles">) => [

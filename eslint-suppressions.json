@@ -1649,9 +1649,6 @@
     }
   },
   "src/core/apply-rules.ts": {
-    "local/no-hand-rolled-guard": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -6389,7 +6386,7 @@
       "count": 31
     },
     "local/no-rule-ids": {
-      "count": 22
+      "count": 17
     },
     "max-lines": {
       "count": 1
@@ -6508,7 +6505,7 @@
       "count": 9
     },
     "local/no-rule-ids": {
-      "count": 27
+      "count": 22
     },
     "max-lines": {
       "count": 1

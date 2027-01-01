@@ -53,6 +53,7 @@ import { skillFrontmatter } from "./skill-frontmatter.js";
 import { skillMissingFence } from "./skill-missing-fence.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 import { subagentToolContract } from "./subagent-tool-contract.js";
+import { handWrittenHook } from "./hand-written-hook.js";
 import { delegationTrifecta } from "./delegation-trifecta.js";
 import { skillDescriptionBudget } from "./skill-description-budget.js";
 
@@ -325,23 +326,7 @@ export const RULES = [
   subagentFrontmatter,
   mcpConfig,
   instructionImportResolves,
-  defineRule({
-    id: "hand-written-hook",
-    // OFF: its only cure is a compiled hook, an experimental API
-    // (docs/experimental.md); it joins `structural` when they leave it.
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["hook"],
-    defaultSeverity: "off",
-    cure: { export: "experimental_defineHook" },
-    summary:
-      "A hook line testbud did not write is named: a static reader cannot verify it, so compile it.",
-    detector:
-      "scanHookScripts over the hook inventory (handWritten: no planned line matches)",
-    upstreamPrevention: "a compiled hook's line is written by compile itself",
-    legacy: { scanField: "handWrittenHooks" },
-    weights: "free",
-  }),
+  handWrittenHook,
   disallowedToolsContract,
   descriptionOverlap,
   skillDescriptionBudget,

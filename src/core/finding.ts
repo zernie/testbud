@@ -44,6 +44,12 @@ export interface Said {
   readonly brief?: { readonly problem: string; readonly edit: string | null };
 }
 
+/**
+ * `T`, with the harnesses it holds for when the rule knows better than the run:
+ * absent, it holds for each harness that loads the file.
+ */
+type MaybeHeld<T> = T & { readonly harnesses?: NonEmpty<string> };
+
 /** What a rule may not write: its table says it, and core puts it there. */
 export interface NoWeight {
   readonly price?: never;
@@ -55,7 +61,7 @@ export interface NoWeight {
  * A finding as a rule returns it. `K` is the kinds of the rule's table
  * ({@link RuleSpec.weights}); a free rule's finding names none, and `Finding<string>` is one of any rule.
  */
-export type Finding<K extends string = never> = Held<
+export type Finding<K extends string = never> = MaybeHeld<
   Said &
     NoWeight &
     ([K] extends [never]
@@ -89,10 +95,12 @@ export interface NotChecked {
  * A line of the log that is no finding, so no exit code and no total sees it:
  * - `n/a`: the rule does not apply here, and says why;
  * - `holds`: what was checked and is fine (`✓`);
+ * - `info`: what the reader should know of what was checked (`ℹ`);
+ * - `plain`: words with no mark, as a heading inside the rule's own section;
  * - `reminder`: a command to run, which `--summary` and `--json` carry too.
  */
 export interface Remark {
-  readonly kind: "n/a" | "holds" | "reminder";
+  readonly kind: "n/a" | "holds" | "info" | "plain" | "reminder";
   readonly message: string;
 }
 

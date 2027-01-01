@@ -499,6 +499,7 @@ const RULE_PORT_MODELS = [
   "weight-by-kind",
   "harness-evidence",
   "scan-input",
+  "repo-facts",
   // Facts of the loaded harness: where a matcher is written, what a harness
   // makes of a name, and why it leaves a skill out.
   "matcher-location",

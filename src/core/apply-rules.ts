@@ -36,6 +36,7 @@ import { pickBy } from "remeda";
 
 import type { PriceTable } from "./price.js";
 import { failureText } from "./failure-text.js";
+import { mapNonEmpty, type NonEmpty } from "./harness-evidence.js";
 import type {
   AnyFinding,
   Finding,
@@ -134,14 +135,23 @@ function weightOf(
   return weight;
 }
 
-/** The one place a finding gets its price, its `⚠` and its ceiling. */
-const weighed =
-  (weights: RuleSpec["weights"]) =>
+/**
+ * The one place a finding gets its price, its `⚠`, its ceiling and, where the
+ * rule named none, its harnesses.
+ */
+export const weighed =
+  (weights: RuleSpec["weights"], loading: (path: string) => NonEmpty<string>) =>
   ({ weighedAs, harnesses, ...said }: Finding<string>): AnyFinding => ({
     ...said,
     ...weightOf(weights, weighedAs),
-    harnesses,
+    harnesses: harnesses ?? loading(said.path),
   });
+
+/** The harnesses a scan was read as. */
+export const harnessesOf = ({
+  harnesses,
+}: Pick<ScanInput, "harnesses">): NonEmpty<string> =>
+  mapNonEmpty(harnesses, (h) => h.name);
 
 /** What a rule asked per plugin needs, to be asked. */
 type AskedPerPlugin = Pick<
@@ -154,7 +164,7 @@ export function findingsOf(
   rule: AskedPerPlugin,
   scan: ScanInput,
 ): readonly AnyFinding[] {
-  const weigh = weighed(rule.weights);
+  const weigh = weighed(rule.weights, () => harnessesOf(scan));
   try {
     return rule
       .findings(scan, rule.options?.parse({}))

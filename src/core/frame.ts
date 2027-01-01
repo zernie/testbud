@@ -75,7 +75,7 @@ export interface Bundle {
    * contract (see the header). An ABSOLUTE string is accepted too and converted
    * directly — `hook-block-ineffective` reports its script that way.
    */
-  scanned(p: string): RepoPath;
+  readonly scanned: (p: string) => RepoPath;
 }
 
 /** The single owner of "relative to which directory", built once per command. */
@@ -83,9 +83,9 @@ export interface Frame {
   /** Absolute directory every {@link RepoPath} is relative to. */
   readonly root: string;
   /** The one conversion from an absolute path. Throws on a relative input. */
-  repo(abs: string): RepoPath;
+  readonly repo: (abs: string) => RepoPath;
   /** Describe the bundle at an absolute directory, in this frame. */
-  bundle(abs: string): Bundle;
+  readonly bundle: (abs: string) => Bundle;
 }
 
 /**

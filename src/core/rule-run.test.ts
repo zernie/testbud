@@ -1,0 +1,161 @@
+/**
+ * Any rule of any set runs by the same step: these are made up, and nothing
+ * here knows a shipped one.
+ */
+import { describe, expect, it, vi } from "vitest";
+
+import { ruleInput } from "../testing/rule-input.test-support.js";
+import {
+  finding,
+  onceRule,
+  pluginRule,
+  POLICY,
+  repoPath,
+  settings,
+} from "../testing/rule-set.test-support.js";
+import { RuleFailedError } from "./apply-rules.js";
+import { testDiscoveryOptions } from "./config-schema.js";
+import type { RepoFacts } from "./repo-facts.js";
+import { defineRule, type RuleSpec } from "./rule.js";
+import {
+  askEdit,
+  askPlugin,
+  askRepository,
+  type PluginRead,
+} from "./rule-run.js";
+
+const plugin: PluginRead = {
+  scan: () => ruleInput(),
+  harnesses: ["one", "two"],
+  has: () => true,
+  at: repoPath,
+};
+const unread = (): never => {
+  throw new Error("nobody asked for that");
+};
+const facts: RepoFacts = {
+  loadedAfterLaunch: unread,
+  specs: unread,
+  instructionFiles: unread,
+  docs: () => ({ kind: "off" }),
+  quotedCalls: unread,
+  unparsedMcpConfigs: unread,
+  untested: unread,
+  alwaysLoaded: unread,
+  linterRules: unread,
+  scripts: unread,
+};
+const repository = { facts, at: repoPath, loading: () => ["one"] as const };
+const edited = {
+  ...repository,
+  facts: {
+    path: "a.md",
+    text: "words",
+    symbols: unread,
+    unmarked: () => [{ line: 1, text: "x" }],
+  },
+};
+const row = defineRule({ ...POLICY, id: "row" });
+const perPlugin = pluginRule({ findings: () => [finding("p.md")] });
+const once = onceRule({
+  id: "once",
+  findings: ({ docs }) => Promise.resolve([finding(`${docs().kind}.md`)]),
+});
+const onEdit = defineRule({
+  ...POLICY,
+  id: "on-edit",
+  runs: "on-edit",
+  findings: ({ path }) => [finding(path)],
+});
+const ALL: readonly RuleSpec[] = [row, perPlugin, once, onEdit];
+const on = { rules: ALL, settings: settings("warn") };
+
+describe("each moment asks its own rules", () => {
+  it("per plugin, once and on an edit, a row by nobody", async () => {
+    const ran = [
+      askPlugin(on, plugin),
+      await askRepository(on, repository),
+      await askEdit(on, edited),
+    ];
+    expect(ran).toMatchObject([
+      [{ rule: { id: "fixture" }, said: [{ found: { path: "p.md" } }] }],
+      [{ rule: { id: "once" }, said: [{ found: { path: "off.md" } }] }],
+      [{ rule: { id: "on-edit" }, said: [{ found: { path: "a.md" } }] }],
+    ]);
+  });
+
+  it("asks nothing of a rule that is off", async () => {
+    const findings = vi.fn(() => []);
+    const rules = [onceRule({ findings })];
+    await askRepository({ rules, settings: settings(false) }, repository);
+    expect(findings).not.toHaveBeenCalled();
+  });
+});
+
+describe("a rule that cannot be broken here", () => {
+  it("says so, and is not asked", () => {
+    const needy = pluginRule({ needs: "subagents", findings: unread });
+    const ran = askPlugin(
+      { ...on, rules: [needy] },
+      { ...plugin, has: () => false },
+    );
+    expect(ran[0]?.said).toEqual([
+      {
+        kind: "n/a",
+        message: "n/a: no selected agent has subagents (one, two)",
+      },
+    ]);
+  });
+});
+
+describe("a rule that throws", () => {
+  // Guards: a rule that could not look reading as a repository that is clean.
+  it("ends the run under its own name, whenever it runs", async () => {
+    const broken = [
+      pluginRule({ findings: unread }),
+      onceRule({ findings: unread }),
+    ];
+    const run = { rules: broken, settings: on.settings };
+    expect(() => askPlugin(run, plugin)).toThrow(RuleFailedError);
+    await expect(askRepository(run, repository)).rejects.toThrow(
+      RuleFailedError,
+    );
+  });
+});
+
+describe("options", () => {
+  const seen = vi.fn();
+  const reading = (id: string, schema = testDiscoveryOptions) =>
+    defineRule({
+      ...POLICY,
+      id,
+      options: schema,
+      runs: "once",
+      findings: (_, given) => {
+        seen(id, given);
+        return [];
+      },
+    });
+
+  it("are one value for the rules that share one schema", async () => {
+    const rules = [
+      reading("first"),
+      reading("second"),
+      reading("alone", testDiscoveryOptions.strict()),
+    ];
+    const given = {
+      first: { include: "a", testExtension: ".one" },
+      second: { testExtension: ".two" },
+    };
+    await askRepository(
+      { rules, settings: settings("warn", {}, given) },
+      repository,
+    );
+    const merged = { include: ["a"], testExtension: ".two" };
+    expect(seen.mock.calls).toEqual([
+      ["first", merged],
+      ["second", merged],
+      ["alone", {}],
+    ]);
+  });
+});

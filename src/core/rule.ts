@@ -26,7 +26,8 @@ import type { z } from "zod";
 import type { NonEmpty } from "./harness-evidence.js";
 import type { PriceTable } from "./price.js";
 import type { AnyFinding, Answer } from "./finding.js";
-import type { EditedFile, RepoFacts, ScanInput } from "./scan-input.js";
+import type { EditedFile, RepoFacts } from "./repo-facts.js";
+import type { ScanInput } from "./scan-input.js";
 import type { Weights } from "./weight-by-kind.js";
 
 export type {
@@ -36,10 +37,9 @@ export type {
   FindingFix,
   FindingPlace,
 } from "./finding.js";
+export type { EditedFile, RepoFacts } from "./repo-facts.js";
 export type {
   DocumentedCommands,
-  EditedFile,
-  RepoFacts,
   ScanInput,
   ToolNameIssue,
 } from "./scan-input.js";
@@ -153,6 +153,12 @@ interface RulePolicy {
    * affected, the rule's severity decides there.
    */
   readonly advisory?: true;
+  /**
+   * What `lint` does with a finding at `warn`, where that is not a warning:
+   * `silent`, another command already says it; `note`, it is printed with `ℹ`
+   * and never counted. At `error` every rule's finding counts.
+   */
+  readonly atWarn?: "silent" | "note";
   /**
    * How `lint` prints the findings, where that is not the heading `<id>:` and
    * an annotation at the finding's file. Words only: what counts, and at which

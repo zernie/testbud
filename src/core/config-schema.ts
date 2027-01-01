@@ -108,6 +108,18 @@ export const stringList = z
   .union([z.string(), z.array(z.string())])
   .transform((v): readonly string[] => (typeof v === "string" ? [v] : v));
 
+/**
+ * Where the tests of a surface are looked for. `include` is where tests live;
+ * skipping paths is not an option here, that is `overrides` with the rule off.
+ * The rules that carry THIS object share one value (`./rule-run.ts`).
+ */
+export const testDiscoveryOptions = z
+  .object({
+    include: stringList.optional(),
+    testExtension: z.string().optional(),
+  })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Overrides — per-path severities (`./overrides.ts`)
 // ---------------------------------------------------------------------------

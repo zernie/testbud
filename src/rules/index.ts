@@ -60,6 +60,7 @@ import { requireInstructionsSpec } from "./require-instructions-spec.js";
 import { requireSkillSpec } from "./require-skill-spec.js";
 import { deprecatedKeyFiles } from "./deprecated-key-files.js";
 import { contextCreep } from "./context-creep.js";
+import { coverage } from "./coverage.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -204,18 +205,7 @@ export const RULES = [
   duplicateRules,
   requireInstructionsSpec,
   requireSkillSpec,
-  defineRule({
-    id: "coverage",
-    group: "workflow",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "off",
-    cure: "edit",
-    summary: "The spec covers ≥ threshold of linter rules / npm scripts.",
-    detector: "analyzeCoverage",
-    options: coverageThresholds,
-    weights: "free",
-  }),
+  { ...coverage, options: coverageThresholds },
   defineRule({
     id: "untested-skill",
     group: "workflow",

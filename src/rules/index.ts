@@ -57,6 +57,7 @@ import { markRefs } from "./mark-refs.js";
 import { symbolRefs } from "./symbol-refs.js";
 import { mcpRefs } from "./mcp-refs.js";
 import { unmarkedRefs } from "./unmarked-refs.js";
+import { orphanDocs } from "./orphan-docs.js";
 
 export { RULE_GROUPS, PRICES };
 
@@ -164,18 +165,7 @@ export const RULES = [
   markRefs,
   symbolRefs,
   mcpRefs,
-  defineRule({
-    id: "orphan-docs",
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["docs"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "Opt-in: a doc in a configured dir (default docs/) that no other .md references.",
-    detector: "findOrphanDocs",
-    weights: "free",
-  }),
+  orphanDocs,
   defineRule({
     id: "duplicate-rules",
     group: "nudge",

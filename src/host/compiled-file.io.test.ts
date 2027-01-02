@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 import { compiledFiles } from "./compiled-file.io.js";
 import { addHash } from "../core/compile.js";
-import { sealStamped } from "../core/stamped-markdown.js";
+import { sealStamped } from "../core/sealed-text.js";
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
 
 const TEXT = addHash("# Rules\n\nFrom the spec.\n", "RULES.md.spec.ts");
@@ -26,6 +26,7 @@ const files = compiledFiles({
   dir: "state/replaced",
   ignored: (at) => {
     writeFileSync(join(at, "state", ".gitignore"), "*\n");
+    return true;
   },
 });
 
@@ -84,6 +85,7 @@ test("the folder is ignored before the copy is in it", () => {
     dir: "kept",
     ignored: (at) => {
       seen.push(readdirSync(join(at, "kept")));
+      return true;
     },
   });
   write("RULES.md", "# Mine\n");
@@ -129,4 +131,23 @@ test("a mirror is created, left when equal, and repaired with a copy", () => {
   assert.equal(done.kind, "written-over-copy");
   assert.equal(read(done.copy), `${TEXT}Mine.\n`);
   assert.equal(read("OTHER.md"), TEXT);
+});
+
+test("no copy that git would pick up: the file stays as it was", () => {
+  write("RULES.md", "# Mine\n");
+  const seen = compiledFiles({ dir: "state/replaced", ignored: () => false });
+  // Guards: a person's text in a folder git commits.
+  assert.throws(() => seen.write(at("RULES.md"), ARTIFACT), /ignore/);
+  assert.equal(read("RULES.md"), "# Mine\n");
+  assert.deepEqual(readdirSync(join(root, "state/replaced")), []);
+});
+
+test("a deep path still gets a copy", () => {
+  const deep = ["a", "b", "c"].map((c) => c.repeat(100)).join("/");
+  mkdirSync(join(root, deep), { recursive: true });
+  write(`${deep}/RULES.md`, "# Mine\n");
+  const done = files.write(at(`${deep}/RULES.md`), ARTIFACT);
+  // Guards: the copy's name never outgrows what a file name holds.
+  assert.equal(done.kind, "written-over-copy");
+  assert.equal(read(done.copy), "# Mine\n");
 });

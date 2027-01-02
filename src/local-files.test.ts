@@ -195,9 +195,10 @@ describe("ensureLocalFilesIgnored", () => {
   test("swallows an fs error: an unwritable location is not a failure", () => {
     const file = join(dir, "not-a-dir");
     writeFileSync(file, "");
-    assert.doesNotThrow(() => {
-      ensureLocalFilesIgnored(join(file, TESTBUD_DIR));
-    });
+    // Guards: a caller that keeps a person's text there is told it is not ignored.
+    assert.equal(ensureLocalFilesIgnored(join(file, TESTBUD_DIR)), false);
+    assert.equal(ensureLocalFilesIgnored(testbudDir()), true);
+    assert.equal(ensureLocalFilesIgnored(testbudDir()), true);
   });
 });
 

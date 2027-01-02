@@ -200,7 +200,11 @@ export function entriesNotInEffect(content: string): string[] {
   return localIgnoreEntries().filter((e) => !inEffect(lines, e));
 }
 
-export function ensureLocalFilesIgnored(testbudDir: string): void {
+/**
+ * True when git now ignores every local file. A caller that only tidies may
+ * drop the answer; one about to save a person's text there may not (#1763).
+ */
+export function ensureLocalFilesIgnored(testbudDir: string): boolean {
   try {
     const file = resolve(testbudDir, LOCAL_GITIGNORE_FILE);
     const entries = localIgnoreEntries();
@@ -216,17 +220,18 @@ export function ensureLocalFilesIgnored(testbudDir: string): void {
         file,
         [...LOCAL_GITIGNORE_HEADER, ...entries, ""].join("\n"),
       );
-      return;
+      return true;
     }
     const missing = entriesNotInEffect(current);
-    if (missing.length === 0) return;
+    if (missing.length === 0) return true;
     const header = current.split(/\r?\n/).includes(LOCAL_GITIGNORE_HEADER[0])
       ? []
       : LOCAL_GITIGNORE_HEADER;
     const sep = current === "" || current.endsWith("\n") ? "" : "\n";
     appendFileSync(file, sep + [...header, ...missing, ""].join("\n"));
+    return true;
   } catch {
-    /* best-effort — an unwritable .testbud/ is not a failure of anything */
+    return false;
   }
 }
 

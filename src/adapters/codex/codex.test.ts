@@ -11,7 +11,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { harnessOn } from "../../testing/harnesses.test-support.js";
-import { compileAgent } from "../../linters/with-linters.test-support.js";
+import {
+  compileAgent,
+  compileSkill,
+} from "../../linters/with-linters.test-support.js";
 import { codexAdapter } from "./adapter.js";
 import * as door from "../../entries/harness/codex.js";
 import { codexDialect } from "./dialect.js";
@@ -21,7 +24,6 @@ import { findOutputStyles } from "../../core/output-style.js";
 import { assertAdapterConformance } from "../../adapter-conformance.js";
 import { conformance } from "../../entries/harness/kit.js";
 import { ADAPTERS, getAdapter } from "../../adapter-registry.js";
-import { compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 // The generic, layout-driven loader lives at the composition root; the Codex
 // adapter reuses it with codexLayout (no cross-adapter import).

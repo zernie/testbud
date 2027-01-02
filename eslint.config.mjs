@@ -665,18 +665,37 @@ const AUDIENCE_BAN = {
     "Return a `Decision` (src/core/decision.ts) instead of looking at who is there: only src/cli-main.ts settles it.",
 };
 
+/** The one file outside core that opens a compile result: core has no disk. */
+const COMPILED_FILE_WRITER = "src/host/compiled-file.io.ts";
+const SEALED_TEXT_BAN = {
+  name: [fileURLToPath(new URL("src/core/sealed-text.ts", import.meta.url))],
+  message:
+    "A compile result is written by src/host/compiled-file.io.ts alone, which keeps the text a person had there (#1763). Ask about it through src/core/compiled-text.ts.",
+};
+
 /**
  * One module asks the person at the keyboard, and only the composition root
  * knows whether there is one (#1712): a deciding function returns a `Decision`.
  * `n/no-restricted-import`, because ESLint's own import ban does not see
- * `import("node:readline")`, which is how the CLI used to load it. Two blocks,
- * because flat config replaces a rule's options instead of merging them.
+ * `import("node:readline")`, which is how the CLI used to load it. One block
+ * per set of bans, because flat config replaces a rule's options instead of merging them.
  */
 const KNOWS_THE_AUDIENCE = ["src/cli-main.ts", "src/host/**"];
 const promptDoorFence = [
   {
     files: ["src/**/*.ts"],
-    ignores: [TEST_FILES, "src/core/audience.ts", ...KNOWS_THE_AUDIENCE],
+    ignores: [TEST_FILES, "src/core/**", ...KNOWS_THE_AUDIENCE],
+    plugins: { n: nodePlugin },
+    rules: {
+      "n/no-restricted-import": [
+        "error",
+        [READLINE_BAN, AUDIENCE_BAN, SEALED_TEXT_BAN],
+      ],
+    },
+  },
+  {
+    files: ["src/core/**/*.ts"],
+    ignores: [TEST_FILES, "src/core/audience.ts"],
     plugins: { n: nodePlugin },
     rules: {
       "n/no-restricted-import": ["error", [READLINE_BAN, AUDIENCE_BAN]],
@@ -684,7 +703,14 @@ const promptDoorFence = [
   },
   {
     files: KNOWS_THE_AUDIENCE,
-    ignores: [TEST_FILES, "src/host/keyboard.io.ts"],
+    ignores: [TEST_FILES, "src/host/keyboard.io.ts", COMPILED_FILE_WRITER],
+    plugins: { n: nodePlugin },
+    rules: {
+      "n/no-restricted-import": ["error", [READLINE_BAN, SEALED_TEXT_BAN]],
+    },
+  },
+  {
+    files: [COMPILED_FILE_WRITER],
     plugins: { n: nodePlugin },
     rules: { "n/no-restricted-import": ["error", [READLINE_BAN]] },
   },
@@ -1387,14 +1413,6 @@ export default [
         ...DISCOVERY_SELECTORS,
         // #263: the CLI reads harness facts off the adapter, never off its name.
         HARNESS_DECISION_SELECTOR,
-        // #1763: the sealed artifact cannot be written as text, and its draft
-        // string must not be. `eject` writes a file's own text back.
-        {
-          selector:
-            'CallExpression[callee.name="writeFileSync"] > MemberExpression.arguments[property.name="markdown"]:not([object.name="ejected"])',
-          message:
-            "Write a compile result through `writeArtifact`: it keeps the text a person had in that file (src/host/compiled-file.io.ts).",
-        },
         {
           selector: 'CallExpression[callee.name="readdirSync"]',
           message:

@@ -135,10 +135,10 @@ const conflict = (names: readonly string[]): Readonly<CompileError> => ({
   message: `${names.join(", ")} do not want the same file here, and one path holds one. Move the spec to a folder only the harnesses that agree load, or compile it for one with --harness=<name>.`,
 });
 
-/** What compiles one spec for one harness, and the text it would write. */
+/** What compiles one spec for one harness, and whether two results write the same. */
 export interface SpecCompiler<R> {
   readonly compile: (adapter: HarnessAdapter) => Promise<R>;
-  readonly textOf: (result: R) => string;
+  readonly same: (a: R, b: R) => boolean;
 }
 
 /**
@@ -148,14 +148,14 @@ export interface SpecCompiler<R> {
  */
 export async function compileForEach<R extends CompileOutcome>(
   harnesses: NonEmpty<HarnessAdapter>,
-  { compile, textOf }: SpecCompiler<R>,
+  { compile, same }: SpecCompiler<R>,
 ): Promise<AgreedCompile<R>> {
   const [first, ...rest] = harnesses;
   const result = await compile(first);
   const others = await Promise.all(rest.map(compile));
   const all = [result, ...others];
   const errors = distinctFindings(all.flatMap((r) => r.errors));
-  const agree = others.every((r) => textOf(r) === textOf(result));
+  const agree = others.every((r) => same(r, result));
   return {
     result,
     warnings: distinctFindings(all.flatMap((r) => r.warnings)),

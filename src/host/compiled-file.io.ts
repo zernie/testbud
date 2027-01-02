@@ -12,13 +12,14 @@ import { dirname, join, resolve } from "node:path";
 
 import { sha256short } from "../core/hash.js";
 import { readReplaced, type Replaced } from "../core/replaced-text.js";
-import { stampedText, type StampedMarkdown } from "../core/stamped-markdown.js";
+import { openText, type StampedMarkdown } from "../core/sealed-text.js";
+
 /** Where a person's replaced text is kept, which the composition root knows. */
 export interface CopyPlace {
   /** The folder, from the root. */
   readonly dir: string;
-  /** Called before a copy is written: git must not see the folder. */
-  readonly ignored: (root: string) => void;
+  /** Makes git ignore the folder, before a copy is in it. False when it could not. */
+  readonly ignored: (root: string) => boolean;
 }
 
 /** Where a compiled file goes: `path` from `root`. */
@@ -45,16 +46,31 @@ const textAt = ({ root, path }: CompiledTarget): string | undefined => {
   return existsSync(file) ? readFileSync(file, "utf-8") : undefined;
 };
 
-/** Keep `text` under a name only the same text can have, so no copy replaces another. */
+/** How much of a path a copy's name shows: a file name holds 255 bytes. */
+const SHOWN = 100;
+
+/**
+ * A name only the same text at the same path can have, so no copy replaces
+ * another. The path is there to be read; the hash tells the copies apart.
+ */
+function copyName(path: string, text: string): string {
+  const flat = path.replaceAll(/[\\/]/g, "__").replaceAll(/[^\w.-]/g, "_");
+  const id = sha256short([path, text].join("\0"));
+  return `${flat.slice(-SHOWN)}.${id}.bak`;
+}
+
+/** Keep `text`, or throw with nothing written. */
 function keepCopy(
   place: CopyPlace,
   { root, path }: CompiledTarget,
   text: string,
 ): string {
-  const name = `${path.replaceAll(/[\\/]/g, "__")}.${sha256short(text)}.bak`;
-  const copy = `${place.dir}/${name}`;
+  const copy = `${place.dir}/${copyName(path, text)}`;
   mkdirSync(join(root, place.dir), { recursive: true });
-  place.ignored(root);
+  if (!place.ignored(root))
+    throw new Error(
+      `${path} has text that is not in its spec, and git could not be told to ignore ${place.dir}, where a copy of it goes. Nothing was written. Make the .gitignore beside that folder writable, or move the text into the spec.`,
+    );
   writeFileSync(join(root, copy), text);
   return copy;
 }
@@ -92,7 +108,7 @@ function put(
 }
 
 const putFor = (onDisk: string | undefined, artifact: StampedMarkdown): Put => {
-  const text = stampedText(artifact);
+  const text = openText(artifact);
   return { text, replaced: readReplaced(onDisk, text, sha256short) };
 };
 

@@ -299,16 +299,29 @@ describe("who is at the keyboard is known only to the root", () => {
   });
 });
 
-describe("a compile result goes through the one writer", () => {
-  const writes = (from: string) =>
-    `import { writeFileSync } from "node:fs";\nexport const w = (${from}: { markdown: string }) => { writeFileSync("A.md", ${from}.markdown); };\n`;
+describe("a compile result is opened by its one writer", () => {
+  const opens = (from: string) =>
+    `import { openText } from "${from}";\nexport const o = openText;\n`;
 
-  it("refuses the draft text in the root, and allows eject", async () => {
-    // Guards: a compile that writes around the copy of a person's text (#1763).
-    expect(await fired("src/cli-main.ts", writes("result"))).toEqual([
-      expect.stringMatching(/^no-restricted-syntax/),
-    ]);
-    expect(await fired("src/cli-main.ts", writes("ejected"))).toEqual([]);
+  it.each([
+    ["src/cli-main.ts", "./core/sealed-text.js"],
+    ["src/planted.ts", "./core/sealed-text.js"],
+    ["src/host/planted.io.ts", "../core/sealed-text.js"],
+    ["src/adapters/codex/planted.ts", "../../core/sealed-text.js"],
+  ])("refused in %s", async (path, from) => {
+    // Guards: a compile written around the copy of a person's text (#1763).
+    expect(await fired(path, opens(from))).toContainEqual(
+      expect.stringMatching(/^n\/no-restricted-import/),
+    );
+  });
+
+  it("allowed in the writer", async () => {
+    expect(
+      await fired(
+        "src/host/compiled-file.io.ts",
+        opens("../core/sealed-text.js"),
+      ),
+    ).toEqual([]);
   });
 });
 

@@ -15,9 +15,10 @@ import {
 } from "./integrity.js";
 import { INSTRUCTIONS } from "./instruction-kind.js";
 import { sha256short } from "./hash.js";
-import { addHash, compileSkill } from "./compile.js";
+import { addHash } from "./compile.js";
 import { experimental_skill } from "./spec.js";
 import { claudeCodeDialect as dialect } from "../adapters/claude-code/dialect.js";
+import { compileSkill } from "../linters/with-linters.test-support.js";
 const { input } = experimental_skill;
 
 /** Build a compiled-file string with a VALID header for `body`. */

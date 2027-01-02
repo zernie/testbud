@@ -21,7 +21,6 @@ import { describe, expect } from "vitest";
 
 import { scriptModel } from "../../harness-test.js";
 import { runHarnessTest } from "../../entries/index.js";
-import { compileSkill } from "../../core/compile.js";
 import { LINTER_REGISTRY } from "../../linters/registry.io.js";
 import { fenceContext } from "../../core/skill-fence.js";
 import type { SkillSpec } from "../../core/spec.js";
@@ -35,6 +34,7 @@ import { claudeCodeAdapter } from "./adapter.js";
 import { claudeCode } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { testOnAgent } from "../../testing/binaries.test-support.js";
+import { compileSkill } from "../../linters/with-linters.test-support.js";
 
 const SKILL = ".claude/skills/fence-probe/SKILL.md";
 const MARKER = "fork-ran.txt";

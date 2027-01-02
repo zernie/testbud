@@ -52,7 +52,12 @@ import {
 } from "./tool-contract.js";
 import { purityViolations } from "./effects.js";
 import { purityMarkerFor } from "./compiled-stamp.js";
-import { sealStamped, type StampedMarkdown } from "./stamped-markdown.js";
+import {
+  sealStamped,
+  sealText,
+  type CompiledText,
+  type StampedMarkdown,
+} from "./sealed-text.js";
 import {
   purityRequiredMessage,
   purityTrifectaRefusal,
@@ -145,18 +150,20 @@ const sealIfClean = (
  * How every compiler finishes: the rendered body, plus a STAMPED artifact that
  * exists only when the compile is clean.
  *
- * `markdown` stays a plain string because callers legitimately want the draft
- * even when it is wrong, and a stale ref must not stop that. `artifact` is
- * what a writer needs, and it is `null` the moment there is an error, so the
- * write cannot happen without narrowing.
+ * `markdown` is the draft, there even when it is wrong. `artifact` is what a
+ * writer needs, and it is `null` the moment there is an error, so the write
+ * cannot happen without narrowing. Neither is a string (./sealed-text.ts).
  */
 export function seal(
   body: string,
   errors: readonly CompileError[],
   specFile: string,
-): { markdown: string; artifact: StampedMarkdown | null } {
+): { markdown: CompiledText; artifact: StampedMarkdown | null } {
   const stamped = addHash(body, specFile);
-  return { markdown: stamped, artifact: sealIfClean(stamped, errors) };
+  return {
+    markdown: sealText(stamped),
+    artifact: sealIfClean(stamped, errors),
+  };
 }
 
 /** @internal Check if a file's hash matches its content. Returns null if no hash found. */
@@ -180,8 +187,11 @@ export function verifyHash(
  * English text and code). Swap in a real BPE tokenizer (tiktoken, gpt-tokenizer)
  * for exact counts if needed.
  */
+/** @internal */ export const tokensIn = (chars: number): number =>
+  Math.ceil(chars / 4);
+
 /** @internal */ export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+  return tokensIn(text.length);
 }
 
 // ---------------------------------------------------------------------------
@@ -650,7 +660,7 @@ function compileRule(
 }
 
 export interface CompileInstructionFileResult {
-  markdown: string;
+  markdown: CompiledText;
   errors: CompileError[];
   /**
    * Budget findings at the rule's DEFAULT severity (`compile-budget: "warn"`).
@@ -691,7 +701,7 @@ export interface CompileInstructionFileResult {
 /** One file a multi-target compile writes. */
 export interface CompiledOutput {
   readonly path: string;
-  readonly markdown: string;
+  readonly markdown: CompiledText;
   /** What a writer takes; `null` when the compile had an error. */
   readonly artifact: StampedMarkdown | null;
 }
@@ -1431,11 +1441,11 @@ export async function compileInstructionFile(
     severity === "error" ? [...errors, ...budgetFindings] : errors;
   const output = (path: string, stamped: string): CompiledOutput => ({
     path,
-    markdown: stamped,
+    markdown: sealText(stamped),
     artifact: sealIfClean(stamped, allErrors),
   });
   return {
-    markdown,
+    markdown: sealText(markdown),
     errors: allErrors,
     warnings: severity === "warn" ? budgetFindings : [],
     budgetFindings,
@@ -1747,7 +1757,7 @@ export interface CompileSkillResult {
    * makes a failed compile unwritable: `writeArtifact` accepts nothing else.
    */
   artifact: StampedMarkdown | null;
-  markdown: string;
+  markdown: CompiledText;
   errors: CompileError[];
   /** Non-blocking advisories (e.g. an over-long inline code block). */
   warnings: CompileError[];
@@ -1763,7 +1773,7 @@ export interface CompileSkillResult {
 export interface CompiledCompanion {
   /** Repo-relative path the harness's lowering chose. */
   readonly path: string;
-  readonly markdown: string;
+  readonly markdown: CompiledText;
   readonly artifact: StampedMarkdown | null;
 }
 
@@ -2304,7 +2314,7 @@ export interface CompileAgentResult {
    * makes a failed compile unwritable: `writeArtifact` accepts nothing else.
    */
   artifact: StampedMarkdown | null;
-  markdown: string;
+  markdown: CompiledText;
   errors: CompileError[];
   /** Non-blocking advisories (e.g. an over-long inline code block). */
   warnings: CompileError[];
@@ -2447,7 +2457,7 @@ export interface CompileRailwayResult {
    * makes a failed compile unwritable: `writeArtifact` accepts nothing else.
    */
   artifact: StampedMarkdown | null;
-  markdown: string;
+  markdown: CompiledText;
   errors: CompileError[];
 }
 

@@ -11,11 +11,11 @@ import { dirname, join } from "node:path";
 
 import { codexDialect } from "./dialect.js";
 import { codexLayout } from "./layout.js";
-import { compileSkill } from "../../core/compile.js";
 import { experimental_skill } from "../../core/spec.js";
 import { scanPlugin } from "../../scan.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { compileSkill } from "../../linters/with-linters.test-support.js";
 
 const SKILL = ".agents/skills/s/SKILL.md";
 

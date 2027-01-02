@@ -525,12 +525,12 @@ and prints, for each harness it could be, the command that settles it:
 | the other harness's file (`AGENTS.md` beside `CLAUDE.md.spec.ts`), written by hand | leaves it alone and says so                                                        |
 
 ```
-⚠ CLAUDE.md had text that is not in its spec. It is saved in .testbud/replaced/CLAUDE.md.3f2a91c04d5e6f70.bak. To keep it in CLAUDE.md, put it in the spec.
+⚠ CLAUDE.md had text that is not in its spec. It is saved in .testbud/replaced/CLAUDE.md.898ae374a621c7c2.bak. To keep it in CLAUDE.md, put it in the spec.
 ```
 
 `compile` goes on rather than stops, because agents and CI run it with nobody
 there to answer. The copy stays on the machine that ran it: git ignores the
-folder, so a container you throw away takes its copies with it. Delete the folder
+folder (if it cannot be told to, `compile` stops with your file untouched), so a container you throw away takes its copies with it. Delete the folder
 when you no longer need them.
 
 ### `eject [file]`: adopting a spec is never a one-way door

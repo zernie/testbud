@@ -530,11 +530,16 @@ import {
   compileSkill,
   compileAgent,
   compileRailway,
-  estimateTokens,
+  tokensIn,
   unverifiedAdvice,
   type CompileSkillResult,
 } from "./core/compile.js";
-import { stampedText, type StampedMarkdown } from "./core/stamped-markdown.js";
+import {
+  sameText,
+  sizeOfText,
+  type CompiledText,
+  type StampedMarkdown,
+} from "./core/compiled-text.js";
 import {
   compiledFiles,
   type CompiledTarget,
@@ -1351,7 +1356,7 @@ function compileGeneratorSkillToFile(
   if (artifact) writeArtifact({ root, path: outputPath }, artifact);
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath} (generator skill${artifact ? `, ${formatArtifactSize(stampedText(artifact))}` : ""})`,
+      `\n✓ ${specPath} → ${outputPath} (generator skill${artifact ? `, ${formatArtifactSize(artifact)}` : ""})`,
     );
     return true;
   }
@@ -1386,7 +1391,7 @@ async function compileInstructionFileToFile(
         linters: config.linters,
         ...compileBudgetOptions(config, specPath.replace(/\.spec\.ts$/, "")),
       }),
-    textOf: (r) => r.markdown,
+    same: (a, b) => sameText(a.markdown, b.markdown),
   });
   const { markdown, enforceVerdicts, outputs } = result;
   const primaryOutput = specPath.replace(/\.spec\.ts$/, "");
@@ -1516,12 +1521,11 @@ function mirrorTo(
  * Cyrillic and CJK substantially. It is labelled `est.` for that reason and must
  * never become the number a rule gates on — see the context-creep rule.
  */
-function formatArtifactSize(markdown: string): string {
-  const chars = markdown.length;
-  const bytes = Buffer.byteLength(markdown, "utf8");
+function formatArtifactSize(text: CompiledText): string {
+  const { chars, bytes } = sizeOfText(text);
   const group = (n: number): string =>
     String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const kTokens = Math.round(estimateTokens(markdown) / 100) / 10;
+  const kTokens = Math.round(tokensIn(chars) / 100) / 10;
   const size =
     bytes === chars
       ? `${group(chars)} chars`
@@ -1610,7 +1614,7 @@ async function compileSkillToFile(
         requirePurity: foldersOf(layout, "skill").length > 0,
         trifecta: TRIFECTA_DETECTORS,
       }),
-    textOf: skillText,
+    same: sameSkill,
   });
   if (errors.length === 0) writeSkillPair(excludes.root, outputPath, result);
   return reportSkillCompile(specPath, outputPath, {
@@ -1620,9 +1624,14 @@ async function compileSkillToFile(
   });
 }
 
-/** Everything a skill compile writes: the SKILL.md, and its fence agent. */
-const skillText = (r: Readonly<CompileSkillResult>): string =>
-  [r.markdown, r.companion?.path, r.companion?.markdown].join("\n");
+/** Everything a skill compile writes is the same: the SKILL.md, and its fence agent. */
+const sameSkill = (
+  a: Readonly<CompileSkillResult>,
+  b: Readonly<CompileSkillResult>,
+): boolean =>
+  sameText(a.markdown, b.markdown) &&
+  a.companion?.path === b.companion?.path &&
+  sameText(a.companion?.markdown, b.companion?.markdown);
 
 /** Print one skill compile's outcome; true when it was clean. */
 function reportSkillCompile(
@@ -1637,7 +1646,7 @@ function reportSkillCompile(
 ): boolean {
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
     );
     printWarnings(specPath, warnings);
     return true;
@@ -1671,14 +1680,14 @@ async function compileAgentToFile(
         catalogOnly: config.catalogOnly,
         linters: config.linters,
       }),
-    textOf: (r) => r.markdown,
+    same: (a, b) => sameText(a.markdown, b.markdown),
   });
   const { artifact } = result;
   // Written only when the compile is clean under every harness.
   if (errors.length === 0) {
     if (artifact) writeArtifact({ root, path: outputPath }, artifact);
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
     );
     printWarnings(specPath, warnings);
     return true;
@@ -1709,7 +1718,7 @@ function compileRailwayToFile(
   if (artifact) writeArtifact({ root, path: outputPath }, artifact);
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
     );
     return true;
   }
@@ -2618,9 +2627,7 @@ function warnAbout(text: string): void {
 /** The one writer of compiled files. */
 const COMPILED_FILES = compiledFiles({
   dir: `${TESTBUD_DIR}/${REPLACED_TEXT_DIR}`,
-  ignored: (root) => {
-    ensureLocalFilesIgnored(resolve(root, TESTBUD_DIR));
-  },
+  ignored: (root) => ensureLocalFilesIgnored(resolve(root, TESTBUD_DIR)),
 });
 
 /**

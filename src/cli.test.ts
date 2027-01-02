@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   writeFileSync,
   readFileSync,
+  realpathSync,
   rmSync,
   existsSync,
   mkdirSync,
@@ -501,7 +502,11 @@ describe("CLI: testbud lint", () => {
   });
 
   it("should detect duplicate rules via NCD", async () => {
-    const dupDir = mkdtempSync(join(tmpdir(), "testbud-lint-dup-"));
+    // TODO(#1767): a file named through a linked folder (macOS's own temporary
+    // folder is one) is not checked, so the folder is named for real here.
+    const dupDir = realpathSync(
+      mkdtempSync(join(tmpdir(), "testbud-lint-dup-")),
+    );
     try {
       writeFileSync(
         join(dupDir, "package.json"),

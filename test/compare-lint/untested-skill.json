@@ -1,0 +1,187 @@
+[
+  {
+    "name": "two untested skills",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/skills/a/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "colocated tests",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n",
+      ".claude/skills/a/a.eval.mjs": "// test for a\n",
+      ".claude/skills/b/b.harness.mjs": "// test for b\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "plugins/alpha/.claude-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/skills/n/SKILL.md": "---\nname: n\ndescription: Use when you need n.\n---\n\nBody.\n",
+      ".claude/skills/r/SKILL.md": "---\nname: r\ndescription: Use when you need r.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "include option finds the tests",
+    "harness": "claude-code",
+    "expect": "silent",
+    "options": {
+      "include": ["**/*.check.mjs"]
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n",
+      "t/a.check.mjs": "// .claude/skills/a/SKILL.md\n",
+      ".claude/skills/a/a.check.mjs": "x\n",
+      ".claude/skills/b/b.check.mjs": "x\n"
+    }
+  },
+  {
+    "name": "testExtension option",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/skills/a/**",
+    "options": {
+      "testExtension": ".ts"
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "ignore-test marker",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when a.\n---\n\n<!-- testbud:ignore-test -->\n"
+    }
+  },
+  {
+    "name": "two untested skills",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": ".agents/skills/a/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "colocated tests",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n",
+      ".agents/skills/a/a.eval.mjs": "// test for a\n",
+      ".agents/skills/b/b.harness.mjs": "// test for b\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "codex",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "plugins/alpha/.codex-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/skills/n/SKILL.md": "---\nname: n\ndescription: Use when you need n.\n---\n\nBody.\n",
+      ".agents/skills/r/SKILL.md": "---\nname: r\ndescription: Use when you need r.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "include option finds the tests",
+    "harness": "codex",
+    "expect": "silent",
+    "options": {
+      "include": ["**/*.check.mjs"]
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n",
+      "t/a.check.mjs": "// .agents/skills/a/SKILL.md\n",
+      ".agents/skills/a/a.check.mjs": "x\n",
+      ".agents/skills/b/b.check.mjs": "x\n"
+    }
+  },
+  {
+    "name": "testExtension option",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": ".agents/skills/a/**",
+    "options": {
+      "testExtension": ".ts"
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "ignore-test marker",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when a.\n---\n\n<!-- testbud:ignore-test -->\n"
+    }
+  },
+  {
+    "name": "one tested one not, several copies",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      "skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      "./.claude-plugin/plugin.json": "{\"name\":\".\",\"version\":\"1.0.0\"}"
+    }
+  },
+  {
+    "name": "the skill is a linked folder",
+    "harness": "claude-code",
+    "expect": "fires",
+    "links": {
+      ".claude/skills/a": "../../shared/a"
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "shared/a/SKILL.md": "---\nname: a\ndescription: Use when a.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "the skill is a linked folder",
+    "harness": "codex",
+    "expect": "fires",
+    "links": {
+      ".agents/skills/a": "../../shared/a"
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "shared/a/SKILL.md": "---\nname: a\ndescription: Use when a.\n---\n\nBody.\n"
+    }
+  }
+]

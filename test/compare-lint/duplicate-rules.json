@@ -1,0 +1,62 @@
+[
+  {
+    "name": "distinct rules",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { a: guidance(\"Never log secrets.\"), b: guidance(\"Prefer composition over inheritance in React components.\") },\n});\n"
+    }
+  },
+  {
+    "name": "two specs, one pair and six pairs",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r2: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r3: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n"
+    }
+  },
+  {
+    "name": "distinct rules",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { a: guidance(\"Never log secrets.\"), b: guidance(\"Prefer composition over inheritance in React components.\") },\n});\n"
+    }
+  },
+  {
+    "name": "two specs, one pair and six pairs",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r2: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r3: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n"
+    }
+  },
+  {
+    "name": "two files, each with a pair in its own spec",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:eb6d70303229ccf3 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Rules\n\n### R0\n\n**Guidance only** — Always run the complete unit test suite before you commit any change to the repository.\n\n### R1\n\n**Guidance only** — Always run the complete unit test suite before you commit any change to the repository.\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n",
+      "sub/CLAUDE.md": "<!-- testbud:sha256:eb6d70303229ccf3 compiled from sub/CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Rules\n\n### R0\n\n**Guidance only** — Always run the complete unit test suite before you commit any change to the repository.\n\n### R1\n\n**Guidance only** — Always run the complete unit test suite before you commit any change to the repository.\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n"
+    }
+  },
+  {
+    "name": "two files, each with a pair in its own spec",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md": "# By hand\n",
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n",
+      "sub/AGENTS.md": "# By hand\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: {\n    r0: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n    r1: guidance(\"Always run the complete unit test suite before you commit any change to the repository.\"),\n  },\n});\n"
+    }
+  }
+]

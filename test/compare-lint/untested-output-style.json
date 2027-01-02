@@ -1,0 +1,47 @@
+[
+  {
+    "name": "two untested styles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/output-styles/a.md",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/output-styles/a.md": "---\nname: a\ndescription: a\n---\n\nEnd with a status line.\n",
+      ".claude/output-styles/b.md": "---\nname: b\ndescription: b\n---\n\nEnd with a status line.\n"
+    }
+  },
+  {
+    "name": "colocated tests",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/output-styles/a.md": "---\nname: a\ndescription: a\n---\n\nEnd with a status line.\n",
+      ".claude/output-styles/b.md": "---\nname: b\ndescription: b\n---\n\nEnd with a status line.\n",
+      ".claude/output-styles/a.harness.mjs": "// test for a\n",
+      ".claude/output-styles/b.eval.mjs": "// test for b\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "plugins/alpha/.claude-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/output-styles/n.md": "---\nname: n\n---\nx\n",
+      ".claude/output-styles/r.md": "---\nname: r\ndescription: r\n---\n\nEnd with a status line.\n"
+    }
+  },
+  {
+    "name": "codex has no output styles",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".claude/output-styles/a.md": "---\nname: a\ndescription: a\n---\n\nEnd with a status line.\n"
+    }
+  }
+]

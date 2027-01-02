@@ -1,0 +1,144 @@
+[
+  {
+    "name": "marks resolve",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "a\n",
+      "sub/docs/a.md": "a\n",
+      "CLAUDE.md": "# Rules\n\n<!-- testbud:enforce ruff/F401 \"why\" -->\n<!-- testbud:file docs/a.md -->\n<!-- testbud:cmd \"npm run ok\" -->\n\n```md\n<!-- testbud:file nope.md -->\n```\n",
+      "sub/CLAUDE.md": "# Sub\n\n<!-- testbud:file docs/a.md -->\n"
+    }
+  },
+  {
+    "name": "broken marks in two files",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "a\n",
+      "sub/docs/a.md": "a\n",
+      "CLAUDE.md": "# Rules\n\n<!-- testbud:enforce ruff/T201 \"why\" -->\n<!-- testbud:enforce ruff/NOPE999 \"why\" -->\n<!-- testbud:file docs/missing.md -->\n<!-- testbud:cmd \"npm run missing\" -->\n<!-- testbud:enforce -->\n<!-- testbud:enforce eslint/no-console \"why\" -->\n",
+      "sub/CLAUDE.md": "# Sub\n\n<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "eslint not installed reads as unknown linter",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:enforce eslint/no-console \"why\" -->\n"
+    }
+  },
+  {
+    "name": "marks resolve",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "a\n",
+      "sub/docs/a.md": "a\n",
+      "AGENTS.md": "# Rules\n\n<!-- testbud:enforce ruff/F401 \"why\" -->\n<!-- testbud:file docs/a.md -->\n<!-- testbud:cmd \"npm run ok\" -->\n\n```md\n<!-- testbud:file nope.md -->\n```\n",
+      "sub/AGENTS.md": "# Sub\n\n<!-- testbud:file docs/a.md -->\n"
+    }
+  },
+  {
+    "name": "broken marks in two files",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "a\n",
+      "sub/docs/a.md": "a\n",
+      "AGENTS.md": "# Rules\n\n<!-- testbud:enforce ruff/T201 \"why\" -->\n<!-- testbud:enforce ruff/NOPE999 \"why\" -->\n<!-- testbud:file docs/missing.md -->\n<!-- testbud:cmd \"npm run missing\" -->\n<!-- testbud:enforce -->\n<!-- testbud:enforce eslint/no-console \"why\" -->\n",
+      "sub/AGENTS.md": "# Sub\n\n<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "eslint not installed reads as unknown linter",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      "AGENTS.md": "<!-- testbud:enforce eslint/no-console \"why\" -->\n"
+    }
+  },
+  {
+    "name": "marks in a spec-managed file name the spec",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:file gone.md -->\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "compiled-from header names the spec",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:0123456789abcdef compiled from other.spec.ts -->\n<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "marks in a SKILL.md are not read",
+    "harness": "claude-code",
+    "expect": "silent",
+    "folder": ".claude/skills/a/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when a.\n---\n\n<!-- testbud:file gone.md -->\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when b.\n---\n\n<!-- testbud:cmd \"npm run nope\" -->\n"
+    }
+  },
+  {
+    "name": "the file with the marks is in a linked folder",
+    "harness": "claude-code",
+    "expect": "fires",
+    "links": {
+      "sub": "real"
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "real/CLAUDE.md": "<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "run from a folder below the root",
+    "harness": "claude-code",
+    "expect": "fires",
+    "cwd": "sub",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "sub/CLAUDE.md": "<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "the file with the marks is in a linked folder",
+    "harness": "codex",
+    "expect": "fires",
+    "links": {
+      "sub": "real"
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "real/AGENTS.md": "<!-- testbud:file gone.md -->\n"
+    }
+  },
+  {
+    "name": "run from a folder below the root",
+    "harness": "codex",
+    "expect": "fires",
+    "cwd": "sub",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "sub/AGENTS.md": "<!-- testbud:file gone.md -->\n"
+    }
+  }
+]

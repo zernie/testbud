@@ -1,0 +1,76 @@
+[
+  {
+    "name": "unmarked rule names and a broken symbol",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "edited": ["CLAUDE.md", "sub/CLAUDE.md"],
+    "files": {
+      "CLAUDE.md": "Use `eslint/no-console` and `@typescript-eslint/no-explicit-any`.\nBroken `testbud:symbol gone.ts#x`.\n",
+      "sub/CLAUDE.md": "Keep `boundaries/dependencies`.\n"
+    }
+  },
+  {
+    "name": "marked or ignored",
+    "harness": "claude-code",
+    "expect": "silent",
+    "folder": "sub/**",
+    "edited": ["CLAUDE.md", "sub/CLAUDE.md"],
+    "files": {
+      "CLAUDE.md": "<!-- testbud:enforce eslint/no-console -->\nSee `src/config.ts` and `runHook`.\nUse `eslint/no-console`. <!-- testbud:ignore -->\n",
+      "sub/CLAUDE.md": "<!-- testbud:ignore-file -->\n`eslint/no-console`\n"
+    }
+  },
+  {
+    "name": "lint itself says nothing",
+    "harness": "claude-code",
+    "expect": "silent",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md": "Use `eslint/no-console` and `@typescript-eslint/no-explicit-any`.\nBroken `testbud:symbol gone.ts#x`.\n",
+      "sub/CLAUDE.md": "Keep `boundaries/dependencies`.\n"
+    }
+  },
+  {
+    "name": "unmarked rule names and a broken symbol",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "edited": ["AGENTS.md", "sub/AGENTS.md"],
+    "files": {
+      "AGENTS.md": "Use `eslint/no-console` and `@typescript-eslint/no-explicit-any`.\nBroken `testbud:symbol gone.ts#x`.\n",
+      "sub/AGENTS.md": "Keep `boundaries/dependencies`.\n"
+    }
+  },
+  {
+    "name": "marked or ignored",
+    "harness": "codex",
+    "expect": "silent",
+    "folder": "sub/**",
+    "edited": ["AGENTS.md", "sub/AGENTS.md"],
+    "files": {
+      "AGENTS.md": "<!-- testbud:enforce eslint/no-console -->\nSee `src/config.ts` and `runHook`.\nUse `eslint/no-console`. <!-- testbud:ignore -->\n",
+      "sub/AGENTS.md": "<!-- testbud:ignore-file -->\n`eslint/no-console`\n"
+    }
+  },
+  {
+    "name": "lint itself says nothing",
+    "harness": "codex",
+    "expect": "silent",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md": "Use `eslint/no-console` and `@typescript-eslint/no-explicit-any`.\nBroken `testbud:symbol gone.ts#x`.\n",
+      "sub/AGENTS.md": "Keep `boundaries/dependencies`.\n"
+    }
+  },
+  {
+    "name": "SKILL.md is checked too, a plain doc is not",
+    "harness": "claude-code",
+    "expect": "fires",
+    "edited": [".claude/skills/a/SKILL.md", "docs/x.md", "gone/CLAUDE.md"],
+    "files": {
+      ".claude/skills/a/SKILL.md": "`eslint/no-console`\n",
+      "docs/x.md": "`eslint/no-console`\n"
+    }
+  }
+]

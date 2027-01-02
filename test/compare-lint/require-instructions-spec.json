@@ -1,0 +1,142 @@
+[
+  {
+    "name": "spec beside the file",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "disable marker",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "<!-- testbud-disable require-instructions-spec -->\n# Hi\n"
+    }
+  },
+  {
+    "name": "two hand-written files",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "sub/CLAUDE.md": "# Sub\n"
+    }
+  },
+  {
+    "name": "spec beside the file",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "disable marker",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "<!-- testbud-disable require-instructions-spec -->\n# Hi\n"
+    }
+  },
+  {
+    "name": "two hand-written files",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "sub/AGENTS.md": "# Sub\n"
+    }
+  },
+  {
+    "name": "SKILL.md header names a spec that is gone",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["CLAUDE.md", ".claude/skills/a/SKILL.md"],
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "<!-- testbud:sha256:0123456789abcdef compiled from gone.spec.ts -->\nx\n"
+    }
+  },
+  {
+    "name": "redirect moves the obligation",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "@AGENTS.md\n",
+      "AGENTS.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "symlinked mirror",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "a/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "AGENTS.md": "# Hi\n",
+      "a/CLAUDE.md": "# A\n"
+    }
+  },
+  {
+    "name": "named file outside discovery",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["vendor/CLAUDE.md", "CLAUDE.md"],
+    "folder": "vendor/**",
+    "config": {
+      "exclude": ["vendor/**"]
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "vendor/CLAUDE.md": "# V\n"
+    }
+  },
+  {
+    "name": "the spec is a link to nothing",
+    "harness": "claude-code",
+    "expect": "fires",
+    "links": {
+      "CLAUDE.md.spec.ts": "gone.spec.ts"
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "run from a folder below the root",
+    "harness": "claude-code",
+    "expect": "fires",
+    "cwd": "sub",
+    "files": {
+      "CLAUDE.md": "# Root\n",
+      "sub/CLAUDE.md": "# Sub\n"
+    }
+  },
+  {
+    "name": "the spec is a link to nothing",
+    "harness": "codex",
+    "expect": "fires",
+    "links": {
+      "AGENTS.md.spec.ts": "gone.spec.ts"
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "run from a folder below the root",
+    "harness": "codex",
+    "expect": "fires",
+    "cwd": "sub",
+    "files": {
+      "AGENTS.md": "# Root\n",
+      "sub/AGENTS.md": "# Sub\n"
+    }
+  }
+]

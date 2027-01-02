@@ -1,0 +1,133 @@
+[
+  {
+    "name": "both thresholds met",
+    "harness": "claude-code",
+    "expect": "silent",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:a5e7732db79b4925 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Commands\n\n- `npm run build` — Build\n- `npm test` — Test\n\n## Rules\n\n### A\n\n**Enforced by:** `ruff/F401`\n**Why:** no unused imports\n\n### B\n\n**Enforced by:** `ruff/E501`\n**Why:** short lines\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, enforce } from \"testbud/spec\";\n\nexport default instructionFile({\n  commands: { \"npm run build\": \"Build\", \"npm test\": \"Test\" },\n  rules: { a: enforce(\"ruff/F401\", \"no unused imports\"), b: enforce(\"ruff/E501\", \"short lines\") },\n});\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"build\":\"true\",\"test\":\"true\"}}",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n"
+    }
+  },
+  {
+    "name": "both thresholds missed",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"build\":\"true\",\"test\":\"true\"}}",
+      "CLAUDE.md": "# Hi\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "package.json does not parse",
+    "harness": "claude-code",
+    "expect": "fires",
+    "options": {
+      "scripts": 50
+    },
+    "files": {
+      "package.json": "{ nope",
+      "CLAUDE.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "no linter, no scripts",
+    "harness": "claude-code",
+    "expect": "silent",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "both thresholds met",
+    "harness": "codex",
+    "expect": "fires",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "AGENTS.md": "<!-- testbud:sha256:0db8fbfc9668916d compiled from AGENTS.md.spec.ts -->\n\n# AGENTS.md\n\n## Commands\n\n- `npm run build` — Build\n- `npm test` — Test\n\n## Rules\n\n### A\n\n**Enforced by:** `ruff/F401`\n**Why:** no unused imports\n\n### B\n\n**Enforced by:** `ruff/E501`\n**Why:** short lines\n",
+      "AGENTS.md.spec.ts": "import { instructionFile, enforce } from \"testbud/spec\";\n\nexport default instructionFile({\n  commands: { \"npm run build\": \"Build\", \"npm test\": \"Test\" },\n  rules: { a: enforce(\"ruff/F401\", \"no unused imports\"), b: enforce(\"ruff/E501\", \"short lines\") },\n});\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"build\":\"true\",\"test\":\"true\"}}",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n"
+    }
+  },
+  {
+    "name": "both thresholds missed",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"build\":\"true\",\"test\":\"true\"}}",
+      "AGENTS.md": "# Hi\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "package.json does not parse",
+    "harness": "codex",
+    "expect": "fires",
+    "options": {
+      "scripts": 50
+    },
+    "files": {
+      "package.json": "{ nope",
+      "AGENTS.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "no linter, no scripts",
+    "harness": "codex",
+    "expect": "silent",
+    "options": {
+      "linterRules": 80,
+      "scripts": 80
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "only linterRules missed",
+    "harness": "claude-code",
+    "expect": "fires",
+    "options": {
+      "linterRules": 50
+    },
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n",
+      "CLAUDE.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "rule on without options",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"E501\"]\n",
+      "CLAUDE.md": "# Hi\n"
+    }
+  }
+]

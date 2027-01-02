@@ -1,0 +1,71 @@
+[
+  {
+    "name": "two parents that delegate",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/agents/other/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/triager.md": "---\nname: triager\ndescription: Use for triager.\ntools: Read, Task\n---\n\nDo the work.\n",
+      ".claude/agents/other/second.md": "---\nname: second\ndescription: Use for second.\ntools: Read, Task\n---\n\nDo the work.\n",
+      ".claude/agents/fetcher.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "no delegation tool",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/triager.md": "---\nname: triager\ndescription: Use for triager.\ntools: Read\n---\n\nDo the work.\n",
+      ".claude/agents/fetcher.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "inherits all is skipped",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/triager.md": "---\nname: triager\ndescription: Use for triager.\n---\n\nDo the work.\n",
+      ".claude/agents/fetcher.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "plugins/alpha/.claude-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/agents/t.md": "---\nname: t\ndescription: Use for t.\ntools: Read, Task\n---\n\nDo the work.\n",
+      "plugins/alpha/agents/f.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n",
+      ".claude/agents/r.md": "---\nname: r\ndescription: Use for r.\ntools: Read, Task\n---\n\nDo the work.\n",
+      ".claude/agents/f.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "ambiguous name has no path",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "./.claude-plugin/plugin.json": "{\"name\":\".\",\"version\":\"1.0.0\"}",
+      "agents/triager.md": "---\nname: triager\ndescription: Use for triager.\ntools: Read, Task\n---\n\nDo the work.\n",
+      ".claude/agents/triager.md": "---\nname: triager\ndescription: Use for triager.\ntools: Read, Task\n---\n\nDo the work.\n",
+      "agents/fetcher.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "codex has no subagents",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".claude/agents/triager.md": "---\nname: triager\ndescription: Use for triager.\ntools: Read, Task\n---\n\nDo the work.\n",
+      ".claude/agents/fetcher.md": "---\nname: fetcher\ndescription: Use for fetcher.\ntools: WebFetch\n---\n\nDo the work.\n"
+    }
+  }
+]

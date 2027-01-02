@@ -1,0 +1,199 @@
+[
+  {
+    "name": "references exist",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:747e1553654a9357 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Intro\n\nRun `npm run a` then read `docs/a.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep a short.\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run a\")} then read ${file(\"docs/a.md\")}.` },\n  rules: { r: guidance(\"Keep a short.\") },\n});\n",
+      "docs/a.md": "a\n",
+      "docs/b.md": "b\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"a\":\"true\",\"b\":\"true\"}}",
+      "sub/CLAUDE.md": "<!-- testbud:sha256:c8581d7cb7b5a920 compiled from sub/CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Intro\n\nRun `npm run b` then read `docs/b.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep b short.\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run b\")} then read ${file(\"docs/b.md\")}.` },\n  rules: { r: guidance(\"Keep b short.\") },\n});\n",
+      "sub/docs/b.md": "b\n"
+    }
+  },
+  {
+    "name": "two specs, dead file and dead script",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:747e1553654a9357 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Intro\n\nRun `npm run a` then read `docs/a.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep a short.\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run a\")} then read ${file(\"docs/a.md\")}.` },\n  rules: { r: guidance(\"Keep a short.\") },\n});\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{}}",
+      "sub/CLAUDE.md": "<!-- testbud:sha256:c8581d7cb7b5a920 compiled from sub/CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Intro\n\nRun `npm run b` then read `docs/b.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep b short.\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run b\")} then read ${file(\"docs/b.md\")}.` },\n  rules: { r: guidance(\"Keep b short.\") },\n});\n"
+    }
+  },
+  {
+    "name": "references exist",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "<!-- testbud:sha256:a667b53c75a3fc48 compiled from AGENTS.md.spec.ts -->\n\n# AGENTS.md\n\n## Intro\n\nRun `npm run a` then read `docs/a.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep a short.\n",
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run a\")} then read ${file(\"docs/a.md\")}.` },\n  rules: { r: guidance(\"Keep a short.\") },\n});\n",
+      "docs/a.md": "a\n",
+      "docs/b.md": "b\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"a\":\"true\",\"b\":\"true\"}}",
+      "sub/AGENTS.md": "<!-- testbud:sha256:c9d98c8850304d87 compiled from sub/AGENTS.md.spec.ts -->\n\n# AGENTS.md\n\n## Intro\n\nRun `npm run b` then read `docs/b.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep b short.\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run b\")} then read ${file(\"docs/b.md\")}.` },\n  rules: { r: guidance(\"Keep b short.\") },\n});\n",
+      "sub/docs/b.md": "b\n"
+    }
+  },
+  {
+    "name": "two specs, dead file and dead script",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md": "<!-- testbud:sha256:a667b53c75a3fc48 compiled from AGENTS.md.spec.ts -->\n\n# AGENTS.md\n\n## Intro\n\nRun `npm run a` then read `docs/a.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep a short.\n",
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run a\")} then read ${file(\"docs/a.md\")}.` },\n  rules: { r: guidance(\"Keep a short.\") },\n});\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{}}",
+      "sub/AGENTS.md": "<!-- testbud:sha256:c9d98c8850304d87 compiled from sub/AGENTS.md.spec.ts -->\n\n# AGENTS.md\n\n## Intro\n\nRun `npm run b` then read `docs/b.md`.\n\n## Rules\n\n### R\n\n**Guidance only** — Keep b short.\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance, prose, cmd, file } from \"testbud/spec\";\n\nexport default instructionFile({\n  sections: { intro: prose`Run ${cmd(\"npm run b\")} then read ${file(\"docs/b.md\")}.` },\n  rules: { r: guidance(\"Keep b short.\") },\n});\n"
+    }
+  },
+  {
+    "name": "enforce rules enabled",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:f431c57183d36902 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Rules\n\n### A\n\n**Enforced by:** `ruff/F401`\n**Why:** no unused imports\n\n### B\n\n**Enforced by:** `ruff/T201`\n**Why:** no print\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, enforce } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { a: enforce(\"ruff/F401\", \"no unused imports\"), b: enforce(\"ruff/T201\", \"no print\") },\n});\n",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\", \"T201\"]\n"
+    }
+  },
+  {
+    "name": "enforce rules switched off",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:f431c57183d36902 compiled from CLAUDE.md.spec.ts -->\n\n# CLAUDE.md\n\n## Rules\n\n### A\n\n**Enforced by:** `ruff/F401`\n**Why:** no unused imports\n\n### B\n\n**Enforced by:** `ruff/T201`\n**Why:** no print\n",
+      "CLAUDE.md.spec.ts": "import { instructionFile, enforce } from \"testbud/spec\";\n\nexport default instructionFile({\n  rules: { a: enforce(\"ruff/F401\", \"no unused imports\"), b: enforce(\"ruff/T201\", \"no print\") },\n});\n",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"E501\"]\n"
+    }
+  },
+  {
+    "name": "skill and agent spec references exist",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      ".claude/agents/g.md": "---\nname: g\ndescription: Use when testing.\ntools: Read\n---\n\n<!-- testbud:sha256:c2efcc85682e95ea compiled from .claude/agents/g.md.spec.ts -->\n\n<!-- testbud:purity:read-only -->\n\nSee `docs/g.md`.\n",
+      ".claude/agents/g.md.spec.ts": "import { experimental_agent as agent, file, prose } from \"testbud/spec\";\n\nexport default agent({\n  name: \"g\",\n  description: \"Use when testing.\",\n  tools: [\"Read\"],\n  purity: \"read-only\",\n  body: prose`See ${file(\"docs/g.md\")}.`,\n});\n",
+      ".claude/skills/s/SKILL.md": "---\nname: s\ndescription: Use when testing.\n---\n\n<!-- testbud:sha256:bfd71dc70df8e115 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\n<!-- testbud:purity:unrestricted -->\n\nSee `docs/s.md`.\n",
+      ".claude/skills/s/SKILL.md.spec.ts": "import { experimental_skill as skill, file, prose } from \"testbud/spec\";\n\nexport default skill({\n  name: \"s\",\n  description: \"Use when testing.\",\n  purity: \"dangerously-unrestricted\",\n  body: prose`See ${file(\"docs/s.md\")}.`,\n});\n",
+      "docs/g.md": "g\n",
+      "docs/s.md": "s\n"
+    }
+  },
+  {
+    "name": "skill and agent spec dead file",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/agents/**",
+    "files": {
+      ".claude/agents/g.md": "---\nname: g\ndescription: Use when testing.\ntools: Read\n---\n\n<!-- testbud:sha256:c2efcc85682e95ea compiled from .claude/agents/g.md.spec.ts -->\n\n<!-- testbud:purity:read-only -->\n\nSee `docs/g.md`.\n",
+      ".claude/agents/g.md.spec.ts": "import { experimental_agent as agent, file, prose } from \"testbud/spec\";\n\nexport default agent({\n  name: \"g\",\n  description: \"Use when testing.\",\n  tools: [\"Read\"],\n  purity: \"read-only\",\n  body: prose`See ${file(\"docs/g.md\")}.`,\n});\n",
+      ".claude/skills/s/SKILL.md": "---\nname: s\ndescription: Use when testing.\n---\n\n<!-- testbud:sha256:bfd71dc70df8e115 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\n<!-- testbud:purity:unrestricted -->\n\nSee `docs/s.md`.\n",
+      ".claude/skills/s/SKILL.md.spec.ts": "import { experimental_skill as skill, file, prose } from \"testbud/spec\";\n\nexport default skill({\n  name: \"s\",\n  description: \"Use when testing.\",\n  purity: \"dangerously-unrestricted\",\n  body: prose`See ${file(\"docs/s.md\")}.`,\n});\n"
+    }
+  },
+  {
+    "name": "fenced skill intact",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      ".claude/agents/s-fence.md": "---\nname: s-fence\ndescription: Runs the s skill with read-only tools. Started by that skill; not for direct use.\ntools: Read\n---\n\n<!-- testbud:sha256:182f97cf8239f931 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\n<!-- testbud:purity:pure -->\n\nYou carry out the s skill. Your tools are limited to the ones it may use.\n",
+      ".claude/skills/s/SKILL.md": "---\nname: s\ndescription: Use when testing.\ncontext: fork\nagent: s-fence\n---\n\n<!-- testbud:sha256:7301431c06d68aa6 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\nRead it.\n",
+      ".claude/skills/s/SKILL.md.spec.ts": "import { experimental_skill as skill } from \"testbud/spec\";\n\nexport default skill({\n  name: \"s\",\n  description: \"Use when testing.\",\n  harnesses: [{ harness: \"claude-code\", options: { context: \"fork\", agent: { tools: [\"Read\"] } } }],\n  purity: \"pure\",\n  body: \"Read it.\",\n});\n"
+    }
+  },
+  {
+    "name": "fenced skill whose agent file is gone",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      ".claude/skills/s/SKILL.md": "---\nname: s\ndescription: Use when testing.\ncontext: fork\nagent: s-fence\n---\n\n<!-- testbud:sha256:7301431c06d68aa6 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\nRead it.\n",
+      ".claude/skills/s/SKILL.md.spec.ts": "import { experimental_skill as skill } from \"testbud/spec\";\n\nexport default skill({\n  name: \"s\",\n  description: \"Use when testing.\",\n  harnesses: [{ harness: \"claude-code\", options: { context: \"fork\", agent: { tools: [\"Read\"] } } }],\n  purity: \"pure\",\n  body: \"Read it.\",\n});\n"
+    }
+  },
+  {
+    "name": "fenced skill whose spec no longer loads",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      ".claude/agents/s-fence.md": "---\nname: s-fence\ndescription: Runs the s skill with read-only tools. Started by that skill; not for direct use.\ntools: Read\n---\n\n<!-- testbud:sha256:182f97cf8239f931 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\n<!-- testbud:purity:pure -->\n\nYou carry out the s skill. Your tools are limited to the ones it may use.\n",
+      ".claude/skills/s/SKILL.md": "---\nname: s\ndescription: Use when testing.\ncontext: fork\nagent: s-fence\n---\n\n<!-- testbud:sha256:7301431c06d68aa6 compiled from .claude/skills/s/SKILL.md.spec.ts -->\n\nRead it.\n",
+      ".claude/skills/s/SKILL.md.spec.ts": "import \"./missing.js\";\nimport { experimental_skill as skill } from \"testbud/spec\";\n\nexport default skill({\n  name: \"s\",\n  description: \"Use when testing.\",\n  harnesses: [{ harness: \"claude-code\", options: { context: \"fork\", agent: { tools: [\"Read\"] } } }],\n  purity: \"pure\",\n  body: \"Read it.\",\n});\n"
+    }
+  },
+  {
+    "name": "railway agent exists",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      ".claude/agents/real.md": "---\nname: real\ndescription: Use for real.\ntools: Read\n---\n\n<!-- testbud:sha256:2db29e04c2e6725c compiled from .claude/agents/real.md.spec.ts -->\n\n<!-- testbud:purity:read-only -->\n\nWork.\n",
+      ".claude/agents/real.md.spec.ts": "import { experimental_agent as agent } from \"testbud/spec\";\n\nexport default agent({ name: \"real\", description: \"Use for real.\", tools: [\"Read\"], purity: \"read-only\", body: \"Work.\" });\n",
+      ".claude/commands/ship.md": "<!-- testbud:sha256:58217489e46e2041 compiled from .claude/commands/ship.md.spec.ts -->\n\n# Railway: ship\n\nDispatch these subagents on the **success track**, in order. Each returns a result block (`testbud:ok` / `testbud:err`). If a step returns an error, stop the success track and run the error handler with that error payload.\n\n## Success track\n\n1. **real**\n",
+      ".claude/commands/ship.md.spec.ts": "export default { _specType: \"railway\", name: \"ship\", steps: [{ _step: \"delegate\", agent: \"real\" }] };\n"
+    }
+  },
+  {
+    "name": "railway names a missing agent",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      ".claude/commands/ship.md": "<!-- testbud:sha256:58217489e46e2041 compiled from .claude/commands/ship.md.spec.ts -->\n\n# Railway: ship\n\nDispatch these subagents on the **success track**, in order. Each returns a result block (`testbud:ok` / `testbud:err`). If a step returns an error, stop the success track and run the error handler with that error payload.\n\n## Success track\n\n1. **real**\n",
+      ".claude/commands/ship.md.spec.ts": "export default { _specType: \"railway\", name: \"ship\", steps: [{ _step: \"delegate\", agent: \"real\" }] };\n"
+    }
+  },
+  {
+    "name": "typed pipeline names a missing agent",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      ".claude/commands/ship.md": "<!-- testbud:sha256:58217489e46e2041 compiled from .claude/commands/ship.md.spec.ts -->\n\n# Railway: ship\n\nDispatch these subagents on the **success track**, in order. Each returns a result block (`testbud:ok` / `testbud:err`). If a step returns an error, stop the success track and run the error handler with that error payload.\n\n## Success track\n\n1. **real**\n",
+      ".claude/commands/ship.md.spec.ts": "export default { _specType: \"pipeline\", railway: { _specType: \"railway\", name: \"ship\", steps: [{ _step: \"delegate\", agent: \"real\" }] } };\n"
+    }
+  },
+  {
+    "name": "header names a spec that is gone",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:0123456789abcdef compiled from gone.spec.ts -->\n# Hi\n"
+    }
+  },
+  {
+    "name": "header names a spec that is gone",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      "AGENTS.md": "<!-- testbud:sha256:0123456789abcdef compiled from gone.spec.ts -->\n# Hi\n"
+    }
+  },
+  {
+    "name": "the compiled header names a spec that is a link to nothing",
+    "harness": "claude-code",
+    "expect": "fires",
+    "links": {
+      "CLAUDE.md.spec.ts": "gone.spec.ts"
+    },
+    "files": {
+      "CLAUDE.md": "<!-- testbud:sha256:0123456789abcdef compiled from CLAUDE.md.spec.ts -->\n\n# Hi\n"
+    }
+  },
+  {
+    "name": "the compiled header names a spec that is a link to nothing",
+    "harness": "codex",
+    "expect": "fires",
+    "links": {
+      "AGENTS.md.spec.ts": "gone.spec.ts"
+    },
+    "files": {
+      "AGENTS.md": "<!-- testbud:sha256:0123456789abcdef compiled from AGENTS.md.spec.ts -->\n\n# Hi\n"
+    }
+  }
+]

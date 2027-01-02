@@ -1,0 +1,61 @@
+[
+  {
+    "name": "symbols resolve",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "src/a.ts": "export function present() {}\n",
+      "src/b.py": "def here():\n    pass\n",
+      "x.unknownext": "x\n",
+      "CLAUDE.md": "Use `testbud:symbol src/a.ts#present` and `testbud:symbol src/b.py#here`.\n\nBare `src/a.ts#absent` is not a mark.\n\n```\n`testbud:symbol src/a.ts#fenced`\n```\n"
+    }
+  },
+  {
+    "name": "missing symbol, missing file, two files",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "src/a.ts": "export function present() {}\n",
+      "src/b.py": "def here():\n    pass\n",
+      "x.unknownext": "x\n",
+      "CLAUDE.md": "Use `testbud:symbol src/a.ts#absent`.\nAnd `testbud:symbol src/gone.ts#x`.\nAnd `testbud:symbol x.unknownext#y`.\n",
+      "sub/CLAUDE.md": "Use `testbud:symbol ../src/b.py::nothere`.\n"
+    }
+  },
+  {
+    "name": "symbols resolve",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "src/a.ts": "export function present() {}\n",
+      "src/b.py": "def here():\n    pass\n",
+      "x.unknownext": "x\n",
+      "AGENTS.md": "Use `testbud:symbol src/a.ts#present` and `testbud:symbol src/b.py#here`.\n\nBare `src/a.ts#absent` is not a mark.\n\n```\n`testbud:symbol src/a.ts#fenced`\n```\n"
+    }
+  },
+  {
+    "name": "missing symbol, missing file, two files",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "src/a.ts": "export function present() {}\n",
+      "src/b.py": "def here():\n    pass\n",
+      "x.unknownext": "x\n",
+      "AGENTS.md": "Use `testbud:symbol src/a.ts#absent`.\nAnd `testbud:symbol src/gone.ts#x`.\nAnd `testbud:symbol x.unknownext#y`.\n",
+      "sub/AGENTS.md": "Use `testbud:symbol ../src/b.py::nothere`.\n"
+    }
+  },
+  {
+    "name": "only an unsupported language",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "src/a.ts": "export function present() {}\n",
+      "src/b.py": "def here():\n    pass\n",
+      "x.unknownext": "x\n",
+      "CLAUDE.md": "`testbud:symbol x.unknownext#y`\n"
+    }
+  }
+]

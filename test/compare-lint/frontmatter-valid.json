@@ -1,0 +1,103 @@
+[
+  {
+    "name": "valid yaml",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use this when needed.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "No frontmatter.\n"
+    }
+  },
+  {
+    "name": "dropped in two skills",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/skills/a/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "lenient stays a warning",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/skills/b/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use this when: the user asks\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "plugins/alpha/.claude-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/skills/n/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n",
+      ".claude/skills/r/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "valid yaml",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use this when needed.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "No frontmatter.\n"
+    }
+  },
+  {
+    "name": "dropped in two skills",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": ".agents/skills/a/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "lenient stays a warning",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": ".agents/skills/b/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use this when: the user asks\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "codex",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "plugins/alpha/.codex-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/skills/n/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n",
+      ".agents/skills/r/SKILL.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "agent and rule file",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/rules/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/g.md": "---\nname: a\ndescription: \"unclosed\n---\n\nBody.\n",
+      ".claude/rules/r.md": "---\npaths: [\"a\n---\nx\n"
+    }
+  }
+]

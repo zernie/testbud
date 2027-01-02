@@ -144,6 +144,7 @@
     "test:real-agent": "npm run build && vitest run --project real-agent",
     "test:integration": "npm run build && vitest run --project integration",
     "test:real-repos": "npm run build && vitest run --config vitest.real-repos.config.ts",
+    "compare:lint": "tsx tools/compare-lint.ts",
     "real-repos:update": "npm run build && tsx tools/update-real-repos.ts",
     "test:e2e": "npm run build && vitest run --project e2e",
     "test:harness": "npm run build && node dist/cli.js test",

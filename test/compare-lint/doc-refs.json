@@ -1,0 +1,70 @@
+[
+  {
+    "name": "refs resolve or are ignored",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "```ts\nfile(\"package.json\"); cmd(\"npm run ok\");\n```\n<!-- testbud:ignore -->\n```ts\nfile(\"no.md\")\n```\n",
+      "docs/b.md": "<!-- testbud:ignore-file -->\n```ts\nfile(\"no.md\")\n```\n"
+    }
+  },
+  {
+    "name": "broken refs in two files",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "other/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "```ts\nfile(\"no.md\");\ncmd(\"npm run nope\");\n```\n",
+      "other/b.md": "x\n\n```ts\nenforce(\"ruff/NOPE999\");\nfile(\"gone.md\");\n```\n",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n"
+    }
+  },
+  {
+    "name": "package.json does not parse",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "package.json": "{ nope",
+      "docs/a.md": "```ts\ncmd(\"npm run x\")\n```\n"
+    }
+  },
+  {
+    "name": "refs resolve or are ignored",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "```ts\nfile(\"package.json\"); cmd(\"npm run ok\");\n```\n<!-- testbud:ignore -->\n```ts\nfile(\"no.md\")\n```\n",
+      "docs/b.md": "<!-- testbud:ignore-file -->\n```ts\nfile(\"no.md\")\n```\n"
+    }
+  },
+  {
+    "name": "broken refs in two files",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "other/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "package.json": "{\"name\":\"x\",\"version\":\"1.0.0\",\"scripts\":{\"ok\":\"true\"}}",
+      "docs/a.md": "```ts\nfile(\"no.md\");\ncmd(\"npm run nope\");\n```\n",
+      "other/b.md": "x\n\n```ts\nenforce(\"ruff/NOPE999\");\nfile(\"gone.md\");\n```\n",
+      "pyproject.toml": "[tool.ruff.lint]\nselect = [\"F401\"]\n"
+    }
+  },
+  {
+    "name": "package.json does not parse",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "package.json": "{ nope",
+      "docs/a.md": "```ts\ncmd(\"npm run x\")\n```\n"
+    }
+  }
+]

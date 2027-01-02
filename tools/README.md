@@ -19,6 +19,20 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
   the first time, into `~/.cache/testbud-real-repos`. Answer the questions by
   hand; their number may not grow. Live.
 
+## Live — before a large change to the rules
+
+- **`compare-lint.ts`** — run two builds of `lint` over the 225 small
+  repositories of `test/compare-lint/` and list every difference: exit code, and
+  each finding's rule, severity, file and count. Each file is also named as `X`,
+  `./X` and by its full path, which must all get one answer. It does not compare
+  the words of a message, so read those in the diff. **Run when:** a refactor of
+  the rules, of how `lint` reads files or of its report is ready for review, with
+  `main` as the old build. Usage: build both checkouts, then
+  `npm run compare:lint -- <old>/dist/cli.js <new>/dist/cli.js [rule]`. About
+  5 minutes for all rules on 4 cores. Exit 0: the same. 1: differences, each
+  listed; some may be meant. 2: a case compared nothing, so fix the case first. A
+  new case goes into the file of its rule. Live.
+
 ## Live — harness ground truth
 
 - **`measure-hook-matcher-semantics.mjs`** — measure how the harness ACTUALLY

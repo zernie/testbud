@@ -1,0 +1,137 @@
+[
+  {
+    "name": "every doc linked",
+    "harness": "claude-code",
+    "expect": "silent",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "files": {
+      "CLAUDE.md": "See [a](docs/a/one.md) and `docs/b/two.md`.\n",
+      "docs/a/one.md": "[x](../c.md)\n",
+      "docs/b/two.md": "2\n",
+      "docs/c.md": "3\n",
+      "docs/d.md": "<!-- testbud-disable orphan-docs -->\n"
+    }
+  },
+  {
+    "name": "two orphans",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "docs/a/**",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "docs/a/one.md": "[self](one.md)\n",
+      "docs/b/two.md": "2\n",
+      "docs/SKILL.md": "not a doc\n"
+    }
+  },
+  {
+    "name": "no orphans block",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "docs/a.md": "a\n"
+    }
+  },
+  {
+    "name": "every doc linked",
+    "harness": "codex",
+    "expect": "silent",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "files": {
+      "AGENTS.md": "See [a](docs/a/one.md) and `docs/b/two.md`.\n",
+      "docs/a/one.md": "[x](../c.md)\n",
+      "docs/b/two.md": "2\n",
+      "docs/c.md": "3\n",
+      "docs/d.md": "<!-- testbud-disable orphan-docs -->\n"
+    }
+  },
+  {
+    "name": "two orphans",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "docs/a/**",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "docs/a/one.md": "[self](one.md)\n",
+      "docs/b/two.md": "2\n",
+      "docs/SKILL.md": "not a doc\n"
+    }
+  },
+  {
+    "name": "no orphans block",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "docs/a.md": "a\n"
+    }
+  },
+  {
+    "name": "default include and excluded corpus",
+    "harness": "claude-code",
+    "expect": "fires",
+    "config": {
+      "orphans": {},
+      "exclude": ["vendor/**"]
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "docs/a.md": "a\n",
+      "docs/b.md": "b\n",
+      "vendor/r.md": "[a](../docs/a.md)\n"
+    }
+  },
+  {
+    "name": "a doc is a link to nothing",
+    "harness": "claude-code",
+    "expect": "fires",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "links": {
+      "docs/dead.md": "nowhere.md"
+    },
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "docs/alone.md": "alone\n"
+    }
+  },
+  {
+    "name": "a doc is a link to nothing",
+    "harness": "codex",
+    "expect": "fires",
+    "config": {
+      "orphans": {
+        "include": ["docs/**/*.md"]
+      }
+    },
+    "links": {
+      "docs/dead.md": "nowhere.md"
+    },
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      "docs/alone.md": "alone\n"
+    }
+  }
+]

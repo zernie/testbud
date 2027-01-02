@@ -1,0 +1,56 @@
+[
+  {
+    "name": "two untested agents",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": ".claude/agents/a.md",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/a.md": "---\nname: a\ndescription: Use for a.\ntools: Read\n---\n\nDo the work.\n",
+      ".claude/agents/b.md": "---\nname: b\ndescription: Use for b.\ntools: Read\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "colocated tests",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/a.md": "---\nname: a\ndescription: Use for a.\ntools: Read\n---\n\nDo the work.\n",
+      ".claude/agents/b.md": "---\nname: b\ndescription: Use for b.\ntools: Read\n---\n\nDo the work.\n",
+      ".claude/agents/a.harness.mjs": "// test for a\n",
+      ".claude/agents/b.eval.mjs": "// test for b\n"
+    }
+  },
+  {
+    "name": "nested plugin, all bundles",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": ["--bundles=all"],
+    "folder": "plugins/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      "plugins/alpha/.claude-plugin/plugin.json": "{\"name\":\"alpha\",\"version\":\"1.0.0\"}",
+      "plugins/alpha/agents/n.md": "---\nname: n\ndescription: Use for n.\ntools: Read\n---\n\nDo the work.\n",
+      ".claude/agents/r.md": "---\nname: r\ndescription: Use for r.\ntools: Read\n---\n\nDo the work.\n"
+    }
+  },
+  {
+    "name": "ignore-test marker",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/agents/a.md": "---\nname: a\ndescription: d\ntools: Read\n---\n<!-- testbud:ignore-test -->\n"
+    }
+  },
+  {
+    "name": "no subagents on codex",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".claude/agents/a.md": "---\nname: a\ndescription: Use for a.\ntools: Read\n---\n\nDo the work.\n"
+    }
+  }
+]

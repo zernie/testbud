@@ -1,0 +1,86 @@
+[
+  {
+    "name": "two skills without a spec, named",
+    "harness": "claude-code",
+    "expect": "fires",
+    "args": [
+      "CLAUDE.md",
+      ".claude/skills/a/SKILL.md",
+      ".claude/skills/b/SKILL.md"
+    ],
+    "folder": ".claude/skills/a/**",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "plain lint does not look at SKILL.md",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "spec or disable marker",
+    "harness": "claude-code",
+    "expect": "silent",
+    "args": [
+      "CLAUDE.md",
+      ".claude/skills/a/SKILL.md",
+      ".claude/skills/b/SKILL.md"
+    ],
+    "files": {
+      "CLAUDE.md": "# Hi\n",
+      ".claude/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".claude/skills/b/SKILL.md": "---\nname: b\ndescription: d\n---\n\n<!-- testbud-disable require-instructions-spec -->\n",
+      ".claude/skills/a/SKILL.md.spec.ts": "export default {};\n"
+    }
+  },
+  {
+    "name": "two skills without a spec, named",
+    "harness": "codex",
+    "expect": "fires",
+    "args": [
+      "AGENTS.md",
+      ".agents/skills/a/SKILL.md",
+      ".agents/skills/b/SKILL.md"
+    ],
+    "folder": ".agents/skills/a/**",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "plain lint does not look at SKILL.md",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: Use when you need b.\n---\n\nBody.\n"
+    }
+  },
+  {
+    "name": "spec or disable marker",
+    "harness": "codex",
+    "expect": "silent",
+    "args": [
+      "AGENTS.md",
+      ".agents/skills/a/SKILL.md",
+      ".agents/skills/b/SKILL.md"
+    ],
+    "files": {
+      "AGENTS.md": "# Hi\n",
+      ".agents/skills/a/SKILL.md": "---\nname: a\ndescription: Use when you need a.\n---\n\nBody.\n",
+      ".agents/skills/b/SKILL.md": "---\nname: b\ndescription: d\n---\n\n<!-- testbud-disable require-instructions-spec -->\n",
+      ".agents/skills/a/SKILL.md.spec.ts": "export default {};\n"
+    }
+  }
+]

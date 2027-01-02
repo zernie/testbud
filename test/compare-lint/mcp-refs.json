@@ -1,0 +1,116 @@
+[
+  {
+    "name": "marks on a declared server are unchecked",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      ".mcp.json": "{\"mcpServers\":{\"real\":{\"command\":\"node\",\"args\":[\"s.js\"]}}}",
+      "CLAUDE.md": "`testbud:mcp real#tool` `testbud:mcp real#other`\n"
+    }
+  },
+  {
+    "name": "no marks",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      ".mcp.json": "{\"mcpServers\":{\"real\":{\"command\":\"node\",\"args\":[\"s.js\"]}}}",
+      "CLAUDE.md": "`real#tool`\n"
+    }
+  },
+  {
+    "name": "no MCP config: marks are skipped",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md": "`testbud:mcp ghost#tool`\n"
+    }
+  },
+  {
+    "name": "undeclared server in two files",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      ".mcp.json": "{\"mcpServers\":{\"real\":{\"command\":\"node\",\"args\":[\"s.js\"]}}}",
+      "CLAUDE.md": "`testbud:mcp ghost#tool`\n`testbud:mcp real#tool`\n",
+      "sub/CLAUDE.md": "a\n\n`testbud:mcp phantom#x` `testbud:mcp spook#y`\n"
+    }
+  },
+  {
+    "name": "config does not parse, marks present",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      ".mcp.json": "{ not [valid",
+      "CLAUDE.md": "`testbud:mcp real#tool`\n",
+      "sub/CLAUDE.md": "`testbud:mcp real#tool`\n"
+    }
+  },
+  {
+    "name": "config does not parse, no marks",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      ".mcp.json": "{ not [valid",
+      "CLAUDE.md": "# Hi\n"
+    }
+  },
+  {
+    "name": "marks on a declared server are unchecked",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      ".codex/config.toml": "[mcp_servers.real]\ncommand = \"node\"\nargs = [\"s.js\"]\n",
+      "AGENTS.md": "`testbud:mcp real#tool` `testbud:mcp real#other`\n"
+    }
+  },
+  {
+    "name": "no marks",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      ".codex/config.toml": "[mcp_servers.real]\ncommand = \"node\"\nargs = [\"s.js\"]\n",
+      "AGENTS.md": "`real#tool`\n"
+    }
+  },
+  {
+    "name": "no MCP config: marks are skipped",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md": "`testbud:mcp ghost#tool`\n"
+    }
+  },
+  {
+    "name": "undeclared server in two files",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      ".codex/config.toml": "[mcp_servers.real]\ncommand = \"node\"\nargs = [\"s.js\"]\n",
+      "AGENTS.md": "`testbud:mcp ghost#tool`\n`testbud:mcp real#tool`\n",
+      "sub/AGENTS.md": "a\n\n`testbud:mcp phantom#x` `testbud:mcp spook#y`\n"
+    }
+  },
+  {
+    "name": "config does not parse, marks present",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      ".codex/config.toml": "{ not [valid",
+      "AGENTS.md": "`testbud:mcp real#tool`\n",
+      "sub/AGENTS.md": "`testbud:mcp real#tool`\n"
+    }
+  },
+  {
+    "name": "config does not parse, no marks",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      ".codex/config.toml": "{ not [valid",
+      "AGENTS.md": "# Hi\n"
+    }
+  }
+]

@@ -1,0 +1,94 @@
+[
+  {
+    "name": "no keyFiles",
+    "harness": "claude-code",
+    "expect": "silent",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  // keyFiles: { a: \"b\" },\n  rules: { r: guidance(\"keyFiles: {}\") },\n});\n"
+    }
+  },
+  {
+    "name": "two specs",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"src/a.ts\": \"A\", \"src/b.ts\": \"B\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"x\": \"y\" },\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "not a literal map",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md.spec.ts": "const m = {};\nimport { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: m,\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "empty map",
+    "harness": "claude-code",
+    "expect": "fires",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: {},\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "no keyFiles",
+    "harness": "codex",
+    "expect": "silent",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  // keyFiles: { a: \"b\" },\n  rules: { r: guidance(\"keyFiles: {}\") },\n});\n"
+    }
+  },
+  {
+    "name": "two specs",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"src/a.ts\": \"A\", \"src/b.ts\": \"B\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"x\": \"y\" },\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "not a literal map",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      "AGENTS.md.spec.ts": "const m = {};\nimport { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: m,\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "empty map",
+    "harness": "codex",
+    "expect": "fires",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: {},\n  rules: { r: guidance(\"x\") },\n});\n"
+    }
+  },
+  {
+    "name": "two specs, each beside its file",
+    "harness": "claude-code",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"src/a.ts\": \"A\", \"src/b.ts\": \"B\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "sub/CLAUDE.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"x\": \"y\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "CLAUDE.md": "# By hand\n",
+      "sub/CLAUDE.md": "# By hand\n"
+    }
+  },
+  {
+    "name": "two specs, each beside its file",
+    "harness": "codex",
+    "expect": "fires",
+    "folder": "sub/**",
+    "files": {
+      "AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"src/a.ts\": \"A\", \"src/b.ts\": \"B\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "sub/AGENTS.md.spec.ts": "import { instructionFile, guidance } from \"testbud/spec\";\n\nexport default instructionFile({\n  keyFiles: { \"x\": \"y\" },\n  rules: { r: guidance(\"x\") },\n});\n",
+      "AGENTS.md": "# By hand\n",
+      "sub/AGENTS.md": "# By hand\n"
+    }
+  }
+]

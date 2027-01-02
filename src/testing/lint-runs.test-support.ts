@@ -24,9 +24,10 @@ import {
   type Answer,
   type Asked,
   type Printed,
+  type Repo,
   type Said,
 } from "./compare-lint.test-support.js";
-import type { Ask, Trial } from "./lint-cases.test-support.js";
+import { pathsOf, type Ask, type Trial } from "./lint-cases.test-support.js";
 import type { Job } from "./lint-worker.test-support.js";
 
 const exec = promisify(execFile);
@@ -134,21 +135,22 @@ const waysOf = (ask: Ask, folder: string): readonly string[] =>
 /** One build's answers to one question, a fact list per way to name the file. */
 async function answersOf(
   build: Build,
-  at: string,
+  repo: Repo,
   { ask, cwd }: { readonly ask: Ask; readonly cwd: string },
 ): Promise<readonly Said[]> {
+  const { at } = repo;
   const folder = join(at, cwd);
   if (ask.by === "edit-hook")
     return [
       saidIn(
         { by: ask.by, said: ask.files.map((f) => edited(build, at, f)) },
-        at,
+        repo,
       ),
     ];
   const said: Said[] = [];
   for (const way of waysOf(ask, folder)) {
     const args = ask.by === "lint" ? ask.args : [way];
-    said.push(saidIn(await lintIn(build, folder, args), at));
+    said.push(saidIn(await lintIn(build, folder, args), repo));
   }
   return said;
 }
@@ -169,11 +171,12 @@ async function asked(
   await layDown(a, trial);
   await cp(a, b, { recursive: true, verbatimSymlinks: true });
   const cwd = trial.of.cwd ?? "";
+  const files = pathsOf(trial.of);
   const all: Asked[] = [];
   for (const ask of trial.asks) {
     const [before, after] = await Promise.all([
-      answersOf(lane.old, a, { ask, cwd }),
-      answersOf(lane.new, b, { ask, cwd }),
+      answersOf(lane.old, { at: a, files }, { ask, cwd }),
+      answersOf(lane.new, { at: b, files }, { ask, cwd }),
     ]);
     const answers = waysOf(ask, "<repo>").flatMap((as, n) => {
       const [old, now] = [before[n], after[n]];

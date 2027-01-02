@@ -7,14 +7,17 @@
  * build that stamps another way says so in every such case, on both sides.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, posix } from "node:path";
 
 import * as Schema from "effect/Schema";
+import { unique } from "remeda";
 
 import { ADAPTERS } from "../adapter-registry.js";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const CASES = join(ROOT, "test", "compare-lint");
+
+const SPEC = ".spec.ts";
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Json = Schema.Record(Schema.String, Schema.Unknown);
@@ -52,6 +55,24 @@ export const lintCases = (): readonly LintCase[] =>
       rule: basename(file, ".json"),
     })),
   );
+
+/**
+ * Every path a message may name: each file, twice when it is in a linked folder,
+ * and the file each spec compiles to, which need not be there.
+ */
+export function pathsOf({ files, links = {} }: LintCase): readonly string[] {
+  const linked = Object.entries(links).flatMap(([link, target]) => {
+    const real = `${posix.join(posix.dirname(link), target)}/`;
+    return Object.keys(files)
+      .filter((file) => file.startsWith(real))
+      .map((file) => `${link}/${file.slice(real.length)}`);
+  });
+  const paths = [...Object.keys(files), ...Object.keys(links), ...linked];
+  const compiled = paths
+    .filter((path) => path.endsWith(SPEC))
+    .map((path) => path.slice(0, -SPEC.length));
+  return unique([...paths, ...compiled]);
+}
 
 /** How a run sets the rule: as it comes, at `"error"`, or off for one folder. */
 export type Setting = "default" | "error" | "off in a folder";

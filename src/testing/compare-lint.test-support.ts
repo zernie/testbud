@@ -2,9 +2,10 @@
  * What two builds of `lint` said, compared. Pure: `lint-runs.test-support.ts`
  * runs them, `tools/compare-lint.ts` prints the answer.
  *
- * COMPARED: the exit code, and of every finding its rule, its severity, its file
- * and how many there are. NOT COMPARED: the words of a message, and the rest of
- * the log.
+ * COMPARED: the exit code, and of every finding its rule, its severity, the files
+ * it is about and how many there are. A finding's files are the files of the
+ * repository its message names, since some rules name theirs nowhere else. NOT
+ * COMPARED: the other words of a message, and the rest of the log.
  */
 import * as Schema from "effect/Schema";
 import { countBy, entries, groupBy, pipe, sortBy } from "remeda";
@@ -39,6 +40,7 @@ const Report = Schema.Struct({
     Schema.Struct({
       rule: Schema.optional(Schema.NullOr(Schema.String)),
       kind: Schema.String,
+      message: Schema.String,
       count: Schema.optional(Schema.Number),
     }),
   ),
@@ -50,8 +52,25 @@ const readReport = Schema.decodeUnknownResult(Schema.fromJsonString(Report));
 const documentIn = (out: string): string =>
   out.startsWith("{") ? out : out.slice(out.indexOf("\n{\n") + 1);
 
+/** The repository a build was run in: where it is, and every file put there. */
+export interface Repo {
+  readonly at: string;
+  readonly files: readonly string[];
+}
+
+/** The files of `repo` that `message` names, or the words for none. */
+function filesIn(message: string, { at, files }: Repo): string {
+  const named = new Set(
+    message
+      .replaceAll(`${at}/`, "")
+      .split(/[^\w./@-]+/)
+      .map((word) => word.replace(/^\.\//, "").replace(/\.$/, "")),
+  );
+  return files.filter((file) => named.has(file)).join(" and ") || "no file";
+}
+
 /** One `::warning file=a.md::[rule] words` line, as GitHub reads it: what it is about. */
-function annotationIn(line: string, at: string): readonly string[] {
+function annotationIn(line: string, { at }: Repo): readonly string[] {
   if (!line.startsWith("::")) return [];
   const [head = "", ...words] = line.slice(2).split("::");
   const [kind, file = "no file"] = head.split(" file=");
@@ -68,39 +87,43 @@ const counted = (facts: readonly string[]): readonly string[] =>
     sortBy(([fact]) => fact),
   ).map(([fact, times]) => `${fact} ×${String(times)}`);
 
-/** A build's answer as facts. `at` is the repository, in full. */
-export const saidIn = (answer: Answer, at: string): Said =>
+/** A build's answer as facts. */
+export const saidIn = (answer: Answer, repo: Repo): Said =>
   answer.by === "lint"
-    ? lintSaid(answer, at)
+    ? lintSaid(answer, repo)
     : {
         kind: "facts",
         facts: answer.said.map(({ exit, out }, n) => {
-          const words = out === "" ? "" : `: ${out.replaceAll(at, "")}`;
+          const words = out === "" ? "" : `: ${out.replaceAll(repo.at, "")}`;
           return `exit ${String(exit)} for edit ${String(n + 1)}${words}`;
         }),
       };
 
 function lintSaid(
   { report, annotated }: Extract<Answer, { by: "lint" }>,
-  at: string,
+  repo: Repo,
 ): Said {
   const read = readReport(documentIn(report.out));
   if (read._tag === "Failure")
     return {
       kind: "no-report",
-      printed: report.out.replaceAll(at, "").slice(0, 300),
+      printed: report.out.replaceAll(repo.at, "").slice(0, 300),
     };
   const { findings, fatal } = read.success;
   const filed = annotated.out
     .split("\n")
-    .flatMap((line) => annotationIn(line, at));
+    .flatMap((line) => annotationIn(line, repo));
   return {
     kind: "facts",
     facts: [
       `exit ${String(report.exit)}, annotated ${String(annotated.exit)}, fatal ${String(fatal.length)}`,
       ...counted(
-        findings.flatMap(({ rule, kind, count = 1 }) =>
-          Array.from({ length: count }, () => `${kind} ${rule ?? "no rule"}`),
+        findings.flatMap(({ rule, kind, message, count = 1 }) =>
+          Array.from(
+            { length: count },
+            () =>
+              `${kind} ${rule ?? "no rule"} about ${filesIn(message, repo)}`,
+          ),
         ),
       ),
       ...counted(filed),

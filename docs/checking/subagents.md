@@ -31,9 +31,10 @@ can make: a pipeline whose handoffs do not line up does not compile.
 `PreToolUse` hook that enforces the declared `tools:` list. Being a hook, it
 is tested with `runHook` like any other
 ([`runHook`](../harness-testing.md#test-a-hook-in-isolation-runhook)).
-**Partial:** the limits are proven at unit only. Claude Code does not
-tell a hook which subagent is active, so testbud cannot turn them on in a live
-session yet ([#836](https://github.com/zernie/testbud/issues/836)).
+**Partial:** the limits are proven at unit only. Claude Code names the active
+subagent in the event (`agent_type`), but testbud's limit hook does not read it
+yet, so the limits are not on in a live session
+([#836](https://github.com/zernie/testbud/issues/836)).
 
 **A typed outcome.** Give the subagent a `result()` contract and it ends its
 turn with a `testbud:ok` or `testbud:err` block. `experimental_assertAgentOk`

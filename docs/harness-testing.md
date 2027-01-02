@@ -249,7 +249,7 @@ What testbud can check today: each kind of file an agent loads, on each harness.
 
 Other agents have no column because testbud checks nothing in them yet. `audit` and `lint` [count their files as skipped](harnesses.md#agents-testbud-does-not-support-yet).
 
-In an **eval** column, 🟡 on Claude Code means the eval takes the same setup as the test, and nobody has run that surface on a real model yet ([#1427](https://github.com/zernie/testbud/issues/1427)). On Codex, evals run without the sandbox, so you opt in by name ([#1078](https://github.com/zernie/testbud/issues/1078)).
+In an **eval** column, 🟡 on Claude Code means the eval takes the same setup as the test, and nobody has run that surface on a real model yet ([#1427](https://github.com/zernie/testbud/issues/1427)). On Codex, evals run without the sandbox, so you opt in by name ([#1172](https://github.com/zernie/testbud/issues/1172)).
 
 Notes on the partial cells:
 
@@ -259,7 +259,7 @@ Notes on the partial cells:
 - **Themes, status lines and key bindings** are not in the table: they change what a person sees, and the model never gets them.
 - `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
 - **No test at all** is found by `testbud lint`: its [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval.
-- **Subagent tool limits** (`hook-runtime agent`): the generated `PreToolUse` hook that enforces a subagent's declared `tools:` is tested at unit with `runHook`, like any other hook. It is not proven at integration: Claude Code does not tell a hook which subagent is active, so testbud cannot turn the limits on in a live session yet ([#836](https://github.com/zernie/testbud/issues/836)).
+- **Subagent tool limits** (`hook-runtime agent`): the generated `PreToolUse` hook that enforces a subagent's declared `tools:` is tested at unit with `runHook`, like any other hook. It is not proven at integration: Claude Code names the active subagent in the event (`agent_type`), but testbud's limit hook does not read it yet, so the limits are not on in a live session ([#836](https://github.com/zernie/testbud/issues/836)).
 
 The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven).
 

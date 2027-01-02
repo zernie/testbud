@@ -389,7 +389,7 @@ declare module "testbud/generated" {
   /** All enabled linter rules across all detected linters. */
   export type LinterRule = EslintRule;
 
-  /** 30 npm scripts from package.json. */
+  /** 31 npm scripts from package.json. */
   export type NpmScript = 
     | "build"
     | "build:core"
@@ -402,6 +402,7 @@ declare module "testbud/generated" {
     | "test:real-agent"
     | "test:integration"
     | "test:real-repos"
+    | "compare:lint"
     | "real-repos:update"
     | "test:e2e"
     | "test:harness"
@@ -818,6 +819,7 @@ declare module "testbud/spec" {
       | "test:real-agent"
       | "test:integration"
       | "test:real-repos"
+      | "compare:lint"
       | "real-repos:update"
       | "test:e2e"
       | "test:harness"

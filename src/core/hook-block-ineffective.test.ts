@@ -4,7 +4,7 @@
  * the FP-safety calibration (PostToolUse exit 2 is FEEDBACK, never flagged),
  * de-duplication, and the injectable `readFileSync` seam. All I/O is faked.
  */
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import assert from "node:assert/strict";
 
 import {
@@ -109,6 +109,20 @@ describe("wrong-event (no-effect events only)", () => {
     );
     assert.equal(findings.length, 1);
     assert.equal(findings[0].kind, "wrong-event");
+  });
+
+  // Guards: a message that claims the author meant to block (testbud#1768).
+  it.each([
+    `test -f .env && echo "blocked: remove .env" >&2 && exit 2`,
+    `npm ci || { echo "npm ci failed" >&2; exit 2; }`,
+    `echo "hooks that exit 2 are blocked here"`,
+  ])("asks what was meant by %s", (command) => {
+    const [found] = hookBlockIssues(
+      [{ event: "SessionStart", command }],
+      CC_OPTS,
+    );
+    expect(found?.kind).toBe("wrong-event");
+    expect(found?.message).toContain("Was it meant to stop something?");
   });
 
   it("inline SessionEnd command containing exit 2 → wrong-event (scriptPath null)", () => {

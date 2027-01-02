@@ -226,8 +226,8 @@ test("the NEW non-advisory detectors are scored (not ranked A/100 while printing
       commands: 1,
       hookBlockFindings: [
         {
-          event: "SessionStart",
-          kind: "wrong-event",
+          event: "PreToolUse",
+          kind: "wrong-field",
           scriptPath: null,
           configFile: "hooks.json",
           message: "x",

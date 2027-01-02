@@ -44,4 +44,15 @@ describe("hook-block-ineffective", () => {
     expect(f?.path).toBe("a.json");
     expect(f?.related).toBeUndefined();
   });
+
+  // Guards: points for what the author may have meant (testbud#1768).
+  it("charges a dropped answer, and not a block where nothing can be blocked", () => {
+    const weight = (kind: Hook["kind"]) => found(kind, null)[0];
+    expect(weight("wrong-field")?.price).toBe("hook-block");
+    expect(weight("wrong-event")).toMatchObject({
+      advisory: true,
+      ceiling: "warn",
+    });
+    expect(weight("wrong-event")?.price).toBeUndefined();
+  });
 });

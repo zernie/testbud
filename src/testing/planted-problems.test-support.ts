@@ -17,7 +17,7 @@ import type { PriceId } from "../rules/prices.js";
 import type { Files } from "./setup-files.test-support.js";
 
 /** A problem some rule reports and no rule may charge: its precision is not measured. */
-export type FreeProblem = "overlap" | "skill-ref" | "trifecta";
+export type FreeProblem = "overlap" | "skill-ref" | "trifecta" | "late-block";
 
 /** A row of the table: every price, and the free problems beside them. */
 export type Row = PriceId | FreeProblem;
@@ -211,8 +211,13 @@ export const PLANTS: Readonly<Record<Row, Plant>> = {
       `name: planted\ndescription: ${USE}\n---\nDo it.\n`,
   }),
   "plugin-layout": besideManifest,
-  // The session has started by the time the hook runs: there is nothing to stop.
-  "hook-block": hook({ on: "SessionStart", command: "echo no >&2; exit 2" }),
+  // The field takes no "deny", so the call it means to stop goes through.
+  "hook-block": hook({
+    on: "PreToolUse",
+    command: `echo '{"decision":"deny","reason":"no"}'`,
+  }),
+  // The session has started by the time the hook runs. It may only mean to tell.
+  "late-block": hook({ on: "SessionStart", command: "echo no >&2; exit 2" }),
   "dead-matcher": (adapter) =>
     hook({ on: "PreToolUse", matcher: mistypedShell(adapter) })(adapter),
 };

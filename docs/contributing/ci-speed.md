@@ -192,6 +192,7 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 - **`local/no-hand-rolled-guard` costs nothing measurable.** Measured 2026-12-19 on 4 cores, one process with `TIMING=all` over `src/` and `packages/report-view/src`: 34.6 ms of 155.1 s of rule time (wall clock 3 min 15 s, a busier machine than the run above). It asks the type checker only for the named type of a type predicate, which few functions have.
 - **`local/growth-promise` costs nothing measurable.** Measured 2026-12-20 on 4 cores, one process with `TIMING=all` over `src/core`: 35.4 ms, 0.1% of rule time. It reads the doc comment above each type alias, property, method and function, and asks the type checker nothing.
 - **`sonarjs/no-os-command-from-path` costs nothing measurable.** On for shipped code since 2026-12-27. One process with `TIMING=all` over `src/core`: 34.2 ms, 0.1% of rule time.
+- **The fence on opening a compile result ([#1763](https://github.com/zernie/testbud/issues/1763))** is one more path in an import ban that already ran on every file. Its cost was not measured on its own.
 - **`--cache` is unsafe here.** The cache is keyed on one file's content, while typed rules read types from other files: a change in an imported file leaves a stale verdict. No saving until ESLint keys the cache on the type graph.
 
 ### GitHub Actions

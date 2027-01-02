@@ -39,7 +39,10 @@ import { map } from "remeda";
 import { z } from "zod";
 
 import type { NonEmpty } from "./core/harness-evidence.js";
-import { compileAgent } from "./linters/with-linters.test-support.js";
+import {
+  compileAgent,
+  compileSkill,
+} from "./linters/with-linters.test-support.js";
 import {
   scanHarnesses,
   type HarnessToScan,
@@ -57,7 +60,6 @@ import {
   adapterTriggerRateRoute,
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
-import { compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
 import { RULE_SET } from "./rules/index.js";
 import { ADAPTERS, resolveDeclaredHarnesses } from "./adapter-registry.js";
@@ -250,11 +252,8 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
   );
   write(abs, `${s}/s/SKILL.md`, skill.markdown);
   write(abs, `${s}/s/SKILL.md.spec.ts`, "");
-  write(
-    abs,
-    `${s}/t/SKILL.md`,
-    `${skill.markdown.replace("name: s", "name: t")}edited\n`,
-  );
+  const copied = skill.markdown.replace("name: s", "name: t");
+  write(abs, `${s}/t/SKILL.md`, `${copied}edited\n`);
   const agentDir = homeOf(h, "agent");
   if (agentDir === undefined) return;
   const agent = await compileAgent(
@@ -269,11 +268,8 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
   );
   write(abs, `${agentDir}/a.md`, agent.markdown);
   write(abs, `${agentDir}/a.md.spec.ts`, "");
-  write(
-    abs,
-    `${agentDir}/b.md`,
-    `${agent.markdown.replace("name: a", "name: b")}edited\n`,
-  );
+  const other = agent.markdown.replace("name: a", "name: b");
+  write(abs, `${agentDir}/b.md`, `${other}edited\n`);
 }
 
 function fillCoverage(abs: string, h: HarnessAdapter): void {

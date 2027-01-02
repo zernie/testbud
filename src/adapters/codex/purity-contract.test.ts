@@ -11,10 +11,10 @@ import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { codexDialect } from "./dialect.js";
-import { compileSkill } from "../../core/compile.js";
 import { TRIFECTA_DETECTORS } from "../../scan-core.js";
 import { experimental_skill, type SkillSpec } from "../../core/spec.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
+import { compileSkill } from "../../linters/with-linters.test-support.js";
 
 const skill = (over: Partial<Omit<SkillSpec, "harnesses">>): SkillSpec =>
   experimental_skill({

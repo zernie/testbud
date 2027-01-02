@@ -10,9 +10,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { claudeCodeDialect } from "./dialect.js";
-import { compileAgent } from "../../linters/with-linters.test-support.js";
+import {
+  compileAgent,
+  compileSkill,
+} from "../../linters/with-linters.test-support.js";
 import { claudeCodeLayout } from "./layout.js";
-import { compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 import { scanPlugin } from "../../scan.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";

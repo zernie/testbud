@@ -298,6 +298,33 @@ describe("who is at the keyboard is known only to the root", () => {
     expect(await fired("src/planted.ts", starts(stdio))).toEqual([]);
   });
 });
+
+describe("a compile result is opened by its one writer", () => {
+  const opens = (from: string) =>
+    `import { openText } from "${from}";\nexport const o = openText;\n`;
+
+  it.each([
+    ["src/cli-main.ts", "./core/sealed-text.js"],
+    ["src/planted.ts", "./core/sealed-text.js"],
+    ["src/host/planted.io.ts", "../core/sealed-text.js"],
+    ["src/adapters/codex/planted.ts", "../../core/sealed-text.js"],
+  ])("refused in %s", async (path, from) => {
+    // Guards: a compile written around the copy of a person's text (#1763).
+    expect(await fired(path, opens(from))).toContainEqual(
+      expect.stringMatching(/^n\/no-restricted-import/),
+    );
+  });
+
+  it("allowed in the writer", async () => {
+    expect(
+      await fired(
+        "src/host/compiled-file.io.ts",
+        opens("../core/sealed-text.js"),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("local/one-git-door — one module starts git", () => {
   const STARTS =
     'import { spawnSync } from "node:child_process";\n' +

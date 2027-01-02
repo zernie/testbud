@@ -1385,7 +1385,7 @@
       "count": 36
     },
     "functional/no-loop-statements": {
-      "count": 47
+      "count": 46
     },
     "functional/prefer-immutable-types": {
       "count": 95
@@ -1415,13 +1415,13 @@
       "count": 9
     },
     "max-statements": {
-      "count": 38
+      "count": 37
     },
     "no-console": {
       "count": 277
     },
     "no-restricted-globals": {
-      "count": 112
+      "count": 110
     },
     "sonarjs/cognitive-complexity": {
       "count": 33
@@ -1901,7 +1901,7 @@
   },
   "src/core/compile.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     },
     "boundaries/dependencies": {
       "count": 2

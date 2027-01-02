@@ -46,6 +46,17 @@ describe("stampIntegrity", () => {
     );
   });
 
+  it("reads a checkout with CRLF line ends as intact, and an edit there as tampered", () => {
+    const crlf = addHash(body(null), SPEC).replaceAll("\n", "\r\n");
+    // Guards: git's line-end conversion is not a hand-edit.
+    assert.equal(stampIntegrity(crlf, check().hashOf).kind, "intact");
+    // Guards: accepting CRLF does not accept a changed line.
+    assert.equal(
+      stampIntegrity(`${crlf}more\r\n`, check().hashOf).kind,
+      "tampered",
+    );
+  });
+
   it("reads a file with no stamp as unstamped", () => {
     // Guards: a hand-written file is neither intact nor tampered.
     assert.equal(stampIntegrity(body(null), check().hashOf).kind, "unstamped");

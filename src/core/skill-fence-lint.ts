@@ -7,12 +7,13 @@
  */
 import { frontmatterScalar, readFrontmatter } from "./frontmatter-read.js";
 import { parseIntegrityHeader } from "./integrity.js";
+import { openText, type CompiledText } from "./sealed-text.js";
 import { stampedFrom, type AgentFileOnDisk } from "./skill-fence.js";
 
 /** A compiled file and the bytes compile produced for it. */
 export interface CompiledFile {
   readonly path: string;
-  readonly markdown: string;
+  readonly markdown: CompiledText;
 }
 
 /**
@@ -53,7 +54,9 @@ function drift(
 ): readonly string[] {
   const cure = " Run `testbud compile`.";
   if (onDisk === null) return [say.missing + cure];
-  return bodyOf(onDisk) === bodyOf(file.markdown) ? [] : [say.differs + cure];
+  return bodyOf(onDisk) === bodyOf(openText(file.markdown))
+    ? []
+    : [say.differs + cure];
 }
 
 function bodyOf(markdown: string): string {

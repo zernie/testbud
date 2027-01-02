@@ -674,7 +674,7 @@ Integrity check:
 
 ### The two cures
 
-- **Keep the spec.** Make the change in the `.spec.ts` and run `testbud compile <spec>`; the compiled file is regenerated with a fresh stamp.
+- **Keep the spec.** Make the change in the `.spec.ts` and run `testbud compile <spec>`; the compiled file is regenerated with a fresh stamp. Your edit to it is [kept as a copy](cli.md#text-you-wrote-is-never-thrown-away).
 - **Keep the edit.** Run `testbud eject <file>`: the stamp is removed and the file becomes hand-written markdown that you own.
 
 ### A config that still sets `integrity`

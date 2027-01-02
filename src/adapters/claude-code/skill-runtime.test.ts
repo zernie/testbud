@@ -24,10 +24,10 @@ import {
   evaluateSkillPreToolUse,
 } from "./skill-runtime.js";
 import { experimental_skill } from "../../core/spec.js";
-import { compileSkill } from "../../core/compile.js";
 import { claudeCodeDialect } from "./dialect.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
 import { runHook } from "../../run-hook.js";
+import { compileSkill } from "../../linters/with-linters.test-support.js";
 
 const SAMPLE = `# skill
 

@@ -87,6 +87,8 @@ export const EVAL_CACHE_DIR = "eval-cache";
 export const LAST_AUDIT_FILE = "last-audit.json";
 /** Where `audit` writes its HTML and JSON report by default (`cli-main.ts`). */
 export const AUDIT_REPORT_DIR = "report";
+/** Text a person wrote that `compile` replaced (`host/compiled-file.io.ts`). */
+export const REPLACED_TEXT_DIR = "replaced";
 
 /** One per-checkout path under `.testbud/`. */
 export interface LocalFile {
@@ -109,6 +111,7 @@ export const LOCAL_FILES: readonly LocalFile[] = [
   { name: EVAL_CACHE_DIR, dir: true },
   { name: LAST_AUDIT_FILE, dir: false },
   { name: AUDIT_REPORT_DIR, dir: true },
+  { name: REPLACED_TEXT_DIR, dir: true },
 ];
 
 /**
@@ -197,7 +200,11 @@ export function entriesNotInEffect(content: string): string[] {
   return localIgnoreEntries().filter((e) => !inEffect(lines, e));
 }
 
-export function ensureLocalFilesIgnored(testbudDir: string): void {
+/**
+ * True when git now ignores every local file. A caller that only tidies may
+ * drop the answer; one about to save a person's text there may not (#1763).
+ */
+export function ensureLocalFilesIgnored(testbudDir: string): boolean {
   try {
     const file = resolve(testbudDir, LOCAL_GITIGNORE_FILE);
     const entries = localIgnoreEntries();
@@ -213,17 +220,18 @@ export function ensureLocalFilesIgnored(testbudDir: string): void {
         file,
         [...LOCAL_GITIGNORE_HEADER, ...entries, ""].join("\n"),
       );
-      return;
+      return true;
     }
     const missing = entriesNotInEffect(current);
-    if (missing.length === 0) return;
+    if (missing.length === 0) return true;
     const header = current.split(/\r?\n/).includes(LOCAL_GITIGNORE_HEADER[0])
       ? []
       : LOCAL_GITIGNORE_HEADER;
     const sep = current === "" || current.endsWith("\n") ? "" : "\n";
     appendFileSync(file, sep + [...header, ...missing, ""].join("\n"));
+    return true;
   } catch {
-    /* best-effort — an unwritable .testbud/ is not a failure of anything */
+    return false;
   }
 }
 

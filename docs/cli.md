@@ -493,7 +493,8 @@ What a multi-harness repo gets:
   tool (Ruler/rulesync) or existing mirror fans the file out, `compile` writes a
   **byte-identical** `CLAUDE.md`⇄`AGENTS.md` copy. It carries the source's
   integrity hash, so a hand-edit of the mirror trips the `integrity` check. It
-  never clobbers a target that has its own spec.
+  leaves alone a file you wrote and a target that has its own spec. Only the root
+  file is mirrored: `docs/CLAUDE.md.spec.ts` writes `docs/CLAUDE.md` and nothing else.
 - **Dropped frontmatter is never silent.** A skill that sets Claude-Code-only
   frontmatter (`disable-model-invocation`, `argument-hint`) for a harness that
   has no such key gets a warning. Where both harnesses load the file, that is a
@@ -512,6 +513,25 @@ so on a repo whose own files name none (only an `AGENTS.md`, say) it exits `2`
 and prints, for each harness it could be, the command that settles it:
 `npx testbud init --harness=<name>`. To choose for one run, pass
 `--harness=<name>` to `lint` ([flags](#lint-files)).
+
+#### Text you wrote is never thrown away
+
+`compile` looks at the file it is about to write:
+
+| What is there now                                                                  | What `compile` does                                                                |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| nothing, or an earlier compile nobody edited                                       | writes the file                                                                    |
+| text you wrote or edited that is not in the spec                                   | saves it in `.testbud/replaced/`, then writes the file and says where your text is |
+| the other harness's file (`AGENTS.md` beside `CLAUDE.md.spec.ts`), written by hand | leaves it alone and says so                                                        |
+
+```
+⚠ CLAUDE.md had text that is not in its spec. It is saved in .testbud/replaced/CLAUDE.md.898ae374a621c7c2.bak. To keep it in CLAUDE.md, put it in the spec.
+```
+
+`compile` goes on rather than stops, because agents and CI run it with nobody
+there to answer. The copy stays on the machine that ran it: git ignores the
+folder (if it cannot be told to, `compile` stops with your file untouched), so a container you throw away takes its copies with it. Delete the folder
+when you no longer need them.
 
 ### `eject [file]`: adopting a spec is never a one-way door
 

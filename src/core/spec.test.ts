@@ -18,9 +18,10 @@ import {
   experimental_agent,
 } from "./spec.js";
 import {
-  compileInstructionFile,
-  generateTypes,
   checkLinterRule,
+  compileInstructionFile,
+  compileSkill,
+  generateTypes,
 } from "../linters/with-linters.test-support.js";
 const { result } = experimental_agent;
 import type {
@@ -36,7 +37,6 @@ import type {
 } from "./spec.js";
 
 import {
-  compileSkill,
   computeHash,
   addHash,
   verifyHash,

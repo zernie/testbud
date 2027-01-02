@@ -73,8 +73,9 @@ export function findIntegrityHeader(content: string): FoundHeader | null {
 
 /**
  * The header a release published under the old name (`vigiles`) wrote, found
- * the same way. Read only by `testbud migrate` and its one-line nudge: no other
- * reader accepts the old name, so a vigiles-era file is never silently trusted.
+ * the same way. Read by `testbud migrate`, its one-line nudge, and the
+ * writer of compiled files, which only asks whether a person's text is there. No
+ * other reader accepts the old name, so a vigiles-era file is never trusted.
  */
 export function findLegacyIntegrityHeader(content: string): FoundHeader | null {
   return findHeaderWith(content, LEGACY_HEADER);

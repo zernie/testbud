@@ -7,8 +7,8 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { experimental_skill, cmd, file } from "../../core/spec.js";
-import { compileSkill } from "../../core/compile.js";
 import { REPO_ROOT } from "../../core/test-utils.js";
+import { compileSkill } from "../../linters/with-linters.test-support.js";
 
 const opts = { basePath: REPO_ROOT, specFile: "SKILL.md.spec.ts" };
 

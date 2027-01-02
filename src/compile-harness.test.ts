@@ -169,7 +169,7 @@ describe("compileForEach", () => {
     compileForEach<Compiled>(THREE, {
       compile: (a) =>
         Promise.resolve({ text: "same", errors: [], warnings: [], ...by(a) }),
-      textOf: (r) => r.text,
+      same: (a, b) => a.text === b.text,
     });
 
   it("harnesses that agree write one file, and share one finding", async () => {

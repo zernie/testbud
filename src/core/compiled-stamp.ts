@@ -78,7 +78,10 @@ export function stampIntegrity(
 ): StampIntegrity {
   const found = findIntegrityHeader(content);
   if (found === null) return { kind: "unstamped" };
-  return hashOf(found.withoutHeader) === found.hash
+  const matches = (body: string) => hashOf(body) === found.hash;
+  // A checkout may have turned the line ends into CRLF: nobody edited that.
+  return matches(found.withoutHeader) ||
+    matches(found.withoutHeader.replaceAll("\r\n", "\n"))
     ? { kind: "intact", specFile: found.specFile }
     : { kind: "tampered", specFile: found.specFile };
 }

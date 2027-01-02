@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import {
   compileGenerator,
   compileGeneratorSkill,
-} from "./compile-generator.js";
-import { compileSkill } from "./compile.js";
+  compileSkill,
+} from "../linters/with-linters.test-support.js";
 import { experimental_skill } from "./spec.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { readFrontmatter, frontmatterScalar } from "./frontmatter-read.js";

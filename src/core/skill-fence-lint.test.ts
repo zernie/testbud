@@ -13,6 +13,7 @@ import {
 } from "./skill-fence-lint.js";
 import type { AgentFileOnDisk } from "./skill-fence.js";
 import { placeIntegrityHeader } from "./integrity.js";
+import { sealText } from "./sealed-text.js";
 
 const SKILL = ".h/skills/probe/SKILL.md";
 const SPEC = `${SKILL}.spec.ts`;
@@ -29,7 +30,7 @@ const stamped = (specFile: string): string =>
 
 describe("fence lint helpers", () => {
   it("reports a missing or edited companion, not a re-stamped one", () => {
-    const compiled = { path: COMPANION, markdown: stamped(SPEC) };
+    const compiled = { path: COMPANION, markdown: sealText(stamped(SPEC)) };
     const missing = companionDrift(compiled, null);
     const edited = companionDrift(compiled, `${stamped(SPEC)}extra\n`);
     assert.equal(missing.length, 1);
@@ -56,7 +57,7 @@ describe("fence lint helpers", () => {
 
   it("reports a fenced SKILL.md that was edited, not one re-stamped", () => {
     const fm = "name: probe\ncontext: fork\nagent: probe-fence\n";
-    const compiled = { path: SKILL, markdown: skillFile(SPEC, fm) };
+    const compiled = { path: SKILL, markdown: sealText(skillFile(SPEC, fm)) };
     // Guards: dropping `agent:` by hand is caught; the skill would run unfenced.
     assert.equal(
       skillDrift(compiled, skillFile(SPEC, "name: probe\n")).length,

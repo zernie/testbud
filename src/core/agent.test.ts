@@ -19,8 +19,10 @@ import {
   enforce,
   guidance,
 } from "./spec.js";
-import { compileAgent } from "../linters/with-linters.test-support.js";
-import { compileSkill } from "./compile.js";
+import {
+  compileAgent,
+  compileSkill,
+} from "../linters/with-linters.test-support.js";
 import { readFrontmatter, frontmatterScalar } from "./frontmatter-read.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./test-utils.js";

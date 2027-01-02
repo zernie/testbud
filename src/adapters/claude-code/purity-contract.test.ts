@@ -13,8 +13,10 @@ import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { claudeCodeDialect } from "./dialect.js";
-import { compileAgent } from "../../linters/with-linters.test-support.js";
-import { compileSkill } from "../../core/compile.js";
+import {
+  compileAgent,
+  compileSkill,
+} from "../../linters/with-linters.test-support.js";
 import { TRIFECTA_DETECTORS } from "../../scan-core.js";
 import {
   experimental_agent,

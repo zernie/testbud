@@ -31,7 +31,12 @@ import { ts } from "./typescript-lazy.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { readNpmProject, seal, type StampedMarkdown } from "./compile.js";
+import { readNpmProject, seal } from "./compile.js";
+import {
+  sealText,
+  type CompiledText,
+  type StampedMarkdown,
+} from "./sealed-text.js";
 import { npmScriptRef, unrunnableMessage } from "./package-scripts.js";
 
 export interface GeneratorError {
@@ -40,7 +45,7 @@ export interface GeneratorError {
 }
 
 export interface CompileGeneratorResult {
-  markdown: string;
+  markdown: CompiledText;
   errors: GeneratorError[];
 }
 
@@ -309,7 +314,7 @@ export interface CompileGeneratorSkillResult {
    * makes a failed compile unwritable: `writeArtifact` accepts nothing else.
    */
   artifact: StampedMarkdown | null;
-  markdown: string;
+  markdown: CompiledText;
   errors: GeneratorError[];
 }
 
@@ -337,7 +342,7 @@ export function compileGeneratorSkill(
     !genArg.body
   ) {
     return {
-      markdown: "",
+      markdown: sealText(""),
       // No stamp for a spec that did not compile — the error branch has nothing
       // to write, which is the whole point of the field.
       artifact: null,
@@ -385,7 +390,7 @@ export function compileGenerator(
   const gen = findGenerator(sf);
   if (!gen?.body) {
     return {
-      markdown: "",
+      markdown: sealText(""),
       errors: [
         { type: "stale-command", message: "No generator function found." },
       ],
@@ -399,5 +404,5 @@ export function compileGenerator(
   const markdown = options.frontmatter
     ? `${options.frontmatter.trim()}\n\n${body}\n`
     : `${body}\n`;
-  return { markdown, errors };
+  return { markdown: sealText(markdown), errors };
 }

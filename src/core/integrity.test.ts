@@ -15,9 +15,10 @@ import {
 } from "./integrity.js";
 import { INSTRUCTIONS } from "./instruction-kind.js";
 import { sha256short } from "./hash.js";
-import { addHash, compileSkill } from "./compile.js";
+import { addHash } from "./compile.js";
 import { experimental_skill } from "./spec.js";
 import { claudeCodeDialect as dialect } from "../adapters/claude-code/dialect.js";
+import { compileSkill } from "../linters/with-linters.test-support.js";
 const { input } = experimental_skill;
 
 /** Build a compiled-file string with a VALID header for `body`. */
@@ -257,14 +258,14 @@ describe("a compiled artifact is prettier-clean by construction", () => {
   });
 
   it("has no blank line INSIDE the frontmatter fence", () => {
-    const md = compiled.artifact ?? "";
+    const md = compiled.markdown;
     const fence = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md);
     expect(fence, "no frontmatter found").not.toBeNull();
     expect(fence?.[1]).not.toMatch(/^\s*$/m);
   });
 
   it("never emits two consecutive blank lines", () => {
-    expect(compiled.artifact ?? "").not.toMatch(/\n[ \t]*\n[ \t]*\n/);
+    expect(compiled.markdown).not.toMatch(/\n[ \t]*\n[ \t]*\n/);
   });
 });
 

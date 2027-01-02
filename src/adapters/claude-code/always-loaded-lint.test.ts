@@ -13,6 +13,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
@@ -537,6 +538,8 @@ describe("several bundles and an old file: every recorded bundle survives every 
   it("compile only reads: the store and the old file stay byte-identical", async () => {
     await run(["lint", "plugins/alpha", "--update-baseline"]);
     oldFile(LEGACY, { ".": 30 });
+    // No hand-written file at the target: compile would keep a copy of it here.
+    rmSync(join(dir, "CLAUDE.md"));
     const before = testbudBytes();
     put(
       "CLAUDE.md.spec.ts",

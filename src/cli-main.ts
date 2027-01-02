@@ -324,6 +324,7 @@ import { warnTrackedLocalFiles } from "./local-files-tracked.js";
 import {
   AUDIT_REPORT_DIR,
   LAST_AUDIT_FILE,
+  REPLACED_TEXT_DIR,
   TESTBUD_DIR,
   ensureLocalFilesIgnored,
   writeCoverageArtifact,
@@ -531,9 +532,14 @@ import {
   compileRailway,
   estimateTokens,
   unverifiedAdvice,
-  type StampedMarkdown,
   type CompileSkillResult,
 } from "./core/compile.js";
+import { stampedText, type StampedMarkdown } from "./core/stamped-markdown.js";
+import {
+  compiledFiles,
+  type CompiledTarget,
+  type Written,
+} from "./host/compiled-file.io.js";
 import type {
   CompileError,
   CompileInstructionFileOptions,
@@ -1342,10 +1348,10 @@ function compileGeneratorSkillToFile(
   });
   // Written only when the compile is clean: `artifact` is null otherwise, and
   // `writeArtifact` takes nothing else.
-  if (artifact) writeArtifact(outputPath, artifact);
+  if (artifact) writeArtifact({ root, path: outputPath }, artifact);
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath} (generator skill${artifact ? `, ${formatArtifactSize(artifact)}` : ""})`,
+      `\n✓ ${specPath} → ${outputPath} (generator skill${artifact ? `, ${formatArtifactSize(stampedText(artifact))}` : ""})`,
     );
     return true;
   }
@@ -1354,14 +1360,17 @@ function compileGeneratorSkillToFile(
   return false;
 }
 
-/** Compile a InstructionFileSpec → its primary + any additional targets. */
+/**
+ * Compile a InstructionFileSpec → its primary + any additional targets. Returns
+ * the primary as written, or `null` when the compile failed.
+ */
 async function compileInstructionFileToFile(
   root: string,
   spec: InstructionFileSpec,
   specPath: string,
   config: TestbudConfig,
   harnesses: SpecHarnesses,
-): Promise<boolean> {
+): Promise<StampedMarkdown | null> {
   const basePath = root;
   const { result, errors, warnings } = await compileForEach(harnesses, {
     compile: ({ dialect }) =>
@@ -1411,16 +1420,17 @@ async function compileInstructionFileToFile(
     console.log(
       `  → ${primaryOutput} was not written; the previous version is left in place.`,
     );
-    return false;
+    return null;
   }
   // Each target as compile rendered it for its own path: a secondary in
   // another directory has its own links, so it is never a re-headed copy.
-  for (const o of outputs) writeFileSync(resolve(basePath, o.path), o.markdown);
+  for (const o of outputs)
+    if (o.artifact) writeArtifact({ root: basePath, path: o.path }, o.artifact);
   console.log(
     `\n✓ ${specPath} → ${outputs.map((o) => o.path).join(", ")} (${formatArtifactSize(markdown)})`,
   );
   printRuleSummary(specPath, Object.keys(spec.rules).length, enforceVerdicts);
-  return true;
+  return outputs[0].artifact;
 }
 
 /**
@@ -1429,34 +1439,52 @@ async function compileInstructionFileToFile(
  * byte-identical copy to each other harness's instruction file (e.g. CLAUDE.md →
  * AGENTS.md). A copy — not a symlink — because it works everywhere and carries
  * the source's embedded integrity hash by construction, so a hand-edit of the
- * mirror trips the existing `integrity` check. Never fights a sync tool or
- * clobbers a target that owns its own spec.
+ * mirror trips the existing `integrity` check. Never fights a sync tool.
+ *
+ * Only the ROOT instruction file is mirrored: `docs/CLAUDE.md` or a compiled
+ * CONTRIBUTING.md is not what the other harness reads at the root (#375). A
+ * target with its own spec, or that a person wrote, is that file's owner's.
  */
 function writeInstructionMirrors(
-  primaryOutput: string,
+  { root, path }: CompiledTarget,
+  artifact: StampedMarkdown,
   harnesses: readonly string[],
 ): void {
-  if (harnesses.length < 2) return;
-  const cwd = process.cwd();
   // A sync tool (Ruler/rulesync) owns fan-out — don't fight it.
-  if (detectSyncTools(cwd).length > 0) return;
-  const primaryName = basename(primaryOutput);
-  const primaryAbs = resolve(cwd, primaryOutput);
-  if (!existsSync(primaryAbs)) return;
-  const content = readFileSync(primaryAbs, "utf-8");
-  for (const name of harnesses) {
-    const adapter = getAdapter(name);
-    if (!adapter) continue;
-    const target = adapter.layout.instructionFile;
-    if (target === primaryName) continue; // the file we just compiled
-    // Never clobber a target that has its own spec (a genuinely separate file).
-    if (existsSync(resolve(cwd, `${target}.spec.ts`))) continue;
-    const targetAbs = resolve(cwd, target);
-    if (existsSync(targetAbs) && readFileSync(targetAbs, "utf-8") === content) {
-      continue; // already byte-identical
-    }
-    writeFileSync(targetAbs, content);
-    console.log(`  ↳ mirrored ${primaryName} → ${target} (byte-identical)`);
+  if (harnesses.length < 2 || detectSyncTools(root).length > 0) return;
+  const files = harnesses.flatMap(
+    (name) => getAdapter(name)?.layout.instructionFile ?? [],
+  );
+  const primary = repoPath(root, path);
+  if (!files.includes(primary)) return;
+  files
+    .filter((f) => f !== primary && !existsSync(resolve(root, `${f}.spec.ts`)))
+    .forEach((f) => {
+      mirrorTo(primary, { root, path: f }, artifact);
+    });
+}
+
+/** Mirror `primary` to one file and say what happened to it. */
+function mirrorTo(
+  primary: string,
+  at: CompiledTarget,
+  artifact: StampedMarkdown,
+): void {
+  const mirrored = COMPILED_FILES.mirror(at, artifact);
+  switch (mirrored.kind) {
+    case "already-there":
+      return;
+    case "left-alone":
+      warnAbout(
+        `  ⚠ ${at.path} was written by hand, so ${primary} was not copied over it. ` +
+          `To manage it, run \`testbud init --target=${at.path}\`. To have the copy, delete it.`,
+      );
+      return;
+    case "written":
+    case "written-over-copy":
+      reportKeptCopy(at.path, mirrored);
+      console.log(`  ↳ mirrored ${primary} → ${at.path} (byte-identical)`);
+      return;
   }
 }
 
@@ -1557,12 +1585,10 @@ function writeSkillPair(
   { artifact, companion }: Readonly<CompileSkillResult>,
 ): void {
   if (companion?.artifact) {
-    const abs = resolve(root, companion.path);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, companion.artifact);
+    writeArtifact({ root, path: companion.path }, companion.artifact);
     console.log(`  fence agent → ${companion.path}`);
   }
-  if (artifact) writeArtifact(outputPath, artifact);
+  if (artifact) writeArtifact({ root, path: outputPath }, artifact);
 }
 
 /** Compile a declarative SkillSpec → SKILL.md. */
@@ -1611,7 +1637,7 @@ function reportSkillCompile(
 ): boolean {
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
     );
     printWarnings(specPath, warnings);
     return true;
@@ -1650,9 +1676,9 @@ async function compileAgentToFile(
   const { artifact } = result;
   // Written only when the compile is clean under every harness.
   if (errors.length === 0) {
-    if (artifact) writeArtifact(outputPath, artifact);
+    if (artifact) writeArtifact({ root, path: outputPath }, artifact);
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
     );
     printWarnings(specPath, warnings);
     return true;
@@ -1670,7 +1696,7 @@ async function compileAgentToFile(
  */
 function compileRailwayToFile(
   spec: Railway,
-  specPath: string,
+  { root, specPath }: Pick<CompileRun, "root" | "specPath">,
   knownAgents: readonly string[],
 ): boolean {
   const outputPath = specPath.replace(/\.spec\.ts$/, "");
@@ -1680,10 +1706,10 @@ function compileRailwayToFile(
   });
   // Written only when the compile is clean: `artifact` is null otherwise, and
   // `writeArtifact` takes nothing else.
-  if (artifact) writeArtifact(outputPath, artifact);
+  if (artifact) writeArtifact({ root, path: outputPath }, artifact);
   if (errors.length === 0) {
     console.log(
-      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
+      `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(stampedText(artifact))})` : ""}`,
     );
     return true;
   }
@@ -1732,11 +1758,11 @@ const COMPILE_TO_FILE: {
   agent: (spec, run) =>
     compileAgentToFile(run.root, spec, run.specPath, run.config, run.harnesses),
   railway: async (spec, run) =>
-    compileRailwayToFile(spec, run.specPath, await run.knownAgents()),
+    compileRailwayToFile(spec, run, await run.knownAgents()),
   // A typed pipeline compiles through the railway it carries
   // (docs/railway-subagents.md: "for that compile step").
   pipeline: async (spec, run) =>
-    compileRailwayToFile(spec.railway, run.specPath, await run.knownAgents()),
+    compileRailwayToFile(spec.railway, run, await run.knownAgents()),
 };
 
 /** True when `kind` names a spec compile writes (the host's value is not typed). */
@@ -1756,19 +1782,20 @@ async function compileInstructionFileRun(
   spec: InstructionFileSpec,
   run: CompileRun,
 ): Promise<boolean> {
-  const ok = await compileInstructionFileToFile(
+  const artifact = await compileInstructionFileToFile(
     run.root,
     spec,
     run.specPath,
     run.config,
     run.harnesses,
   );
-  if (ok)
-    writeInstructionMirrors(
-      run.specPath.replace(/\.spec\.ts$/, ""),
-      run.declaredHarnesses,
-    );
-  return ok;
+  if (artifact === null) return false;
+  writeInstructionMirrors(
+    { root: run.root, path: run.specPath.replace(/\.spec\.ts$/, "") },
+    artifact,
+    run.declaredHarnesses,
+  );
+  return true;
 }
 
 async function compileSkillRun(
@@ -2583,17 +2610,35 @@ function compileBudgetOptions(
   };
 }
 
+/** A warning on stderr, and an annotation on GitHub, where nobody reads the log. */
+function warnAbout(text: string): void {
+  tellRun({ kind: "annotated", level: "warning", text });
+}
+
+/** The one writer of compiled files. */
+const COMPILED_FILES = compiledFiles({
+  dir: `${TESTBUD_DIR}/${REPLACED_TEXT_DIR}`,
+  ignored: (root) => {
+    ensureLocalFilesIgnored(resolve(root, TESTBUD_DIR));
+  },
+});
+
 /**
- * Write a compiled artifact. Accepts ONLY a {@link StampedMarkdown}, so a body
- * that failed to compile cannot reach the disk — there is no stamp to pass.
- *
- * This replaces four copies of `writeFileSync(path, markdown)` that ran BEFORE
- * their error check (#173, reproduced in the skill/subagent/railway/generator
- * compilers after the CLAUDE.md one was fixed). Guarding four call sites would
- * have left the fifth writable; the type leaves nothing to remember.
+ * Write a compiled artifact, and say so when a person's text was there. Accepts
+ * ONLY a {@link StampedMarkdown}, so a body that failed to compile cannot reach
+ * the disk (#173), and only the writer can open one (#1763).
  */
-function writeArtifact(outputPath: string, artifact: StampedMarkdown): void {
-  writeFileSync(resolve(process.cwd(), outputPath), artifact);
+function writeArtifact(at: CompiledTarget, artifact: StampedMarkdown): void {
+  reportKeptCopy(at.path, COMPILED_FILES.write(at, artifact));
+}
+
+/** Where the text went that a compiled file replaced. Silent when nothing was lost. */
+function reportKeptCopy(path: string, written: Written): void {
+  if (written.kind === "written") return;
+  warnAbout(
+    `⚠ ${path} had text that is not in its spec. It is saved in ${written.copy}. ` +
+      `To keep it in ${path}, put it in the spec.`,
+  );
 }
 
 /** The harnesses declared for `target`, from its own config or the project's. */
@@ -7575,7 +7620,7 @@ function evalHarnessEnv(
   };
 }
 
-/** Say something about a `testbud eval` command, on stderr. */
+/** Say something about a command's run, on stderr. */
 function tellRun(notice: Notice): void {
   terminalPrinter(annotationsOf(processFacts().env)).notify(notice);
 }

@@ -257,14 +257,14 @@ describe("a compiled artifact is prettier-clean by construction", () => {
   });
 
   it("has no blank line INSIDE the frontmatter fence", () => {
-    const md = compiled.artifact ?? "";
+    const md = compiled.markdown;
     const fence = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md);
     expect(fence, "no frontmatter found").not.toBeNull();
     expect(fence?.[1]).not.toMatch(/^\s*$/m);
   });
 
   it("never emits two consecutive blank lines", () => {
-    expect(compiled.artifact ?? "").not.toMatch(/\n[ \t]*\n[ \t]*\n/);
+    expect(compiled.markdown).not.toMatch(/\n[ \t]*\n[ \t]*\n/);
   });
 });
 

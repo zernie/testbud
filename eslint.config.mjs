@@ -1387,6 +1387,14 @@ export default [
         ...DISCOVERY_SELECTORS,
         // #263: the CLI reads harness facts off the adapter, never off its name.
         HARNESS_DECISION_SELECTOR,
+        // #1763: the sealed artifact cannot be written as text, and its draft
+        // string must not be. `eject` writes a file's own text back.
+        {
+          selector:
+            'CallExpression[callee.name="writeFileSync"] > MemberExpression.arguments[property.name="markdown"]:not([object.name="ejected"])',
+          message:
+            "Write a compile result through `writeArtifact`: it keeps the text a person had in that file (src/host/compiled-file.io.ts).",
+        },
         {
           selector: 'CallExpression[callee.name="readdirSync"]',
           message:

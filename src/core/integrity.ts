@@ -52,7 +52,7 @@ export function placeIntegrityHeader(
 
 /**
  * The fatal line for a compiled file whose stamp no longer matches, naming both
- * cures: recompile from the spec (the edit is lost; make it in the spec), or
+ * cures: recompile from the spec (the edit goes to a copy; make it in the spec), or
  * keep the edit and eject the file to hand-written markdown.
  */
 export function tamperedMessage(file: string, spec: string): string {

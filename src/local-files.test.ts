@@ -131,6 +131,13 @@ const WRITERS: Record<string, () => void> = {
     ensureLocalFilesIgnored(testbudDir());
     writeFileSync(join(testbudDir(), "last-audit.json"), "{}\n");
   },
+  // Written by `compile` (`host/compiled-file.io.ts`), whose own ensure call is
+  // driven through the built CLI in `compile-keeps-text.test.ts`.
+  replaced: () => {
+    ensureLocalFilesIgnored(testbudDir());
+    mkdirSync(join(testbudDir(), "replaced"), { recursive: true });
+    writeFileSync(join(testbudDir(), "replaced", "CLAUDE.md.0.bak"), "mine\n");
+  },
   // The audit report directory, written by the CLI root (`cli-main.ts`); its
   // own ensure call is driven through the built CLI in `scan-cli.test.ts`.
   report: () => {

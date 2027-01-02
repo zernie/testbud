@@ -87,6 +87,8 @@ export const EVAL_CACHE_DIR = "eval-cache";
 export const LAST_AUDIT_FILE = "last-audit.json";
 /** Where `audit` writes its HTML and JSON report by default (`cli-main.ts`). */
 export const AUDIT_REPORT_DIR = "report";
+/** Text a person wrote that `compile` replaced (`host/compiled-file.io.ts`). */
+export const REPLACED_TEXT_DIR = "replaced";
 
 /** One per-checkout path under `.testbud/`. */
 export interface LocalFile {
@@ -109,6 +111,7 @@ export const LOCAL_FILES: readonly LocalFile[] = [
   { name: EVAL_CACHE_DIR, dir: true },
   { name: LAST_AUDIT_FILE, dir: false },
   { name: AUDIT_REPORT_DIR, dir: true },
+  { name: REPLACED_TEXT_DIR, dir: true },
 ];
 
 /**

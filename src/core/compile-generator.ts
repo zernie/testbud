@@ -31,7 +31,8 @@ import { ts } from "./typescript-lazy.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { readNpmProject, seal, type StampedMarkdown } from "./compile.js";
+import { readNpmProject, seal } from "./compile.js";
+import type { StampedMarkdown } from "./stamped-markdown.js";
 import { npmScriptRef, unrunnableMessage } from "./package-scripts.js";
 
 export interface GeneratorError {

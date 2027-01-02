@@ -298,6 +298,20 @@ describe("who is at the keyboard is known only to the root", () => {
     expect(await fired("src/planted.ts", starts(stdio))).toEqual([]);
   });
 });
+
+describe("a compile result goes through the one writer", () => {
+  const writes = (from: string) =>
+    `import { writeFileSync } from "node:fs";\nexport const w = (${from}: { markdown: string }) => { writeFileSync("A.md", ${from}.markdown); };\n`;
+
+  it("refuses the draft text in the root, and allows eject", async () => {
+    // Guards: a compile that writes around the copy of a person's text (#1763).
+    expect(await fired("src/cli-main.ts", writes("result"))).toEqual([
+      expect.stringMatching(/^no-restricted-syntax/),
+    ]);
+    expect(await fired("src/cli-main.ts", writes("ejected"))).toEqual([]);
+  });
+});
+
 describe("local/one-git-door — one module starts git", () => {
   const STARTS =
     'import { spawnSync } from "node:child_process";\n' +

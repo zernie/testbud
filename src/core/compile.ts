@@ -52,6 +52,7 @@ import {
 } from "./tool-contract.js";
 import { purityViolations } from "./effects.js";
 import { purityMarkerFor } from "./compiled-stamp.js";
+import { sealStamped, type StampedMarkdown } from "./stamped-markdown.js";
 import {
   purityRequiredMessage,
   purityTrifectaRefusal,
@@ -98,28 +99,17 @@ export function computeHash(content: string): string {
 
 /** @internal Prepend a hash comment to compiled content. */
 /**
- * A compiled body that carries a valid integrity stamp — mintable ONLY by
- * {@link addHash}, and by construction only handed out for a CLEAN compile.
+ * Put the integrity stamp on a compiled body. Text only: what a writer takes is
+ * the sealed {@link StampedMarkdown}, handed out by {@link sealIfClean} for a
+ * clean compile and for nothing else.
  *
- * 🔴 WHY A BRAND AND NOT A CHECK AT THE WRITE SITE. #173 was a `CLAUDE.md`
+ * 🔴 WHY A SEAL AND NOT A CHECK AT THE WRITE SITE. #173 was a `CLAUDE.md`
  * written while its refs were known-dead: `compile` printed the errors, exited
- * 1, and wrote the file anyway, stamped. `lint` then verified the stamp and
- * exited 0 over an artifact that names files which do not exist. The fix that
- * shipped moved the write behind an error check in ONE compiler — and the same
- * three lines sat unchanged in four siblings (skill, subagent, railway,
- * generator), where the lint-side backstop does not even reach because
- * `spec-refs` only inspects `claude` specs. Reproduced end to end after that
- * fix: a skill spec with a stale ref still produced a stamped `SKILL.md` and a
- * green `lint`.
- *
- * Fixing five write sites leaves the class writable — the sixth compiler would
- * be written the same way. Branding the STAMP moves the guarantee to where it is
- * produced: `writeArtifact` accepts nothing else, and an erroring compile has no
- * stamp to give it.
+ * 1, and wrote the file anyway, stamped, and `lint` then passed it. Fixing each
+ * write site leaves the class writable, so an erroring compile has nothing to
+ * write at all.
  */
-export type StampedMarkdown = string & { readonly __stamped: unique symbol };
-
-export function addHash(content: string, specFile: string): StampedMarkdown {
+export function addHash(content: string, specFile: string): string {
   // 🔴 THE LAST GATE BEFORE A COMPILED FILE IS WRITTEN. Every compile path returns through here
   // (four call sites), which makes it the one place a whole class of defect can be stopped.
   //
@@ -141,14 +131,15 @@ export function addHash(content: string, specFile: string): StampedMarkdown {
         `template with prose (prose\`See \${file("a.ts")}\`) and import prose from testbud/spec.`,
     );
   }
-  // The ONE mint. Every stamped artifact in the codebase originates here, which
-  // is what makes the brand meaningful rather than decorative.
-  return placeIntegrityHeader(
-    content,
-    computeHash(content),
-    specFile,
-  ) as StampedMarkdown;
+  return placeIntegrityHeader(content, computeHash(content), specFile);
 }
+
+/** The artifact a writer takes, or `null` when the compile had an error. */
+const sealIfClean = (
+  stamped: string,
+  errors: readonly CompileError[],
+): StampedMarkdown | null =>
+  errors.length === 0 ? sealStamped(stamped) : null;
 
 /**
  * How every compiler finishes: the rendered body, plus a STAMPED artifact that
@@ -165,7 +156,7 @@ export function seal(
   specFile: string,
 ): { markdown: string; artifact: StampedMarkdown | null } {
   const stamped = addHash(body, specFile);
-  return { markdown: stamped, artifact: errors.length === 0 ? stamped : null };
+  return { markdown: stamped, artifact: sealIfClean(stamped, errors) };
 }
 
 /** @internal Check if a file's hash matches its content. Returns null if no hash found. */
@@ -701,6 +692,8 @@ export interface CompileInstructionFileResult {
 export interface CompiledOutput {
   readonly path: string;
   readonly markdown: string;
+  /** What a writer takes; `null` when the compile had an error. */
+  readonly artifact: StampedMarkdown | null;
 }
 
 export interface CompileInstructionFileOptions {
@@ -1432,11 +1425,18 @@ export async function compileInstructionFile(
             resolveBudgetLimits(options, severity),
           ),
         ];
+  // The SAME objects as `budgetFindings`, so `lint` can tell them apart by
+  // identity.
+  const allErrors =
+    severity === "error" ? [...errors, ...budgetFindings] : errors;
+  const output = (path: string, stamped: string): CompiledOutput => ({
+    path,
+    markdown: stamped,
+    artifact: sealIfClean(stamped, allErrors),
+  });
   return {
     markdown,
-    // The SAME objects as `budgetFindings`, so `lint` can tell them apart by
-    // identity.
-    errors: severity === "error" ? [...errors, ...budgetFindings] : errors,
+    errors: allErrors,
     warnings: severity === "warn" ? budgetFindings : [],
     budgetFindings,
     linterResults: rules.linterResults,
@@ -1444,9 +1444,9 @@ export async function compileInstructionFile(
     tokens,
     targets: allTargets,
     outputs: allTargets.map((t, i) => {
-      if (i === 0) return { path: out, markdown };
+      if (i === 0) return output(out, markdown);
       const path = targetBeside(out, t);
-      return { path, markdown: addHash(bodyAt(t, path), specFile) };
+      return output(path, addHash(bodyAt(t, path), specFile));
     }),
   };
 }

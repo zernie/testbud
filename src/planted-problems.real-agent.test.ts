@@ -195,8 +195,6 @@ const agentTool = (wrong: string, right: string): Proof => ({
   ask: agentGetsItsTools,
 });
 
-const structuredDeny = `echo '{\\"decision\\":\\"deny\\"}'`;
-
 /** One proof, true of every agent. */
 const everyAgent =
   (cell: Cell): Row =>
@@ -263,16 +261,12 @@ const everyKind = eachChargedKind({
   },
   "hook-events": { "unknown-event": everyAgent(proven(unknownEvent)) },
   "hook-block-ineffective": {
-    "wrong-event": oneAgent(heldByItsOwn("hook-block")),
-    "wrong-field": oneAgent(
-      heldByItsOwn(
-        "hook-block",
-        inTurn(
-          respell("SessionStart", "PreToolUse"),
-          respell("echo no >&2; exit 2", structuredDeny),
-        ),
-      ),
-    ),
+    "wrong-field": (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": heldByItsOwn("hook-block")(charge),
+        codex: heldByItsOwn("hook-answers")(charge),
+      });
+    },
   },
   "hook-matcher": {
     "tool-typo": everyAgent(proven(matcher("Bsah"))),

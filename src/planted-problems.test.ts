@@ -271,6 +271,14 @@ const GRID: Readonly<Record<Row, (row: Row) => void>> = {
   "hook-block": (row) => {
     agentSuite(row, {
       "claude-code": caught(row),
+      codex: caught(row),
+      copilot: missing(COPILOT)(row),
+      cursor: missing(CURSOR)(row),
+    });
+  },
+  "late-block": (row) => {
+    agentSuite(row, {
+      "claude-code": free("#1768")(row),
       codex: missing("#1639")(row),
       copilot: missing(COPILOT)(row),
       cursor: missing(CURSOR)(row),

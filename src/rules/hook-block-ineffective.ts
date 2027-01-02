@@ -6,12 +6,14 @@
  * docs/rules/hook-block-ineffective.md.
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
-import type { WeightByKind } from "../core/weight-by-kind.js";
+import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 
 type Hook = ScanInput["hookBlockFindings"][number];
 
 const WEIGHTS = {
-  "wrong-event": { price: "hook-block" },
+  // That nothing is blocked there is a fact; that the author meant to block is
+  // a guess: the same `exit 2` shows the user a message (testbud#1768).
+  "wrong-event": UNSURE,
   "wrong-field": { price: "hook-block" },
 } as const satisfies WeightByKind<Hook["kind"], "hook-block">;
 

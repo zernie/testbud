@@ -7,8 +7,9 @@
  *    `"decision":"block"` JSON, or a `"permissionDecision":"deny"`) but is
  *    registered on an event where a block is SILENTLY IGNORED ENTIRELY —
  *    SessionStart / SessionEnd / Notification, where exit 2 writes
- *    stderr only to the user (no veto, no model feedback). The author believes a
- *    gate is in place; nothing happens. (#19009 names the class.) NB `PostToolUse`
+ *    stderr only to the user (no veto, no model feedback). (#19009 names the
+ *    class.) That nothing is blocked is certain; that the author meant to block
+ *    is a guess, so the rule charges nothing for it. NB `PostToolUse`
  *    is deliberately NOT flagged: there exit 2 feeds stderr back to the model — a
  *    legitimate FEEDBACK channel (a nudge/lint hook), not a failed block, and the
  *    block-vs-feedback intent isn't deterministically separable.
@@ -27,7 +28,9 @@
  * FP-SAFETY — conservative literal patterns only, `warn` severity by default:
  *   - `exit 2` is matched by a shell-context regex that requires surrounding
  *     whitespace/control chars to avoid false-positives on `exit 200` or a
- *     `git status --exit-code 2` argument.
+ *     `git status --exit-code 2` argument. A sentence that prints `exit 2`
+ *     matches too, for a hook line is never parsed: one more reason the
+ *     wrong-event finding asks and charges nothing.
  *   - JSON decision patterns are matched literally (no partial JSON walking).
  *   - Nothing is flagged on an unknown event (we only know which events CAN
  *     block because the caller injected that set).
@@ -217,13 +220,14 @@ function denyFinding(
     : undefined;
 }
 
-/** A block on an event that ignores it: no veto, and nothing reaches the model. */
+/**
+ * A block on an event that ignores it. A question, because the same `exit 2`
+ * also shows the user a message, and only the author knows which was meant.
+ */
 const noEffectText = (event: string): string =>
-  `This hook tries to block (exit 2 / "decision" / "permissionDecision") ` +
-  `but on "${event}" a block decision is silently ignored — it can ` +
-  `neither veto nor feed the model back (stderr goes only to the user). ` +
-  `Nothing is prevented. Move the gate to a blocking event (e.g. PreToolUse) ` +
-  `so the deny fires BEFORE the action.`;
+  `This hook has an exit 2 or a block answer in it, and on "${event}" ` +
+  `nothing can be blocked: at most the user sees its message. Was it meant ` +
+  `to stop something? Then move it to an event that can, such as PreToolUse.`;
 
 /** The finding about one hook, or none. */
 function findingOf(

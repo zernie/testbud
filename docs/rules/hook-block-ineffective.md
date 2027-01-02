@@ -6,27 +6,37 @@ common hook failure reported upstream ([#45427](https://github.com/anthropics/cl
 `2` is required, or the wrong JSON field. The author wires up a guard, the guard
 "runs" without error, but nothing is ever prevented.
 
-Two failure shapes are detected:
+Two shapes are detected, and they weigh differently:
+
+| shape         | what is certain                                                    | costs points | in `lint`         |
+| ------------- | ------------------------------------------------------------------ | ------------ | ----------------- |
+| `wrong-field` | the agent drops the answer, so the call the hook refuses goes on   | yes          | the severity set  |
+| `wrong-event` | nothing can be blocked there; whether you meant to is yours to say | no           | at most a warning |
 
 ## What it flags
 
-### wrong-event — blocking mechanism on a NO-EFFECT event
+### wrong-event: a block where nothing can be blocked
 
-A hook registered on `SessionStart`, `SessionEnd`, `Notification`,
-`Interrupt` or `PostModelSwitch` that contains a blocking mechanism (`exit 2`, `"decision":"block"`,
-`"permissionDecision":"deny"`). On these events a block decision is **silently
-ignored entirely** — it can neither veto nor feed the model back (`exit 2` there
-writes stderr only to the user). The author believes a gate is in place; nothing
-happens.
+A hook on `SessionStart`, `SessionEnd`, `Notification`, `Interrupt` or
+`PostModelSwitch` with a block in it: `exit 2`, `"decision":"block"` or
+`"permissionDecision":"deny"`. Claude Code ignores a block on these events: it
+stops nothing, and the model is not told. `exit 2` there only shows stderr to
+the user.
+
+Often that is the whole point, so the finding is a question and costs nothing:
 
 ```sh
-#!/bin/sh
-# Registered on SessionStart — this exit 2 does nothing (stderr → user only).
-exit 2
+# On SessionStart. Fine: it tells the user what to do.
+npm ci || { echo "npm ci failed, run it yourself" >&2; exit 2; }
+
+# On SessionStart. Not fine: the session starts anyway.
+test -f .env && echo "blocked: remove .env" >&2 && exit 2
 ```
 
-→ flagged as `wrong-event`. Move the gate to a **blocking event** (`PreToolUse`,
-`UserPromptSubmit`, `Stop`, `SubagentStop` or `PreCompact`) so the deny fires before the action.
+testbud cannot tell the two apart, and a line that only prints the words `exit 2`
+gets the question too. If you meant to stop something, move the hook to an event
+that can: `PreToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStop` or
+`PreCompact`. If you did not, leave it.
 
 > **`PostToolUse` is deliberately NOT flagged.** There, `exit 2` feeds stderr
 > back to the model — a legitimate **feedback** channel (a nudge/lint hook), not
@@ -57,6 +67,10 @@ echo 'why' >&2; exit 2
 
 Agents differ. Codex also drops a block with no `reason`, an `exit 2` that writes
 nothing to stderr, and an answer with a field it does not know.
+
+`wrong-field` is checked for Claude Code and Codex. `wrong-event` is checked for
+Claude Code alone: which events Codex lets a hook block is not measured yet
+([#1639](https://github.com/zernie/testbud/issues/1639)).
 
 What each agent does was measured on the real program: Claude Code 2.1.187 and
 2.1.358, Codex 0.153.0 and 0.180.0. A test runs the answers again on every change.
@@ -95,11 +109,11 @@ lint rule — one detector, two callers, no drift.
 
 ### Severity
 
-| Value              | Behavior                                                      |
-| ------------------ | ------------------------------------------------------------- |
-| `"error"`          | `testbud lint` exits non-zero (2) on a false-confidence block |
-| `"warn"` (default) | Prints a warning, exits 0                                     |
-| `false`            | Skip the check                                                |
+| Value              | Behavior                                                                  |
+| ------------------ | ------------------------------------------------------------------------- |
+| `"error"`          | `testbud lint` exits 2 on a `wrong-field`; `wrong-event` still only warns |
+| `"warn"` (default) | Prints a warning, exits 0                                                 |
+| `false`            | Skip the check                                                            |
 
 ## Scope
 

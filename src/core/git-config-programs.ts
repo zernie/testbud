@@ -342,6 +342,19 @@ export function shieldFrom(entries: readonly ConfigEntry[]): Shield {
   };
 }
 
+/**
+ * True when `key` with `value` makes git start a program or shell. When
+ * `value` is omitted (`--config-env`), the value is unknown, so any
+ * program-naming key counts.
+ */
+export function namesProgram(key: string, value?: string): boolean {
+  const lower = key.toLowerCase();
+  if (setAside(lower) === undefined) return false;
+  if (value === undefined) return true;
+  if (value === "") return false;
+  return !namesNothing({ scope: "command", key: lower, value });
+}
+
 const TRANSPORT =
   /^(?:core\.(?:sshcommand|gitproxy|askpass)|credential\.|remote\.|alias\.remote-)/;
 

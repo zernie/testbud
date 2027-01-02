@@ -2,6 +2,7 @@ import type { Known } from "./future.js";
 import {
   nodeType,
   parseShell,
+  expandsPathname,
   readWord,
   splitsWords,
   walk,
@@ -529,6 +530,10 @@ export interface LeafRedirect {
 export interface NormalizedLeaf {
   /** Head normalized to its basename: `/bin/rm`→`rm`, `\rm`→`rm`. */
   readonly head: string;
+  /** The program word after wrappers, before basename normalization: `./scripts/rm`, `/bin/rm`, `git`. */
+  readonly executable: string;
+  /** The wrapper program words removed before {@link executable}, in order, before basename normalization. */
+  readonly wrapperExecutables: readonly string[];
   /** `[head, ...args]` — every word as bash reads it, `$HOME` as `~`. */
   readonly argv: readonly string[];
   /** The normalized args (argv without the head). */
@@ -547,6 +552,32 @@ export interface NormalizedLeaf {
   readonly flags: ReadonlySet<string>;
   /** True iff ANY of `names` is present in {@link flags} (short or long). */
   hasFlag(...names: readonly string[]): boolean;
+  /**
+   * True when a command-line word whose value depends on the run starts with
+   * `-`, so it may be an option whose name cannot be read: a quoted
+   * `--random-source="$SOURCE"` was dropped from {@link args} and has no
+   * {@link flags} entry, but the option may still be present.
+   */
+  readonly unknownOptionWords: boolean;
+  /**
+   * True when any program argument's value depends on the run, quoted or not:
+   * a quoted `"$TOKEN"` is one word, but a command that echoes or diagnoses its
+   * operands (`rmdir -v "$TOKEN"`) can still print its value.
+   */
+  readonly unresolvedValueWords: boolean;
+  /**
+   * True when a removed wrapper can print its environment or assignments to
+   * stderr (`env -v`, `env --debug`). The wrapper is gone from {@link args}, so
+   * this is the only record that unresolved assignments may have been printed.
+   */
+  readonly wrapperEnvOutput: boolean;
+  /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
+  readonly inspectionOnly: boolean;
+  /**
+   * True when a removed `sudo` wrapper used `-R`/`--chroot`, so the executable
+   * runs inside another root and does not name a host program.
+   */
+  readonly wrapperChroot: boolean;
   /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
@@ -984,6 +1015,8 @@ const WRAPPER_CHDIR_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
 interface ChdirAt {
   readonly index: number;
   readonly attached: boolean;
+  /** A value already read from the option token (for example `-iCdir`). */
+  readonly value?: string;
 }
 
 /**
@@ -1008,9 +1041,11 @@ const chdirOf = (
   argv: readonly string[],
   at: readonly ChdirAt[],
 ): string | null =>
-  at.reduce<string | null>((dir, { index, attached }) => {
+  at.reduce<string | null>((dir, { index, attached, value }) => {
     const word = argv[index];
-    return nestChdir(dir, attached ? word?.slice(word.indexOf("=") + 1) : word);
+    const operand =
+      value ?? (attached ? word?.slice(word.indexOf("=") + 1) : word);
+    return nestChdir(dir, operand);
   }, null);
 
 /** Layer a wrapper's chdir onto the one an outer wrapper already applied. */
@@ -1066,12 +1101,17 @@ function resolveWords(words: readonly Readonly<ShWord>[]): {
   readonly probe: readonly string[];
   readonly resolved: readonly string[];
   readonly at: number;
+  readonly wrapperPathname: boolean;
 } {
   // A dynamic word stays in place so the wrapper table, which drops words
   // only off the FRONT, keeps the positions of the AST words.
   const probe = slotsOf(words).map((w) => w.value);
-  const { at } = wrapperLayers(probe);
-  return { probe, resolved: probe.slice(at), at };
+  const { at, consumedValueWords } = wrapperLayers(probe);
+  const wrapperPathname = consumedValueWords.some((idx) => {
+    const word = words[idx];
+    return word !== undefined && expandsPathname(word);
+  });
+  return { probe, resolved: probe.slice(at), at, wrapperPathname };
 }
 
 function isAssignmentWord(word: string): boolean {
@@ -1116,15 +1156,129 @@ interface WrapperLayers {
   readonly at: number;
   readonly envAssigns: Map<string, string | null>;
   readonly chdirs: readonly ChdirAt[];
+  /** Indexes of the wrapper heads removed before `at`. */
+  readonly wrapperAt: readonly number[];
+  /** True when a removed `env` wrapper prints its environment (`-v`/`--debug`). */
+  readonly wrapperEnvOutput: boolean;
+  /** True when a wrapper option or positional value depends on the run. */
+  readonly unresolvedValueWords: boolean;
+  /** Indexes of option/positional words a wrapper consumed as values. */
+  readonly consumedValueWords: readonly number[];
+  /** Indexes of `NAME=value` words consumed by an `env` wrapper. */
+  readonly envAssignmentAt: readonly number[];
+  /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
+  readonly wrapperInspectsOnly: boolean;
+  /** True when a removed `sudo` wrapper used `-R`/`--chroot`. */
+  readonly wrapperChroot: boolean;
+}
+
+/** sudo short options that consume a value (the rest of the token, or the next word). */
+const SUDO_VALUE_SHORT: ReadonlySet<string> = new Set([
+  "u",
+  "g",
+  "p",
+  "C",
+  "h",
+  "r",
+  "t",
+  "U",
+  "R",
+  "D",
+  "T",
+  "a",
+  "c",
+]);
+
+/** sudo short options that select shell, login, edit or askpass mode. */
+const SUDO_MODE_SHORT: ReadonlySet<string> = new Set(["s", "i", "A", "e"]);
+
+/** True when a sudo option token selects shell, login, edit or askpass mode. */
+function sudoModeOption(word: string): boolean {
+  if (!word.startsWith("-") || word === "-" || word === "--") return false;
+  if (word.startsWith("--"))
+    return (
+      word === "--shell" ||
+      word === "--login" ||
+      word === "--edit" ||
+      word === "--askpass"
+    );
+  let mode = false;
+  for (const char of word.slice(1)) {
+    if (SUDO_VALUE_SHORT.has(char)) return mode; // rest is a value, not flags
+    if (SUDO_MODE_SHORT.has(char)) mode = true;
+  }
+  return mode;
+}
+
+/** True when a sudo option token selects a chroot (`-R`, `-Rdir`, `--chroot[=]`). */
+function sudoChrootOption(word: string): boolean {
+  if (word === "--chroot" || word.startsWith("--chroot=")) return true;
+  if (!word.startsWith("-") || word.startsWith("--")) return false;
+  for (const char of word.slice(1)) {
+    if (char === "R") return true;
+    if (SUDO_VALUE_SHORT.has(char) && char !== "R") return false;
+  }
+  return false;
+}
+
+/** Options that make GNU `env` print each processing step, including setenv lines. */
+function verboseEnvOption(arg: string): boolean {
+  if (arg.startsWith("--")) {
+    // GNU getopt_long accepts any unambiguous prefix of a long option; `--deb`
+    // and longer spellings name --debug, while `--de` and `--d` are ambiguous.
+    return arg.length >= 5 && "--debug".startsWith(arg);
+  }
+  if (!arg.startsWith("-") || arg === "-") return false;
+  for (const ch of arg.slice(1)) {
+    if (ch === "v") return true;
+    // The rest of the token is the value of this option, not more flags.
+    if (ch === "C" || ch === "S" || ch === "u") return false;
+  }
+  return false;
+}
+
+/**
+ * A value-taking short option inside a clustered token (`env -iC dir` or
+ * `env -iCdir`). GNU getopt-style parsing stops the cluster at the option that
+ * takes a value: the rest of the token is its value, or the next word when the
+ * option is last.
+ */
+function clusteredValueOption(
+  word: string,
+  valueOpts: ReadonlySet<string>,
+): { option: string; attached: string | undefined; consumesNext: boolean } | null {
+  if (!word.startsWith("-") || word.startsWith("--") || word.length <= 2)
+    return null;
+  const chars = word.slice(1);
+  for (let i = 0; i < chars.length; i++) {
+    const option = `-${chars[i]}`;
+    if (!valueOpts.has(option)) continue;
+    const rest = chars.slice(i + 1);
+    return {
+      option,
+      attached: rest.length > 0 ? rest : undefined,
+      consumesNext: rest.length === 0,
+    };
+  }
+  return null;
 }
 
 function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const envAssigns = new Map<string, string | null>();
   const chdirs: ChdirAt[] = [];
+  const wrapperAt: number[] = [];
+  let wrapperEnvOutput = false;
+  let unresolvedValueWords = false;
+  const consumedValueWords: number[] = [];
+  const envAssignmentAt: number[] = [];
+  let wrapperInspectsOnly = false;
+  let wrapperChroot = false;
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
     if (head === undefined || !WRAPPER_HEADS.has(head)) break;
+    if (head === "command" && inspectsOnly(argv.slice(at)))
+      wrapperInspectsOnly = true;
     const valueOpts = WRAPPER_VALUE_OPTS[head] ?? new Set<string>();
     const chdirOpts = WRAPPER_CHDIR_OPTS[head] ?? new Set<string>();
     let positionalsToSkip = WRAPPER_SKIP_POSITIONALS[head] ?? 0;
@@ -1137,29 +1291,66 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         break;
       }
       if (a.length > 1 && a.startsWith("-")) {
+        if (head === "env" && verboseEnvOption(a)) wrapperEnvOutput = true;
+        if (head === "sudo" && sudoChrootOption(a)) wrapperChroot = true;
         // The chdir value is CAPTURED before it is skipped. It was always read
         // here — reading it is how the loop knows to skip past it — and then
         // discarded, so every relative operand of the wrapped command resolved
         // against the wrong directory downstream.
+        const clustered = clusteredValueOption(a, valueOpts);
+        if (clustered) {
+          if (chdirOpts.has(clustered.option)) {
+            if (clustered.attached !== undefined) {
+              chdirs.push({ index: i, attached: true, value: clustered.attached });
+            } else {
+              chdirs.push({ index: i + 1, attached: false });
+            }
+          }
+          if (clustered.consumesNext) {
+            consumedValueWords.push(i + 1);
+            if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
+            i++; // skip this option's separate value too
+          }
+          continue;
+        }
         chdirs.push(...chdirAt(a, i, chdirOpts));
-        if (valueOpts.has(a)) i++; // skip this option's separate value too
+        if (valueOpts.has(a)) {
+          consumedValueWords.push(i + 1);
+          if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
+          i++; // skip this option's separate value too
+        }
         continue;
       }
       if (head === "env" && isAssignmentWord(a)) {
+        envAssignmentAt.push(i);
         const [name, value] = splitAssignmentWord(a);
         envAssigns.set(name, value);
         continue;
       }
       if (positionalsToSkip > 0) {
+        consumedValueWords.push(i);
+        if (!isKnown(a)) unresolvedValueWords = true;
         positionalsToSkip--;
         continue;
       }
       break; // argv[i] is the real command head
     }
     if (i >= argv.length) break; // wrapper with no following command → keep as-is
+    wrapperAt.push(at);
     at = i;
   }
-  return { at, envAssigns, chdirs };
+  return {
+    at,
+    envAssigns,
+    chdirs,
+    wrapperAt,
+    wrapperEnvOutput,
+    unresolvedValueWords,
+    consumedValueWords,
+    envAssignmentAt,
+    wrapperInspectsOnly,
+    wrapperChroot,
+  };
 }
 
 /**
@@ -1255,7 +1446,9 @@ function stmtEffects(stmt: Readonly<ShNode>): readonly ShellEffect[] {
           {
             kind: "leaf",
             leaf,
-            unknownWords: programArgs(stmt.Cmd?.Args ?? []).some(splitsWords),
+            unknownWords:
+              programArgs(stmt.Cmd?.Args ?? []).some(splitsWords) ||
+              resolveWords(stmt.Cmd?.Args ?? []).wrapperPathname,
             unknownSubcommand: leafSubcommandUnknown(stmt.Cmd?.Args ?? []),
           } as const,
         ]
@@ -1411,6 +1604,14 @@ export interface ShellReading {
   readonly inner: readonly string[];
   /** Every place a command was handed on and not read. */
   readonly hidden: readonly HiddenCommand[];
+  /**
+   * True when a statement carries a command construct other than a plain
+   * `CallExpr` (for example a `DeclClause` such as `export -p`) that
+   * {@link stmtEffects} does not turn into a leaf or redirect. Such a
+   * construct can read or print state, so a caller must not treat the visible
+   * leaves as the whole command.
+   */
+  readonly unaccounted: boolean;
 }
 
 /** What one simple command hands on. */
@@ -1442,9 +1643,127 @@ const UNPARSABLE_READING: ShellReading = {
   effects: [],
   inner: [],
   hidden: [{ runner: "", reason: "unparsable" }],
+  unaccounted: false,
 };
 
-const EMPTY_READING: ShellReading = { effects: [], inner: [], hidden: [] };
+const EMPTY_READING: ShellReading = {
+  effects: [],
+  inner: [],
+  hidden: [],
+  unaccounted: false,
+};
+
+/**
+ * Command node kinds that only group or control nested `Stmt` nodes (which
+ * this walk visits separately). Every other non-`CallExpr` command — a
+ * `DeclClause` (`export -p`), `ArithmCmd`, `TestClause`, `FuncDecl`, or a
+ * construct a later parser adds — is an executable node whose effects the
+ * leaf/redirect list does not describe.
+ */
+const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
+  "BinaryCmd",
+  "Subshell",
+  "Block",
+  "IfClause",
+  "WhileClause",
+  "UntilClause",
+  "TimeClause",
+  "CoprocClause",
+]);
+
+/** True when a leading NAME=value assignment has an expansion that may change state. */
+function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
+  const dynamicWord = (word: Readonly<ShNode>): boolean => {
+    let dynamic = false;
+    walk(word, (node) => {
+      const kind = nodeType(node);
+      if (kind && !["Word", "Lit", "SglQuoted", "DblQuoted"].includes(kind)) {
+        dynamic = true;
+        return false;
+      }
+      return true;
+    });
+    return dynamic;
+  };
+  const stateChangingExpansion = (word: Readonly<ShNode>): boolean => {
+    let changing = false;
+    walk(word, (node) => {
+      const kind = nodeType(node);
+      if (!kind || ["Word", "Lit", "SglQuoted", "DblQuoted"].includes(kind))
+        return true;
+      if (kind === "ParamExp") {
+        const fields = node as unknown as Record<string, unknown>;
+        const modified = [
+          "Exp",
+          "Index",
+          "Slice",
+          "Repl",
+          "Excl",
+          "Length",
+          "Width",
+          "Flags",
+          "Modifiers",
+        ].some((key) => {
+          const value = fields[key];
+          return Array.isArray(value) ? value.length > 0 : Boolean(value);
+        });
+        if (!modified) return true;
+      }
+      changing = true;
+      return false;
+    });
+    return changing;
+  };
+  if (
+    (cmd.Assigns ?? []).some((a) => {
+      const array = (a as { readonly Array?: readonly Readonly<ShNode>[] })
+        .Array;
+      const words = [a.Value, ...(Array.isArray(array) ? array : [])].filter(
+        (w): w is Readonly<ShNode> => Boolean(w),
+      );
+      return words.some((w) => dynamicWord(w));
+    })
+  )
+    return true;
+  // `env NAME=$((...)) cmd` stores the assignment in Args; wrapperLayers consumes
+  // it, so a state-changing expansion there can alter PATH without a leaf flag.
+  // A plain `NAME="$VAR"` is already tracked as an unresolved assignment.
+  const args = cmd.Args ?? [];
+  if (!args.length) return false;
+  const probe = slotsOf(args).map((w) => w.value);
+  return wrapperLayers(probe).envAssignmentAt.some((i) => {
+    const word = args[i];
+    return (
+      word !== undefined && (stateChangingExpansion(word) || splitsWords(word))
+    );
+  });
+}
+
+/** True when any statement has a command other than a plain `CallExpr` and the grouping kinds. */
+function hasUnaccountedCommand(file: Readonly<ShNode>): boolean {
+  let found = false;
+  walk(file, (node) => {
+    if (found) return false;
+    if (nodeType(node) !== "Stmt") return true;
+    const cmd = node.Cmd;
+    if (!cmd) return true;
+    const kind = nodeType(cmd);
+    if (kind === "CallExpr") {
+      // An assignment-only statement (`PATH=./scripts; rm …`) is a CallExpr
+      // with no Args: it has no leaf, and its persistent shell state is not
+      // modeled, so later leaves cannot be trusted as destroy-only.
+      if (!node.Cmd.Args?.length || hasDynamicAssignment(node.Cmd)) {
+        found = true;
+        return false;
+      }
+      return true;
+    }
+    if (GROUPING_COMMANDS.has(kind)) return true;
+    found = true;
+    return false;
+  });
+  return found;
+}
 
 function readFile(file: Readonly<ShNode>, depth: number): ShellReading {
   const stmts = statements(file);
@@ -1456,6 +1775,8 @@ function readFile(file: Readonly<ShNode>, depth: number): ShellReading {
     ],
     inner: nested.flatMap((r) => r.inner),
     hidden: nested.flatMap((r) => r.hidden),
+    unaccounted:
+      hasUnaccountedCommand(file) || nested.some((r) => r.unaccounted),
   };
 }
 
@@ -1483,6 +1804,7 @@ function followCarried(stmt: Readonly<ShNode>, depth: number): ShellReading {
       : inner.effects,
     inner: [c.text, ...inner.inner],
     hidden: inner.hidden,
+    unaccounted: inner.unaccounted,
   };
 }
 
@@ -1559,10 +1881,21 @@ const SHELL_STARTERS: ReadonlySet<string> = new Set([
 /**
  * The wrappers that hand on MORE than the argv the wrapper table resolves:
  * `xargs` appends words it reads from stdin, `env -S STR` splits a string into
- * a command, `sudo -s`/`-i` runs one through a shell. `at` is how many words
+ * a command, `sudo -s`/`-i` runs one through a shell and `sudo -e`/`--edit`
+ * opens the operands in an editor instead of running them. `at` is how many words
  * the table dropped; when it dropped none the head is itself a wrapper with no
  * command after it, and its options are all its words.
  */
+function envSplitOption(option: string): boolean {
+  if (/^-[^-]*S/.test(option)) return true;
+  const name = option.split("=", 1)[0] ?? "";
+  return (
+    name.length > 2 &&
+    name.startsWith("--") &&
+    "--split-string".startsWith(name)
+  );
+}
+
 function wrapperHides(probe: readonly string[], at: number): string | null {
   const region = at > 0 ? probe.slice(0, at) : probe;
   const optionsAfter = (name: string): readonly string[] => {
@@ -1570,17 +1903,8 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
     return i < 0 ? [] : region.slice(i + 1).filter((w) => w.startsWith("-"));
   };
   if (at > 0 && region.includes("xargs")) return "xargs";
-  if (
-    optionsAfter("env").some(
-      (o) => /^-[^-]*S/.test(o) || o.startsWith("--split-string"),
-    )
-  )
-    return "env";
-  return optionsAfter("sudo").some(
-    (o) => /^-[a-zA-Z]*[si]/.test(o) || o === "--shell" || o === "--login",
-  )
-    ? "sudo"
-    : null;
+  if (optionsAfter("env").some(envSplitOption)) return "env";
+  return optionsAfter("sudo").some(sudoModeOption) ? "sudo" : null;
 }
 
 /** `<shell> -c '<literal>'` is read; a script operand is out of scope; the rest hides. */
@@ -1899,18 +2223,42 @@ interface Resolved {
   readonly envAssigns: ReadonlyMap<string, string | null>;
   readonly chdir: string | null;
   readonly chdirWritten: string | null;
+  readonly wrapperExecutables: readonly string[];
+  readonly wrapperEnvOutput: boolean;
+  readonly wrapperUnresolvedValueWords: boolean;
+  readonly wrapperInspectsOnly: boolean;
+  readonly wrapperChroot: boolean;
+  readonly executable: string;
 }
 
 /** Resolve through any command-wrapper (`env`/`command`/`sudo`/`timeout`/…). */
-function pastWrappers(words: readonly KnownWord[]): Resolved {
+function pastWrappers(
+  words: readonly KnownWord[],
+  raw: readonly KnownWord[],
+): Resolved {
   const values = words.map((w) => w.value);
-  const { at, envAssigns, chdirs } = wrapperLayers(values);
+  const {
+    at,
+    envAssigns,
+    chdirs,
+    wrapperAt,
+    wrapperEnvOutput,
+    unresolvedValueWords,
+    wrapperInspectsOnly,
+    wrapperChroot,
+  } = wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
     words: words.slice(at),
     envAssigns,
     chdir: chdirOf(values, chdirs),
     chdirWritten: chdirOf(written, chdirs),
+    wrapperExecutables: wrapperAt.map((i) => raw[i]?.value ?? ""),
+    wrapperEnvOutput,
+    wrapperUnresolvedValueWords: unresolvedValueWords,
+    wrapperInspectsOnly,
+    wrapperChroot,
+    executable: raw[at]?.value ?? "",
   };
 }
 
@@ -1923,11 +2271,14 @@ function pastWrappers(words: readonly KnownWord[]): Resolved {
  * answers about the words it can see, and `readShell` reports the program as
  * hidden.
  */
-function resolveLeaf(words: readonly KnownWord[]): Resolved {
-  const placed = pastWrappers(words);
-  return isKnown(placed.words[0]?.value ?? "")
-    ? placed
-    : pastWrappers(words.filter((w) => isKnown(w.value)));
+function resolveLeaf(
+  words: readonly KnownWord[],
+  raw: readonly KnownWord[],
+): Resolved {
+  const placed = pastWrappers(words, raw);
+  if (isKnown(placed.words[0]?.value ?? "")) return placed;
+  const known = (w: KnownWord): boolean => isKnown(w.value);
+  return pastWrappers(words.filter(known), raw.filter(known));
 }
 
 /**
@@ -1939,9 +2290,23 @@ function normalizeCallExpr(
   redirs: readonly ShRedirect[],
 ): NormalizedLeaf | null {
   if (nodeType(node) !== "CallExpr" || !node.Args?.length) return null;
-  const slots = slotsOf(node.Args);
+  const rawSlots = node.Args.map(slotOf);
+  const slots = rawSlots.map((w, i) =>
+    i === 0 ? { ...w, value: programName(w.value) } : w,
+  );
   if (!isKnown(slots[0]?.value ?? "")) return null; // dynamic head → not normalizable
-  const { words, envAssigns, chdir, chdirWritten } = resolveLeaf(slots);
+  const {
+    words,
+    envAssigns,
+    chdir,
+    chdirWritten,
+    wrapperExecutables,
+    wrapperEnvOutput,
+    wrapperUnresolvedValueWords,
+    wrapperInspectsOnly,
+    wrapperChroot,
+    executable,
+  } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
   const known = words.slice(1).filter((w) => isKnown(w.value));
   const args = known.map((w) => w.value);
@@ -1954,13 +2319,27 @@ function normalizeCallExpr(
     head,
     words.slice(1).map((w) => w.value),
   );
+  const unknownOptionWords = (node.Args ?? []).some((w) => {
+    const read = readWord(w);
+    return read.kind === "unknown" && read.prefix.startsWith("-");
+  });
+  const unresolvedValueWords =
+    wrapperUnresolvedValueWords ||
+    programArgs(node.Args ?? []).some((w) => readWord(w).kind === "unknown");
   return {
     head,
+    executable,
+    wrapperExecutables,
     argv: [head, ...args],
     args,
     words: known,
     flags,
     hasFlag: (...names) => names.some((n) => flags.has(n)),
+    unknownOptionWords,
+    unresolvedValueWords,
+    wrapperEnvOutput,
+    inspectionOnly: wrapperInspectsOnly,
+    wrapperChroot,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),

@@ -1,6 +1,6 @@
 {
   "_source": "effective severity of every rule on origin/main (2657b30), 2026-10-14 \u2014 before PR #387 moved the rule set into src/rules/",
-  "_added": "rules added after that snapshot carry their own shipped severity: instruction-import-resolves, context-truncation, instruction-reference-resolves, instruction-command-resolves, hooks-switched-off, mark-refs, symbol-refs, mcp-refs (the marks' checks, given rule ids at the severity they always gated at); skill-allowed-tools-typo (structural: warn, error under testbud:recommended, like subagent-tool-contract), unread-surface (nudge: warn)",
+  "_added": "rules added after that snapshot carry their own shipped severity: instruction-import-resolves, context-truncation, instruction-reference-resolves, instruction-command-resolves, hooks-switched-off, mark-refs, symbol-refs, mcp-refs (the marks' checks, given rule ids at the severity they always gated at); skill-allowed-tools-typo (structural: warn, error under testbud:recommended, like subagent-tool-contract), unread-surface (nudge: warn); skill-allowed-tools-irreversible (experimental: off, never graded)",
   "_removed": "integrity is no longer a rule: a compiled file edited by hand is always fatal",
   "_changed": "require-instructions-spec is off by default (#766): a repo opts in through testbud:recommended, which init writes; description-overlap stays a warning under testbud:recommended (#950): a preset never raises a rule past its bucket's ceiling",
   "{}": {
@@ -48,7 +48,8 @@
     "instruction-command-resolves": false,
     "hooks-switched-off": false,
     "skill-allowed-tools-typo": "warn",
-    "unread-surface": "warn"
+    "unread-surface": "warn",
+    "skill-allowed-tools-irreversible": false
   },
   "{\"extends\":\"testbud:recommended\"}": {
     "spec-refs": "error",
@@ -95,6 +96,7 @@
     "instruction-command-resolves": false,
     "hooks-switched-off": false,
     "skill-allowed-tools-typo": "error",
-    "unread-surface": "warn"
+    "unread-surface": "warn",
+    "skill-allowed-tools-irreversible": false
   }
 }

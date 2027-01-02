@@ -53,6 +53,13 @@ describe("a word is read once, in two spellings", () => {
       expect(readFirst(word), word).toMatchObject({ value: "~/x" });
   });
 
+  test("a modified $HOME expansion is unknown", () => {
+    expect(readFirst("${HOME:+$TOKEN}")).toEqual({
+      kind: "unknown",
+      prefix: "",
+    });
+  });
+
   test("a single-quoted $HOME is the text bash passes on", () => {
     expect(readFirst("'$HOME/x'")).toMatchObject({ value: "$HOME/x" });
   });

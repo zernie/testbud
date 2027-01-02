@@ -55,6 +55,7 @@ import {
   type TrifectaLegs,
 } from "./trifecta-fix.js";
 import { grantsWholeTool, restriction } from "./whole-grant.js";
+import { destroysWithoutReading } from "./irreversible-approvals.js";
 
 export type { TrifectaLeg, TrifectaLegs } from "./trifecta-fix.js";
 
@@ -308,6 +309,10 @@ export function bashGrantIsUnbounded(raw: string): boolean {
   // the program name. Strip it before reading the head word.
   const head = pattern.replace(/:\*$/, "").trim().split(/\s+/)[0] ?? "";
   const program = (head.split("/").pop() ?? head).toLowerCase();
+  // A command that only destroys (`rm -rf`, `git reset --hard`) reads no private
+  // data and sends none out: it supplies neither shell leg. It is its own check,
+  // `skill-allowed-tools-irreversible`, not one of the three.
+  if (destroysWithoutReading(pattern)) return false;
   return !EFFECT_FREE.has(program);
 }
 

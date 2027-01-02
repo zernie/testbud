@@ -23,6 +23,13 @@ function skill(allowed: string): string {
 const resolvedIn = (md: string, dialect: HarnessDialect) =>
   resolveAllowedTools(MARKDOWN.skill(md, dialect).allowedTools ?? [], dialect);
 
+/** One expected resolved entry, with the raw text and the catalog's fact. */
+const entry = (tool: string, raw: string, resolution: unknown) => ({
+  tool,
+  raw,
+  resolution,
+});
+
 const READERS = ADAPTERS.filter((a) =>
   a.dialect.skillFrontmatterKeys.includes(KEY),
 );
@@ -39,9 +46,9 @@ describe("resolveAllowedTools", () => {
       const md = skill(`${real}(x *), mcp__srv__do, Zzzzzzzzzz`);
       // Guards: each entry keeps its base name and gets the fact the catalog gives it.
       expect(resolvedIn(md, dialect), name).toEqual([
-        { tool: real, resolution: { kind: "known" } },
-        { tool: "mcp__srv__do", resolution: { kind: "mcp" } },
-        { tool: "Zzzzzzzzzz", resolution: { kind: "unknown", nearest: null } },
+        entry(real, `${real}(x *)`, { kind: "known" }),
+        entry("mcp__srv__do", "mcp__srv__do", { kind: "mcp" }),
+        entry("Zzzzzzzzzz", "Zzzzzzzzzz", { kind: "unknown", nearest: null }),
       ]);
     }
   });
@@ -52,7 +59,7 @@ describe("resolveAllowedTools", () => {
       const slip = `${real[0]}${real[1] === "q" ? "x" : "q"}${real.slice(2)}`;
       // Guards: the nearest name is the fact a typo check reads.
       expect(resolvedIn(skill(slip), dialect), name).toEqual([
-        { tool: slip, resolution: { kind: "unknown", nearest: real } },
+        entry(slip, slip, { kind: "unknown", nearest: real }),
       ]);
     }
   });
@@ -108,10 +115,7 @@ describe("a retired tool name in allowed-tools (#1099)", () => {
             MARKDOWN.skill(md, a.dialect).allowedTools ?? [],
             a.dialect,
           ),
-        ).toContainEqual({
-          tool: name,
-          resolution: { kind: "retired" },
-        });
+        ).toContainEqual(entry(name, name, { kind: "retired" }));
       });
 });
 
@@ -128,7 +132,7 @@ describe("resolveAllowedTools without a prefix on MCP names", () => {
         ),
         name,
       ).toEqual([
-        { tool: `${real}_x`, resolution: { kind: "unknown", nearest: null } },
+        entry(`${real}_x`, `${real}_x`, { kind: "unknown", nearest: null }),
       ]);
     }
   });

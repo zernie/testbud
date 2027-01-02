@@ -123,6 +123,10 @@ describe("hidden", () => {
     assert.deepEqual(hidden(c), [{ runner, reason }]);
   });
 
+  test("env -- is an option terminator, not --split-string", () => {
+    assert.deepEqual(hidden("env -- git status"), []);
+  });
+
   test("a literal the parser rejects is a parse error, not an empty read", () => {
     assert.deepEqual(hidden(`bash -c 'if then'`), [
       { runner: "bash", reason: "parse-error" },

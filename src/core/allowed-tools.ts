@@ -37,6 +37,8 @@ export type ToolResolution =
 export interface AllowedToolEntry {
   /** The entry's base name as written (before any `(…)` restriction). */
   readonly tool: string;
+  /** The entry exactly as written, restriction included (`Bash(rm -rf:*)`). */
+  readonly raw: string;
   readonly resolution: ToolResolution;
 }
 
@@ -58,6 +60,7 @@ export function resolveAllowedTools(
     return [
       {
         tool,
+        raw,
         resolution:
           known.kind === "unknown" ? (asMcp(tool, dialect) ?? known) : known,
       },

@@ -355,13 +355,14 @@ GitHub Action's `preset` input), for the repository (`"extends":
 "testbud:experimental"`), or one rule at a time in `rules`. An explicit `rules`
 entry wins over the preset either way.
 
-| Rule                                                                        | Measured precision | Why it doesn't count yet                                                                                                                                                |
-| --------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
-| [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
-| [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
-| [`description-overlap`](rules/description-overlap.md)                       | not measured       | two alike descriptions are a fact; whether the model then picks the wrong skill is not measured ([#1453](https://github.com/zernie/testbud/issues/1453))                |
-| [`hooks-switched-off`](rules/hooks-switched-off.md)                         | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
+| Rule                                                                            | Measured precision | Why it doesn't count yet                                                                                                                                                |
+| ------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`skill-resource-resolves`](rules/skill-resource-resolves.md)                   | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
+| [`instruction-reference-resolves`](rules/instruction-reference-resolves.md)     | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
+| [`instruction-command-resolves`](rules/instruction-command-resolves.md)         | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
+| [`description-overlap`](rules/description-overlap.md)                           | not measured       | two alike descriptions are a fact; whether the model then picks the wrong skill is not measured ([#1453](https://github.com/zernie/testbud/issues/1453))                |
+| [`hooks-switched-off`](rules/hooks-switched-off.md)                             | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
+| [`skill-allowed-tools-irreversible`](rules/skill-allowed-tools-irreversible.md) | not measured       | new; the granted command and that it cannot be undone are facts, but whether the skill ever runs it is not ([#1698](https://github.com/zernie/testbud/issues/1698))     |
 
 ### `rules`
 
@@ -490,7 +491,7 @@ at that file's path:
 `frontmatter-valid`, `mcp-tool-resolves`, `lethal-trifecta`,
 `delegation-trifecta`, `skill-resource-resolves`, `skill-missing-fence`,
 `instruction-reference-resolves`, `instruction-command-resolves`,
-`skill-allowed-tools-typo`, `plugin-dir-layout`,
+`skill-allowed-tools-typo`, `skill-allowed-tools-irreversible`, `plugin-dir-layout`,
 `unread-surface`.
 
 `hook-events`, `hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,

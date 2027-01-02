@@ -366,8 +366,24 @@ function readPart(part: unknown, inQuotes: boolean, expand: Expand): PartText {
         : same(written);
     case "DblQuoted":
       return readParts(part, true, expand);
-    case "ParamExp":
+    case "ParamExp": {
+      const modified = [
+        "Exp",
+        "Index",
+        "Slice",
+        "Repl",
+        "Excl",
+        "Length",
+        "Width",
+        "Flags",
+        "Modifiers",
+      ].some((key) => {
+        const value = at(part, key);
+        return Array.isArray(value) ? value.length > 0 : Boolean(value);
+      });
+      if (modified) return VARIES;
       return parameterText(text(at(at(part, "Param"), "Value")), expand);
+    }
     default:
       return VARIES; // a substitution, arithmetic, an extended glob, an array
   }
@@ -413,6 +429,28 @@ export function splitsWords(word: Readonly<ShWord>): boolean {
       default:
         return false;
     }
+  });
+}
+
+/**
+ * Does bash expand this word through pathname or brace expansion (an unquoted
+ * `*`, `?`, `[` or brace `{`)? Such a word can become zero or more words at
+ * run time, so a value read statically is not the whole operand. Quoted and
+ * escaped expansion characters are literal text and do not count.
+ */
+export function expandsPathname(word: Readonly<ShWord>): boolean {
+  return items(at(word, "Parts")).some((part) => {
+    if (at(part, "Type") !== "Lit") return false;
+    const raw = text(at(part, "Value"));
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === "*" || ch === "?" || ch === "[" || ch === "{") return true;
+    }
+    return false;
   });
 }
 
